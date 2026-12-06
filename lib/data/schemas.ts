@@ -175,6 +175,61 @@ export const claimPaidSchema = z.object({
   reference: z.string().trim().min(4, "Enter the payment reference from the bank statement").max(60),
 });
 
+// ─── Inventory and procurement (phase 11) ───────────────────────────────
+
+const stockLine = z.object({
+  itemType: z.enum(["drug", "item"]),
+  itemId: z.string().min(1),
+  quantity: z.coerce.number({ message: "Enter a number" }).int("Whole numbers only").min(1, "Enter a quantity of 1 or more").max(100_000, "That is too many"),
+});
+/** No item twice on the same request. */
+const uniqueLines = <T extends { itemId: string }>(lines: T[]) => new Set(lines.map((l) => l.itemId)).size === lines.length;
+
+/** A department asks the store for items. */
+export const requisitionSchema = z.object({
+  departmentId: z.string().min(1, "Choose the department"),
+  lines: z.array(stockLine).min(1, "Add at least one item").refine(uniqueLines, "Each item can only appear once"),
+  note: z.string().trim().max(300).optional(),
+});
+export type RequisitionInput = z.input<typeof requisitionSchema>;
+
+/** Buying from a supplier. Unit cost is typed in naira. */
+export const purchaseOrderSchema = z.object({
+  supplier: z.string().trim().min(3, "Enter the supplier").max(120),
+  lines: z
+    .array(stockLine.extend({ unitCostNaira: z.coerce.number().positive("Enter the unit cost").max(10_000_000) }))
+    .min(1, "Add at least one item")
+    .refine(uniqueLines, "Each item can only appear once"),
+});
+export type PurchaseOrderInput = z.input<typeof purchaseOrderSchema>;
+
+/** One line of a goods received note: what arrived today against a purchase order line. */
+export const deliveryLineSchema = z.object({
+  lineIndex: z.number().int().min(0),
+  quantity: z.coerce.number().int("Whole numbers only").min(0),
+  batchNumber: z.string().trim().max(40).optional(),
+  expiryDate: isoDate.optional(),
+});
+export type DeliveryLineInput = z.input<typeof deliveryLineSchema>;
+
+/** Ask another facility to send stock. */
+export const transferRequestSchema = z.object({
+  fromFacilityId: z.string().min(1, "Choose the facility to send it"),
+  lines: z.array(stockLine).min(1, "Add at least one item").refine(uniqueLines, "Each item can only appear once"),
+  note: z.string().trim().max(300).optional(),
+});
+export type TransferRequestInput = z.input<typeof transferRequestSchema>;
+
+/** Rejections, cancellations and stock corrections always say why. */
+export const stockReasonSchema = z.object({
+  reason: z.string().trim().min(5, "Give a reason (at least 5 characters)").max(300),
+});
+
+export const stockCountSchema = z.object({
+  quantity: z.coerce.number().int("Whole numbers only").min(0, "Cannot be negative").max(1_000_000),
+  reason: z.string().trim().min(5, "Say why the count changed").max(300),
+});
+
 export const createFacilitySchema = z.object({
   name: requiredText("Facility name", 120),
   code: z.string().trim().regex(/^[A-Z0-9-]{3,12}$/, "Use 3 to 12 capital letters, numbers or dashes"),

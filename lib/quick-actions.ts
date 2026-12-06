@@ -8,6 +8,7 @@ import {
   Banknote,
   BedDouble,
   Building2,
+  ClipboardList,
   CalendarPlus,
   ClipboardCheck,
   FilePlus2,
@@ -50,7 +51,9 @@ const A = {
   claim: { label: "Prepare a claim", description: "For an HMO or NHIA", href: "/insurance", icon: FilePlus2, tone: "info", ready: true },
   reviewClaims: { label: "Review claims", description: "Approve, query or reject", href: "/insurance", icon: ShieldCheck, tone: "brand", ready: true },
   preAuth: { label: "Pre-authorisations", description: "Decide on requests", href: "/insurance?tab=preauth", icon: FileClock, tone: "warn", ready: true },
-  stock: { label: "Receive stock", description: "Or raise a purchase order", href: "/inventory", icon: PackagePlus, tone: "warn", ready: false },
+  stock: { label: "Receive goods", description: "Or raise a purchase order", href: "/inventory?tab=orders", icon: PackagePlus, tone: "warn", ready: true },
+  storeRequests: { label: "Ward requests", description: "Approve and issue requisitions", href: "/inventory?tab=requisitions", icon: ClipboardList, tone: "brand", ready: true },
+  askStore: { label: "Ask the store", description: "Raise a requisition", href: "/inventory?tab=requisitions", icon: ClipboardList, tone: "info", ready: true },
   leave: { label: "Leave requests", description: "Approve or decline", href: "/staff", icon: FileClock, tone: "warn", ready: false },
   roster: { label: "Roster", description: "Shifts and on-call", href: "/roster", icon: CalendarRange, tone: "violet", ready: false },
   facility: { label: "Add a facility", description: "A sub hospital or clinic", href: "/admin/facilities", icon: Building2, tone: "brand", ready: false },
@@ -68,11 +71,11 @@ export function quickActionsFor(role: RoleId): QuickAction[] {
     case "specialist":
       return [A.nextPatient, A.theatre, A.findPatient, A.labQueue];
     case "nurse":
-      return [A.triage, A.wards, A.findPatient, A.roster];
+      return [A.triage, A.wards, A.findPatient, A.askStore];
     case "pharmacist":
-      return [A.dispense, A.stock];
+      return [A.dispense, A.askStore];
     case "lab-scientist":
-      return [A.labQueue, A.findPatient];
+      return [A.labQueue, A.findPatient, A.askStore];
     case "radiographer":
       return [A.imagingQueue, A.findPatient];
     case "front-desk":
@@ -84,9 +87,9 @@ export function quickActionsFor(role: RoleId): QuickAction[] {
     case "hmo-rep":
       return [A.reviewClaims, A.preAuth];
     case "store-officer":
-      return [A.stock];
+      return [A.storeRequests, A.stock];
     case "theatre-coordinator":
-      return [A.theatre, A.wards];
+      return [A.theatre, A.wards, A.askStore];
     default:
       return [];
   }

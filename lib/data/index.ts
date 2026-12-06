@@ -30,6 +30,8 @@ export * from "./insurance";
 export * from "./inpatient";
 export * from "./theatre";
 export * from "./inventory";
+export * from "./procurement";
+export * from "./inventory-desk";
 export * from "./hr";
 export * from "./roster";
 export * from "./tasks";

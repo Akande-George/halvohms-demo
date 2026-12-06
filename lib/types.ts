@@ -919,15 +919,37 @@ export interface Requisition extends BaseRecord {
   lines: RequestLine[];
   requisitionStatus: "submitted" | "approved" | "issued" | "rejected";
   requestedBy: ID;
+  /** Why it is needed (optional) */
+  note?: string;
+  decidedBy?: ID;
+  decidedAt?: ISODateTime;
+  /** Reason given when rejected */
+  decisionNote?: string;
+  issuedBy?: ID;
+  issuedAt?: ISODateTime;
 }
 
 export interface PurchaseOrder extends BaseRecord {
   facilityId: ID;
   poNumber: string;
   supplier: string;
-  lines: (RequestLine & { unitCostKobo: Kobo })[];
+  /** receivedQuantity grows with each delivery (goods received note) */
+  lines: (RequestLine & { unitCostKobo: Kobo; receivedQuantity?: number })[];
   totalKobo: Kobo;
   poStatus: "draft" | "sent" | "partly-received" | "received" | "cancelled";
+  sentBy?: ID;
+  sentAt?: ISODateTime;
+  cancelReason?: string;
+}
+
+/** What actually left the sending store, so the receiver gets the same batch, expiry and cost. */
+export interface DispatchedBatch {
+  itemType: "drug" | "item";
+  itemId: ID;
+  batchNumber: string;
+  expiryDate?: ISODate;
+  quantity: number;
+  unitCostKobo: Kobo;
 }
 
 export interface StockTransfer extends BaseRecord {
@@ -937,6 +959,13 @@ export interface StockTransfer extends BaseRecord {
   transferNumber: string;
   lines: RequestLine[];
   transferStatus: "requested" | "in-transit" | "received" | "rejected";
+  note?: string;
+  dispatchedBatches?: DispatchedBatch[];
+  dispatchedBy?: ID;
+  dispatchedAt?: ISODateTime;
+  receivedBy?: ID;
+  receivedAt?: ISODateTime;
+  rejectReason?: string;
 }
 
 // ─── HR, roster and on-call ─────────────────────────────────────────────

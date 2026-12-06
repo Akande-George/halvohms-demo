@@ -1,6 +1,6 @@
 /**
- * Inventory and procurement: stock by batch, movements, requisitions,
- * purchase orders and transfers between facilities.
+ * Stock: levels by batch, movements, counts and write-offs. Requisitions,
+ * purchase orders and transfers are in procurement.ts.
  *
  * Stock always leaves from the batch that expires first ("first expiry, first out").
  */
@@ -8,22 +8,19 @@ import type {
   FacilityScope,
   ID,
   ISODate,
-  PurchaseOrder,
+  Kobo,
   RequestLine,
-  Requisition,
   StockBatch,
   StockMovement,
   StockMovementType,
-  StockTransfer,
 } from "@/lib/types";
 import { DRUGS, findDrug } from "@/lib/codes/atc";
 import { findInventoryItem, INVENTORY_ITEMS } from "@/lib/codes/inventory-items";
-import { pad } from "@/lib/utils/ids";
-import { sumKobo } from "@/lib/utils/money";
-import { addDaysIso, daysUntil, lagosDate, nowIso } from "@/lib/utils/time";
-import { assertCan, inFacilities, requireFacility, resolveScope } from "./access";
+import { daysUntil, lagosDate, nowIso } from "@/lib/utils/time";
+import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, RuleError } from "./errors";
+import { stockCountSchema } from "./schemas";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 
 // ─── Reading stock ──────────────────────────────────────────────────────
@@ -144,6 +141,18 @@ export function takeStock(
   return taken;
 }
 
+/**
+ * Check every line before moving anything, so a request is never half issued.
+ * Throws one message naming every item that is short.
+ */
+export function assertEnoughStock(facilityId: ID, lines: RequestLine[]): void {
+  const short = lines
+    .map((l) => ({ line: l, have: availableQuantity(facilityId, l.itemId) }))
+    .filter(({ line, have }) => have < line.quantity)
+    .map(({ line, have }) => `${itemName(line)} (${have} in stock, ${line.quantity} needed)`);
+  if (short.length) throw new RuleError(`Not enough stock: ${short.join("; ")}.`);
+}
+
 export interface ReceiveStockInput {
   facilityId: ID;
   itemType: "drug" | "item";
@@ -160,6 +169,7 @@ export interface ReceiveStockInput {
 /** Put new stock on the shelf as a new batch. */
 export function receiveStock(input: ReceiveStockInput, actorId?: ID): StockBatch {
   const user = actorId ? undefined : assertCan("inventory", "create");
+  if (user) assertFacilityAccess(user, input.facilityId, "That store");
   const by = actorId ?? user!.id;
   if (input.quantity <= 0) throw new RuleError("Quantity must be more than zero.");
   const batch = insertRecord(
@@ -187,15 +197,31 @@ export function receiveStock(input: ReceiveStockInput, actorId?: ID): StockBatch
   return batch;
 }
 
-/** Correct a batch count after a stock take, or write off expired stock. */
-export function adjustStock(batchId: ID, newQuantity: number, reason: string, movementType: "adjust" | "expire" = "adjust"): StockBatch {
+/** Correct a batch count after a stock take. The difference is recorded as a movement with the reason. */
+export function adjustStock(batchId: ID, input: { quantity: number | string; reason: string }): StockBatch {
+  const user = assertCan("inventory", "update");
+  const { quantity, reason } = stockCountSchema.parse(input);
+  const batch = findRecord("stockBatches", batchId);
+  if (!batch) throw new NotFoundError("Batch", batchId);
+  assertFacilityAccess(user, batch.facilityId, "That batch");
+  if (quantity === batch.quantity) throw new RuleError("The count is the same as the system. Nothing to change.");
+  const updated = updateRecord("stockBatches", batchId, { quantity }, user.id);
+  insertRecord("stockMovements", { facilityId: batch.facilityId, itemType: batch.itemType, itemId: batch.itemId, batchId, movementType: "adjust", quantity: quantity - batch.quantity, reference: reason, at: nowIso() }, user.id, "mov");
+  logAudit({ action: "update", resourceType: "StockBatch", resourceId: batchId, facilityId: batch.facilityId, reason, summary: `Stock count for batch ${batch.batchNumber}: ${batch.quantity} → ${quantity}` });
+  return updated;
+}
+
+/** Take an expired batch off the shelf (it is kept on record with quantity 0). */
+export function writeOffExpiredStock(batchId: ID): StockBatch {
   const user = assertCan("inventory", "update");
   const batch = findRecord("stockBatches", batchId);
   if (!batch) throw new NotFoundError("Batch", batchId);
-  if (newQuantity < 0) throw new RuleError("Quantity cannot be negative.");
-  const updated = updateRecord("stockBatches", batchId, { quantity: newQuantity }, user.id);
-  insertRecord("stockMovements", { facilityId: batch.facilityId, itemType: batch.itemType, itemId: batch.itemId, batchId, movementType, quantity: newQuantity - batch.quantity, reference: reason, at: nowIso() }, user.id, "mov");
-  logAudit({ action: "update", resourceType: "StockBatch", resourceId: batchId, facilityId: batch.facilityId, reason, summary: `Stock adjusted from ${batch.quantity} to ${newQuantity}` });
+  assertFacilityAccess(user, batch.facilityId, "That batch");
+  if (!batch.expiryDate || batch.expiryDate > lagosDate()) throw new RuleError("Only expired batches can be written off this way. Use a stock count for anything else.");
+  if (batch.quantity === 0) throw new RuleError("This batch is already empty.");
+  const updated = updateRecord("stockBatches", batchId, { quantity: 0 }, user.id);
+  insertRecord("stockMovements", { facilityId: batch.facilityId, itemType: batch.itemType, itemId: batch.itemId, batchId, movementType: "expire", quantity: -batch.quantity, reference: `Expired ${batch.expiryDate}`, at: nowIso() }, user.id, "mov");
+  logAudit({ action: "update", resourceType: "StockBatch", resourceId: batchId, facilityId: batch.facilityId, summary: `Wrote off ${batch.quantity} expired from batch ${batch.batchNumber}` });
   return updated;
 }
 
@@ -207,142 +233,36 @@ export function itemName(line: Pick<RequestLine, "itemType" | "itemId">): string
   return findInventoryItem(line.itemId)?.name ?? line.itemId;
 }
 
-// ─── Requisitions (department asks the store) ───────────────────────────
+/** Unit of an item, e.g. "tablet" or "box of 100". */
+export function itemUnit(line: Pick<RequestLine, "itemType" | "itemId">): string {
+  return (line.itemType === "drug" ? findDrug(line.itemId)?.unit : findInventoryItem(line.itemId)?.unit) ?? "";
+}
 
-export function getRequisitions(scope?: FacilityScope): Requisition[] {
+/** Usual buying price per unit: the item's cost, or about 65% of a drug's selling price. */
+export function usualUnitCost(line: Pick<RequestLine, "itemType" | "itemId">): Kobo {
+  if (line.itemType === "drug") {
+    const drug = findDrug(line.itemId);
+    return drug ? Math.round(drug.priceKobo * 0.65) : 0;
+  }
+  return findInventoryItem(line.itemId)?.unitCostKobo ?? 0;
+}
+
+export interface StockItemOption {
+  itemType: "drug" | "item";
+  itemId: ID;
+  name: string;
+  unit: string;
+  unitCostKobo: Kobo;
+}
+
+/** Search the drug and supplies catalogue (for requisitions, orders and transfers). */
+export function searchStockItems(query: string, limit = 8): StockItemOption[] {
   assertCan("inventory", "view");
-  const ids = resolveScope(scope);
-  return activeOnly(listRecords("requisitions")).filter((r) => ids.includes(r.facilityId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-export function createRequisition(departmentId: ID, lines: RequestLine[], facilityId?: ID): Requisition {
-  const user = assertCan("inventory", "create");
-  const facility = requireFacility(facilityId);
-  if (lines.length === 0) throw new RuleError("Add at least one item.");
-  const count = listRecords("requisitions").length;
-  return insertRecord("requisitions", { facilityId: facility, requisitionNumber: `REQ-${pad(301 + count, 5)}`, departmentId, lines, requisitionStatus: "submitted", requestedBy: user.id }, user.id, "req");
-}
-
-export function decideRequisition(id: ID, approve: boolean): Requisition {
-  const user = assertCan("inventory", "approve");
-  const req = findRecord("requisitions", id);
-  if (!req) throw new NotFoundError("Requisition", id);
-  if (req.requisitionStatus !== "submitted") throw new RuleError("Only submitted requisitions can be approved or rejected.");
-  return updateRecord("requisitions", id, { requisitionStatus: approve ? "approved" : "rejected" }, user.id);
-}
-
-/** Hand the items over: stock leaves the store. */
-export function issueRequisition(id: ID): Requisition {
-  const user = assertCan("inventory", "update");
-  const req = findRecord("requisitions", id);
-  if (!req) throw new NotFoundError("Requisition", id);
-  if (req.requisitionStatus !== "approved") throw new RuleError("Approve the requisition before issuing it.");
-  for (const line of req.lines) takeStock(req.facilityId, line.itemType, line.itemId, line.quantity, "issue", req.requisitionNumber, user.id);
-  return updateRecord("requisitions", id, { requisitionStatus: "issued" }, user.id);
-}
-
-// ─── Purchase orders (buying from suppliers) ────────────────────────────
-
-export function getPurchaseOrders(scope?: FacilityScope): PurchaseOrder[] {
-  assertCan("procurement", "view");
-  const ids = resolveScope(scope);
-  return activeOnly(listRecords("purchaseOrders")).filter((p) => ids.includes(p.facilityId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-export function createPurchaseOrder(supplier: string, lines: (RequestLine & { unitCostKobo: number })[], facilityId?: ID): PurchaseOrder {
-  const user = assertCan("procurement", "create");
-  const facility = requireFacility(facilityId);
-  if (lines.length === 0) throw new RuleError("Add at least one item.");
-  const count = listRecords("purchaseOrders").length;
-  return insertRecord(
-    "purchaseOrders",
-    { facilityId: facility, poNumber: `PO-${pad(1201 + count, 5)}`, supplier, lines, totalKobo: sumKobo(lines.map((l) => l.unitCostKobo * l.quantity)), poStatus: "draft" },
-    user.id,
-    "po",
-  );
-}
-
-export function sendPurchaseOrder(id: ID): PurchaseOrder {
-  const user = assertCan("procurement", "approve");
-  const po = findRecord("purchaseOrders", id);
-  if (!po || po.poStatus !== "draft") throw new RuleError("Only draft purchase orders can be sent.");
-  return updateRecord("purchaseOrders", id, { poStatus: "sent" }, user.id);
-}
-
-/** Goods arrive: each line becomes a new batch (expiry 18 months out for the demo). */
-export function receivePurchaseOrder(id: ID): PurchaseOrder {
-  const user = assertCan("procurement", "update");
-  const po = findRecord("purchaseOrders", id);
-  if (!po) throw new NotFoundError("Purchase order", id);
-  if (po.poStatus !== "sent" && po.poStatus !== "partly-received") throw new RuleError("Send the purchase order before receiving goods.");
-  po.lines.forEach((line, i) => {
-    receiveStock(
-      {
-        facilityId: po.facilityId,
-        itemType: line.itemType,
-        itemId: line.itemId,
-        quantity: line.quantity,
-        batchNumber: `${po.poNumber}-${i + 1}`,
-        expiryDate: line.itemType === "drug" ? addDaysIso(new Date(), 540).slice(0, 10) : undefined,
-        unitCostKobo: line.unitCostKobo,
-        supplier: po.supplier,
-        reference: po.poNumber,
-      },
-      user.id,
-    );
-  });
-  return updateRecord("purchaseOrders", id, { poStatus: "received" }, user.id);
-}
-
-// ─── Transfers between facilities ───────────────────────────────────────
-
-export function getTransfers(scope?: FacilityScope): StockTransfer[] {
-  assertCan("inventory", "view");
-  const ids = resolveScope(scope);
-  return activeOnly(listRecords("stockTransfers"))
-    .filter((t) => ids.includes(t.facilityId) || ids.includes(t.toFacilityId))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-/** Ask another facility to send stock. `fromFacilityId` sends to `toFacilityId`. */
-export function requestTransfer(fromFacilityId: ID, toFacilityId: ID, lines: RequestLine[]): StockTransfer {
-  const user = assertCan("inventory", "create");
-  if (fromFacilityId === toFacilityId) throw new RuleError("Pick two different facilities.");
-  const count = listRecords("stockTransfers").length;
-  return insertRecord("stockTransfers", { facilityId: fromFacilityId, toFacilityId, transferNumber: `TRF-${pad(41 + count, 4)}`, lines, transferStatus: "requested" }, user.id, "trf");
-}
-
-/** The sending store packs the items: stock leaves the sender. */
-export function dispatchTransfer(id: ID): StockTransfer {
-  const user = assertCan("inventory", "approve");
-  const transfer = findRecord("stockTransfers", id);
-  if (!transfer || transfer.transferStatus !== "requested") throw new RuleError("Only requested transfers can be dispatched.");
-  for (const line of transfer.lines) takeStock(transfer.facilityId, line.itemType, line.itemId, line.quantity, "transfer-out", transfer.transferNumber, user.id);
-  return updateRecord("stockTransfers", id, { transferStatus: "in-transit" }, user.id);
-}
-
-/** The receiving store signs for the items: new batches appear there. */
-export function receiveTransfer(id: ID): StockTransfer {
-  const user = assertCan("inventory", "update");
-  const transfer = findRecord("stockTransfers", id);
-  if (!transfer || transfer.transferStatus !== "in-transit") throw new RuleError("Only transfers in transit can be received.");
-  transfer.lines.forEach((line, i) => {
-    const drug = line.itemType === "drug" ? findDrug(line.itemId) : undefined;
-    receiveStock(
-      {
-        facilityId: transfer.toFacilityId,
-        itemType: line.itemType,
-        itemId: line.itemId,
-        quantity: line.quantity,
-        batchNumber: `${transfer.transferNumber}-${i + 1}`,
-        expiryDate: drug ? addDaysIso(new Date(), 365).slice(0, 10) : undefined,
-        unitCostKobo: drug ? Math.round(drug.priceKobo * 0.65) : (findInventoryItem(line.itemId)?.unitCostKobo ?? 0),
-        supplier: `Transfer from ${findRecord("facilities", transfer.facilityId)?.name ?? "another facility"}`,
-        reference: transfer.transferNumber,
-        movementType: "transfer-in",
-      },
-      user.id,
-    );
-  });
-  return updateRecord("stockTransfers", id, { transferStatus: "received" }, user.id);
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const all: StockItemOption[] = [
+    ...INVENTORY_ITEMS.map((i) => ({ itemType: "item" as const, itemId: i.id, name: i.name, unit: i.unit, unitCostKobo: i.unitCostKobo })),
+    ...DRUGS.map((d) => ({ itemType: "drug" as const, itemId: d.id, name: `${d.genericName} ${d.strength}`, unit: d.unit, unitCostKobo: Math.round(d.priceKobo * 0.65) })),
+  ];
+  return all.filter((o) => o.name.toLowerCase().includes(q)).slice(0, limit);
 }

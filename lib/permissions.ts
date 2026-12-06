@@ -154,6 +154,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     "nursing-notes": VCU,
     "medication-administration": VCU,
     theatre: V,
+    // Wards ask the store for supplies
+    inventory: VC,
     roster: V,
     leave: VC,
   },
@@ -248,6 +250,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     encounters: V,
     theatre: VCUA,
     inpatient: V,
+    inventory: VC,
     roster: V,
     leave: VC,
   },

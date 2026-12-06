@@ -275,6 +275,40 @@ As **Doctor**, the page shows **Pre-authorisations** and the **Eligibility check
 - Claim numbers on the patient chart link to the claim.
 - 39 new data checks cover the whole loop (draft, submit, query, answer, part approval, paid, reconciliation), pre-authorisations, and the facility and payer limits.
 
-## Next: phase 11
+## Phase 11: inventory and procurement (done, 2026-12-06)
 
-Inventory and procurement: items, stock movements, requisition, purchase order, inter-facility transfer.
+**What you can try**
+
+As **Store officer**, open **Inventory** (or use "Ward requests" or "Receive goods" on the dashboard):
+- **Top tiles**: items low or out of stock, items expiring within 90 days, open requisitions, and money still on order with suppliers.
+- **Stock**: every drug and supply item, with filters (drugs or supplies, only items needing action) and a search. Open a row to see its batches with expiry dates.
+  - **Count**: correct a batch after a shelf count. A reason is required, and it goes on the ledger.
+  - **Write off**: an expired batch. The batch stays on record with quantity 0.
+- **Requisitions**: wards ask the store for items. Each line shows how much is in stock.
+  - **Approve**, or **Reject** with a reason. You cannot approve your own request.
+  - **Issue items**: takes them out of stock, earliest expiry first. If any line is short, nothing is issued.
+- **Purchase orders**: draft → **Send to supplier** → **Receive goods**.
+  - The goods received note asks for the batch number and expiry from each pack (required for drugs, and expired stock is refused).
+  - A short delivery leaves the order "Part received".
+  - **Cancel** needs a reason and is only allowed before anything arrives.
+- **Transfers**: ask another facility for stock. The sending store **Dispatches** (stock leaves there) and lists the exact batches. The receiving store **Signs for delivery**, and the same batches with the same expiry arrive.
+- **Stock movements**: the ledger of every time stock went up or down (received, dispensed, issued, transferred, counted, written off), with the reference and who did it.
+
+As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the page shows your **Requisitions** and the **Stock**. "New requisition" starts on your own department. The "Ask the store" quick action opens it.
+
+**Behind the scenes**
+
+- `inventory.ts` now holds stock only:
+  - `assertEnoughStock` checks every line before anything moves;
+  - stock counts use the new zod schema;
+  - new `writeOffExpiredStock` and `searchStockItems`;
+  - facility checks on every action.
+- The new `procurement.ts` holds requisitions, purchase orders (with per-line received counts) and transfers (which record the batches dispatched). Every action is in the audit log.
+- `inventory-desk.ts` builds the page data.
+- Types gained who-and-when fields (approved, issued, sent, dispatched, received) plus reasons.
+- Nurses and theatre coordinators can now raise requisitions. Asking another facility for stock is a store job.
+- 39 new data checks cover the requisition, purchase order and transfer loops, stock counts, and facility limits.
+
+## Next: phase 12
+
+HR: staff profiles, licences, leave requests and approval, attendance.

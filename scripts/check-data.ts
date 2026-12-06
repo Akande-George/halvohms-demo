@@ -546,6 +546,93 @@ signIn("doctor");
 const docDesk = D.getInsuranceDesk("fac-ilr");
 check("a doctor can request pre-authorisations but not see claims", docDesk.can.requestPreauth && !docDesk.can.claims && docDesk.claims.length === 0);
 
+// ─── Inventory and procurement (phase 11) ───────────────────────────────
+const staffAt = (role: string, facilityId: string) => seed.practitioners.find((p) => p.role === role && p.facilityIds[0] === facilityId)!;
+const ilrStore = staffAt("store-officer", "fac-ilr");
+const lagStore = staffAt("store-officer", "fac-lag");
+const ilrNurse = staffAt("nurse", "fac-ilr");
+const nursingDept = D.getDepartments("fac-ilr").find((d) => /nurs/i.test(d.name)) ?? D.getDepartments("fac-ilr")[0];
+const gloves = { itemType: "item" as const, itemId: "item-gloves" };
+
+D.signInAs(ilrNurse.id);
+const nurseDesk = D.getInventoryDesk("fac-ilr");
+check("a nurse can raise requisitions but not issue, order or count stock", nurseDesk.can.requisition && !nurseDesk.can.issue && !nurseDesk.can.orders && !nurseDesk.can.adjust && nurseDesk.orders.length === 0);
+blocked("a requisition needs at least one item", () => D.createRequisition({ departmentId: nursingDept.id, lines: [] }, "fac-ilr"));
+blocked("an item cannot appear twice on a requisition", () => D.createRequisition({ departmentId: nursingDept.id, lines: [{ ...gloves, quantity: 1 }, { ...gloves, quantity: 2 }] }, "fac-ilr"));
+blocked("a quantity of 0 is refused", () => D.createRequisition({ departmentId: nursingDept.id, lines: [{ ...gloves, quantity: 0 }] }, "fac-ilr"));
+blocked("a department from another facility is refused", () => D.createRequisition({ departmentId: D.getDepartments("fac-lag")[0].id, lines: [{ ...gloves, quantity: 1 }] }, "fac-ilr"));
+blocked("a nurse cannot raise a purchase order", () => D.createPurchaseOrder({ supplier: "Kwara Drug Depot", lines: [{ ...gloves, quantity: 1, unitCostNaira: 4500 }] }, "fac-ilr"));
+const wardReq = D.createRequisition({ departmentId: nursingDept.id, lines: [{ ...gloves, quantity: 2 }], note: "Running low on Female ward" }, "fac-ilr");
+const hugeReq = D.createRequisition({ departmentId: nursingDept.id, lines: [{ ...gloves, quantity: 1 }, { itemType: "item", itemId: "item-cannula-20", quantity: 99_999 }] }, "fac-ilr");
+blocked("a nurse cannot approve requisitions", () => D.decideRequisition(wardReq.id, { approve: true }));
+
+D.signInAs(ilrStore.id);
+const storeDesk = D.getInventoryDesk("fac-ilr");
+check("the store sees the new requisition, with stock against each line", storeDesk.requisitions.some((r) => r.requisition.id === wardReq.id && r.lines[0].inStock > 0 && r.canFill));
+blocked("rejecting a requisition needs a reason", () => D.decideRequisition(wardReq.id, { approve: false, reason: "" }));
+blocked("a requisition cannot be issued before approval", () => D.issueRequisition(wardReq.id));
+const glovesBefore = D.availableQuantity("fac-ilr", "item-gloves");
+D.decideRequisition(wardReq.id, { approve: true });
+const issued = D.issueRequisition(wardReq.id);
+const issueMove = D.getStockMovements({ scope: "fac-ilr", itemId: "item-gloves" }).find((m) => m.reference === wardReq.requisitionNumber)!;
+check("issuing takes the items out of stock and records who", issued.requisitionStatus === "issued" && issued.issuedBy === ilrStore.id && D.availableQuantity("fac-ilr", "item-gloves") === glovesBefore - 2);
+check("the issue is on the stock ledger with the requisition number", issueMove?.movementType === "issue" && issueMove.quantity === -2);
+D.decideRequisition(hugeReq.id, { approve: true });
+const glovesMid = D.availableQuantity("fac-ilr", "item-gloves");
+blocked("a requisition the store cannot fill is not issued", () => D.issueRequisition(hugeReq.id));
+check("nothing is half issued when one line is short", D.availableQuantity("fac-ilr", "item-gloves") === glovesMid);
+const ownReq = D.createRequisition({ departmentId: nursingDept.id, lines: [{ ...gloves, quantity: 1 }] }, "fac-ilr");
+blocked("a store officer cannot approve their own requisition", () => D.decideRequisition(ownReq.id, { approve: true }));
+
+// Purchase order: draft → sent → part received → received
+const po = D.createPurchaseOrder({ supplier: "Kwara Drug Depot", lines: [{ itemType: "drug", itemId: "drug-al", quantity: 40, unitCostNaira: 1950 }, { ...gloves, quantity: 5, unitCostNaira: 4500 }] }, "fac-ilr");
+check("a purchase order starts as a draft with the total in kobo", po.poStatus === "draft" && po.totalKobo === 40 * 195_000 + 5 * 450_000);
+blocked("goods cannot be received on a draft order", () => D.receivePurchaseOrder(po.id, [{ lineIndex: 0, quantity: 1, batchNumber: "X1", expiryDate: "2028-01-31" }]));
+D.sendPurchaseOrder(po.id);
+blocked("a drug delivery needs a batch number", () => D.receivePurchaseOrder(po.id, [{ lineIndex: 0, quantity: 10, expiryDate: "2028-01-31" }]));
+blocked("an expired delivery is refused", () => D.receivePurchaseOrder(po.id, [{ lineIndex: 0, quantity: 10, batchNumber: "AL-0001", expiryDate: "2024-01-31" }]));
+blocked("more than was ordered cannot be received", () => D.receivePurchaseOrder(po.id, [{ lineIndex: 1, quantity: 6 }]));
+const alBefore = D.availableQuantity("fac-ilr", "drug-al");
+const partDelivery = D.receivePurchaseOrder(po.id, [{ lineIndex: 0, quantity: 30, batchNumber: "AL-2611", expiryDate: "2028-03-31" }, { lineIndex: 1, quantity: 0 }]);
+const newBatch = D.usableBatches("fac-ilr", "drug-al").find((b) => b.batchNumber === "AL-2611");
+check("a short delivery leaves the order part received", partDelivery.poStatus === "partly-received" && partDelivery.lines[0].receivedQuantity === 30);
+check("each delivery becomes a batch with the pack's expiry", !!newBatch && newBatch.expiryDate === "2028-03-31" && newBatch.supplier === "Kwara Drug Depot" && D.availableQuantity("fac-ilr", "drug-al") === alBefore + 30);
+blocked("an order with goods in cannot be cancelled", () => D.cancelPurchaseOrder(po.id, { reason: "Supplier is late" }));
+const poDone = D.receivePurchaseOrder(po.id, [{ lineIndex: 0, quantity: 10, batchNumber: "AL-2612", expiryDate: "2028-04-30" }, { lineIndex: 1, quantity: 5 }]);
+check("the order is received once every line is in", poDone.poStatus === "received");
+const draft = D.createPurchaseOrder({ supplier: "Lagos Pharma Distributors", lines: [{ ...gloves, quantity: 1, unitCostNaira: 4500 }] }, "fac-ilr");
+blocked("cancelling an order needs a reason", () => D.cancelPurchaseOrder(draft.id, { reason: "no" }));
+check("a cancelled order is kept with its reason", D.cancelPurchaseOrder(draft.id, { reason: "Ordered by mistake" }).cancelReason === "Ordered by mistake" && D.getPurchaseOrders("fac-ilr").some((p) => p.id === draft.id));
+
+// Stock count and write-off
+const countBatch = D.usableBatches("fac-ilr", "item-gloves")[0];
+blocked("a stock count needs a reason", () => D.adjustStock(countBatch.id, { quantity: countBatch.quantity - 1, reason: "" }));
+blocked("a count equal to the system changes nothing", () => D.adjustStock(countBatch.id, { quantity: countBatch.quantity, reason: "Monthly count" }));
+D.adjustStock(countBatch.id, { quantity: countBatch.quantity - 1, reason: "One box water damaged" });
+check("a stock count is recorded as a movement with its reason", D.getStockMovements({ scope: "fac-ilr", itemId: "item-gloves" }).some((m) => m.movementType === "adjust" && m.batchId === countBatch.id && m.quantity === -1 && m.reference === "One box water damaged"));
+blocked("an in-date batch cannot be written off as expired", () => D.writeOffExpiredStock(newBatch!.id));
+
+// Transfer: Lagos asks Ilorin → Ilorin dispatches → Lagos signs
+D.signInAs(lagStore.id);
+check("the Lagos store does not see Ilorin requisitions", D.getInventoryDesk("fac-lag").requisitions.every((r) => r.requisition.facilityId === "fac-lag"));
+blocked("a transfer cannot come from the same facility", () => D.requestTransfer({ fromFacilityId: "fac-lag", lines: [{ itemType: "drug", itemId: "drug-al", quantity: 5 }] }, "fac-lag"));
+const trf = D.requestTransfer({ fromFacilityId: "fac-ilr", lines: [{ itemType: "drug", itemId: "drug-al", quantity: 5 }], note: "Malaria cases up this week" }, "fac-lag");
+blocked("the receiving store cannot dispatch its own request", () => D.dispatchTransfer(trf.id));
+D.signInAs(ilrStore.id);
+blocked("rejecting a transfer needs a reason", () => D.rejectTransfer(trf.id, { reason: "" }));
+const ilrAl = D.availableQuantity("fac-ilr", "drug-al");
+const sent = D.dispatchTransfer(trf.id);
+check("dispatch takes stock out of the sender and lists the batches sent", sent.transferStatus === "in-transit" && D.availableQuantity("fac-ilr", "drug-al") === ilrAl - 5 && (sent.dispatchedBatches ?? []).reduce((t, b) => t + b.quantity, 0) === 5);
+blocked("the sender cannot sign for its own transfer", () => D.receiveTransfer(trf.id));
+D.signInAs(lagStore.id);
+const lagAl = D.availableQuantity("fac-lag", "drug-al");
+D.receiveTransfer(trf.id);
+const arrived = D.usableBatches("fac-lag", "drug-al").find((b) => b.batchNumber === sent.dispatchedBatches![0].batchNumber && b.supplier.startsWith("Transfer from"));
+check("the same batch, with its expiry, arrives at the receiver", D.availableQuantity("fac-lag", "drug-al") === lagAl + 5 && !!arrived && arrived.expiryDate === sent.dispatchedBatches![0].expiryDate);
+check("the desk counts transfers waiting on this facility", D.getInventoryDesk("fac-lag").transfers.some((t) => t.transfer.id === trf.id && t.direction === "incoming"));
+blocked("a received transfer cannot be received twice", () => D.receiveTransfer(trf.id));
+signIn("doctor"); // later sections expect a clinical user
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

@@ -130,11 +130,15 @@ function seedProcurement(ctx: SeedContext): void {
       const drug = DRUGS.find((d) => d.id === itemId);
       const item = INVENTORY_ITEMS.find((i) => i.id === itemId);
       const unitCostKobo = drug ? Math.round(drug.priceKobo * 0.65) : item!.unitCostKobo;
-      return { itemType: (drug ? "drug" : "item") as "drug" | "item", itemId, quantity, unitCostKobo };
+      return { itemType: (drug ? "drug" : "item") as "drug" | "item", itemId, quantity, unitCostKobo, receivedQuantity: 0 };
     });
+    // What has arrived so far: everything, or (part received) the first line only
+    if (status === "received") priced.forEach((l) => (l.receivedQuantity = l.quantity));
+    if (status === "partly-received") priced[0].receivedQuantity = priced[0].quantity;
     ctx.db.purchaseOrders.push({
       id: nextId(ctx, "po"),
-      ...stamp(facilityId, daysAgo(ctx, days, "12:00"), by),
+      // Before the story's 10:30 "now", so today's draft is not in the future
+      ...stamp(facilityId, daysAgo(ctx, days, "09:45"), by),
       poNumber: `PO-${pad(ctx.db.purchaseOrders.length + 1201, 5)}`,
       supplier,
       lines: priced,
