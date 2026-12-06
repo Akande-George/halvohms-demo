@@ -6,19 +6,21 @@ import { ROLE_TRY } from "@/lib/demo-roles";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import type { FacilityScope, RoleId } from "@/lib/types";
 import { formatLongDate, lagosHour } from "@/lib/utils/time";
-import { PageHeader } from "@/components/ui/page-header";
-import { ErrorState, Skeleton } from "@/components/ui/states";
-import { BalancesPanel, ClaimsPanel, ComparisonPanel, LeavePanel, LicencePanel, LowStockPanel, PreAuthPanel } from "./panels-office";
+import { ErrorState } from "@/components/molecules/error-state";
+import { PageHeader } from "@/components/molecules/page-header";
+import { StatTile } from "@/components/molecules/stat-tile";
+import { Skeleton } from "@/components/ui/skeleton";
+import { tilesFor } from "@/lib/dashboard-tiles";
+import { ComparisonTable } from "./comparison-table";
+import { BalancesPanel, ClaimsPanel, LeavePanel, LicencePanel, LowStockPanel, PreAuthPanel } from "./panels-office";
 import { InpatientsPanel, OrdersPanel, PrescriptionsPanel, QueuePanel, TheatrePanel } from "./panels-care";
-import { StatTile } from "./stat-tile";
-import { tilesFor } from "./tiles";
 
 /** The lists shown under the tiles, by role. */
 function panelsFor(role: RoleId, scope: FacilityScope): ReactNode[] {
   switch (role) {
     case "group-super-admin":
       return [
-        scope === "all" ? <ComparisonPanel key="cmp" /> : <QueuePanel key="q" scope={scope} />,
+        scope === "all" ? <ComparisonTable key="cmp" /> : <QueuePanel key="q" scope={scope} />,
         <ClaimsPanel key="cq" scope={scope} status="queried" title="Claims queried by HMOs" />,
         <LicencePanel key="lic" scope={scope} />,
         <LowStockPanel key="stock" scope={scope} />,
@@ -78,7 +80,7 @@ export function Dashboard() {
       ) : (
         <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
           {tilesFor(user.role, stats).map((tile, i) => (
-            <StatTile key={tile.label} tile={tile} index={i} />
+            <StatTile key={tile.label} {...tile} index={i} />
           ))}
         </div>
       )}

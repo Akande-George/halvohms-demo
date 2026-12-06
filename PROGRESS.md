@@ -30,6 +30,35 @@ These links are tested by `scripts/check-data.ts`:
 - Prescribing warns about allergies (by ATC drug class), the same drug twice, and two drugs from the same class. The doctor must give a reason to override each warning, and the reason is saved.
 - HMO reps work across facilities but see only their own payer's patients, pre-authorisations and claims.
 
-## Next: phase 2
+## Phase 2: app shell and dashboards (done, 2026-12-06)
 
-App shell with a client-side data hook, the "Demo mode, fake data" banner, the "Try the demo" role picker, the facility switcher and a sidebar built from the permissions.
+You can now open the demo, pick a role and see that role's home page.
+
+**What exists**
+
+- **"Try the demo" page** (`/`): the group's facility tree and one staff badge per role. Clicking a badge signs in as that person.
+- **Demo banner** on every page, with "Reset demo data" (asks first).
+- **App shell** for signed-in pages:
+  - sidebar built from the permission map (pages that come later show "Soon")
+  - a slide-in menu on tablets
+  - top bar with the facility switcher. Group admins also get "All facilities"; other staff are locked to their own facility.
+- **Dashboard** (`/dashboard`) for every role except cleaners and porters. It shows headline tiles and short work lists picked per role, for example the queue for nurses, claims to review for HMO reps, and the facility comparison table for the group view.
+- **My tasks** (`/tasks`) for cleaners and porters, with big Start and Mark done buttons. Finishing a bed clean frees the bed.
+- Opening a page your role can't use shows "This page is not for your role".
+
+**How the components are built**
+
+- **shadcn/ui** (Radix base) supplies the basic parts: Button, Card, Badge, Select, Sheet, Table, Alert, Avatar, Skeleton, Empty. They live in `components/ui/`.
+- `app/globals.css` points shadcn's colour names at our clinical palette: teal primary, warm paper background, amber warnings.
+- Everything else follows **atomic design**: `atoms/` → `molecules/` → `organisms/` → `templates/` → pages in `app/`. Each level only uses the levels below it. See `components/README.md`.
+- Molecules only take props; only organisms read demo data.
+
+**Decisions to know about**
+
+- Demo data lives in the browser, so the server sends a skeleton first and the browser draws the real page (`BrowserOnly` + `Suspense`).
+- Today's seeded queue is placed around the time you open the demo, so waiting times always look real (`lib/seed/context.ts`).
+- Buttons are a little larger than shadcn's defaults so they are easy to tap on a tablet.
+
+## Next: phase 3
+
+Patients: registration with the MPI duplicate check, patient search, and the patient chart (vitals, conditions, encounters, orders, results, prescriptions, invoices, documents, consent), with break-glass access and the audit trail. Also raise seeded bed occupancy (it is about 8% now) so the ward screens look busy.

@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
-import { BrowserOnly } from "@/components/browser-only";
-import { AppShell } from "@/components/shell/app-shell";
-import { ShellSkeleton } from "@/components/shell/shell-skeleton";
+import { BrowserOnly } from "@/components/atoms/browser-only";
+import { AppShell } from "@/components/templates/app-shell";
+import { ShellSkeleton } from "@/components/templates/shell-skeleton";
 
 /**
  * Layout for every signed-in page. The server sends the skeleton straight away;

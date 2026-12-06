@@ -1,7 +1,7 @@
 "use client";
 
-import { Dashboard } from "@/components/dashboard/dashboard";
-import { RequirePermission } from "@/components/shell/require-permission";
+import { Dashboard } from "@/components/organisms/dashboard/dashboard";
+import { RequirePermission } from "@/components/templates/require-permission";
 
 export default function DashboardPage() {
   return (

@@ -1,44 +1,135 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
 /*
- * Theme: a calm "chart paper" look.
- * Warm off-white background, deep teal for actions, amber only for the
- * demo banner and warnings. All text colours pass WCAG AA on their backgrounds.
+ * Theme: a calm "chart paper" look for a clinical system.
+ * shadcn/ui components read the colour names below (primary, muted, border...),
+ * so every shadcn component picks up our palette automatically:
+ * warm off-white page, white cards, deep teal for actions, amber for warnings.
+ * Every text colour passes WCAG AA contrast on the backgrounds it is used on.
  */
-@theme {
-  --color-paper: #f6f4ef;
-  --color-surface: #ffffff;
-  --color-sunken: #efece5;
-  --color-line: #dcd8cf;
-  --color-line-strong: #c4bfb3;
+:root {
+  --radius: 0.5rem;
 
-  --color-ink: #12201f;
-  --color-ink-soft: #46524f;
-  --color-ink-faint: #6b7572;
+  --background: #f6f4ef; /* the page ("paper") */
+  --foreground: #12201f; /* main text ("ink") */
+  --card: #ffffff;
+  --card-foreground: #12201f;
+  --popover: #ffffff;
+  --popover-foreground: #12201f;
 
-  --color-brand: #0b6b5d;
-  --color-brand-strong: #084f45;
-  --color-brand-tint: #e2efeb;
+  --primary: #0b6b5d; /* teal: buttons, links, active menu item */
+  --primary-foreground: #ffffff;
+  --primary-strong: #084f45; /* teal hover and teal text on tints */
+  --secondary: #efece5;
+  --secondary-foreground: #12201f;
+  --muted: #efece5; /* sunken areas, table headers, skeletons */
+  --muted-foreground: #46524f; /* secondary text */
+  --faint-foreground: #5f6966; /* captions; still AA on the page colour */
+  --accent: #e2efeb; /* teal tint: hover and selected backgrounds */
+  --accent-foreground: #084f45;
 
-  --color-amber: #f0b429;
-  --color-amber-tint: #fdf3dc;
-  --color-amber-ink: #7a4d00;
+  --destructive: #b42318;
+  --destructive-tint: #fdecea;
+  --warning: #f0b429;
+  --warning-tint: #fdf3dc;
+  --warning-foreground: #7a4d00;
+  --success: #1e7a3c;
+  --success-tint: #e5f4e9;
 
-  --color-danger: #b42318;
-  --color-danger-tint: #fdecea;
-  --color-ok: #1e7a3c;
-  --color-ok-tint: #e5f4e9;
+  --border: #dcd8cf;
+  --input: #c4bfb3;
+  --ring: #0b6b5d;
 
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
-  --font-display: var(--font-fraunces), Georgia, serif;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #46524f;
+  --sidebar-primary: #0b6b5d;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e2efeb;
+  --sidebar-accent-foreground: #084f45;
+  --sidebar-border: #dcd8cf;
+  --sidebar-ring: #0b6b5d;
+
+  --chart-1: #0b6b5d;
+  --chart-2: #3f8f83;
+  --chart-3: #f0b429;
+  --chart-4: #b42318;
+  --chart-5: #46524f;
 }
 
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  font-feature-settings: "tnum" 1; /* numbers line up in tables and tiles */
+/* Turn the variables above into Tailwind classes: bg-primary, text-muted-foreground, bg-warning-tint... */
+@theme inline {
+  /* Plex Sans for the interface, Plex Mono for codes (MRN, ICD-10, LOINC), Fraunces for big headings */
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-display: var(--font-fraunces), Georgia, serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-strong: var(--primary-strong);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-tint: var(--destructive-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "tnum" 1; /* numbers line up in tables and tiles */
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 /* Faint chart-paper grid, used on the landing page */
@@ -67,9 +158,4 @@ body {
   .rise {
     animation: none;
   }
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
-import { DemoBanner } from "@/components/shell/demo-banner";
+import { DemoBanner } from "@/components/organisms/demo-banner";
 import "./globals.css";
 
 // Plex Sans for the interface, Plex Mono for codes (MRN, ICD-10, LOINC), Fraunces for big headings

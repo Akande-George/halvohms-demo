@@ -6,7 +6,8 @@ import { getImagingQueue, getInpatients, getLabQueue, getPatientLabel, getPrescr
 import { findProcedure } from "@/lib/codes/procedures";
 import { useData } from "@/lib/hooks/use-data";
 import { formatDateTime, lagosDate } from "@/lib/utils/time";
-import { Badge, Code, type Tone } from "@/components/ui/badge";
+import { CodeChip } from "@/components/atoms/code-chip";
+import { StatusBadge, type Tone } from "@/components/atoms/status-badge";
 import { ListPanel } from "./list-panel";
 
 const LIMIT = 6;
@@ -24,17 +25,17 @@ export function QueuePanel({ scope }: { scope: FacilityScope }) {
     id: appointment.id,
     primary: (
       <span className="flex items-center gap-2">
-        <span className="font-mono text-xs text-ink-faint">#{appointment.queueNumber}</span>
+        <span className="font-mono text-xs text-faint-foreground">#{appointment.queueNumber}</span>
         <span className="font-medium">{patientName(patient)}</span>
-        {encounter.class === "EMER" && <Badge tone="danger">Emergency</Badge>}
+        {encounter.class === "EMER" && <StatusBadge tone="danger">Emergency</StatusBadge>}
       </span>
     ),
     secondary: (
       <>
-        <Code>{mrnAt(patient, encounter.facilityId)}</Code> {encounter.reason} · waiting {waitingMinutes} min
+        <CodeChip>{mrnAt(patient, encounter.facilityId)}</CodeChip> {encounter.reason} · waiting {waitingMinutes} min
       </>
     ),
-    aside: <Badge tone={QUEUE_STATUS[encounter.encounterStatus]?.tone ?? "neutral"}>{QUEUE_STATUS[encounter.encounterStatus]?.label ?? encounter.encounterStatus}</Badge>,
+    aside: <StatusBadge tone={QUEUE_STATUS[encounter.encounterStatus]?.tone ?? "neutral"}>{QUEUE_STATUS[encounter.encounterStatus]?.label ?? encounter.encounterStatus}</StatusBadge>,
   }));
   return <ListPanel title="Today's queue" description="Emergencies first, then by queue number" rows={rows} error={error} empty="Nobody is waiting" more={(data?.length ?? 0) - LIMIT} />;
 }
@@ -50,13 +51,13 @@ export function OrdersPanel({ scope, category }: { scope: FacilityScope; categor
       primary: <span className="font-medium">{r.code.display}</span>,
       secondary: (
         <>
-          {p.name} <Code>{p.mrn}</Code> · ordered {formatDateTime(r.requestedAt)}
+          {p.name} <CodeChip>{p.mrn}</CodeChip> · ordered {formatDateTime(r.requestedAt)}
         </>
       ),
       aside: (
         <span className="flex gap-1.5">
-          {r.priority !== "routine" && <Badge tone={PRIORITY_TONE[r.priority]}>{r.priority === "stat" ? "STAT" : "Urgent"}</Badge>}
-          <Badge>{r.stage.replace("-", " ")}</Badge>
+          {r.priority !== "routine" && <StatusBadge tone={PRIORITY_TONE[r.priority]}>{r.priority === "stat" ? "STAT" : "Urgent"}</StatusBadge>}
+          <StatusBadge>{r.stage.replace("-", " ")}</StatusBadge>
         </span>
       ),
     };
@@ -85,7 +86,7 @@ export function PrescriptionsPanel({ scope }: { scope: FacilityScope }) {
         </span>
       ),
       secondary: `${p.name} · ${request.dose} ${request.frequency} for ${request.durationDays} days`,
-      aside: inStock < remaining ? <Badge tone="danger">Short: {inStock} in stock</Badge> : <Badge tone="brand">{remaining} to give</Badge>,
+      aside: inStock < remaining ? <StatusBadge tone="danger">Short: {inStock} in stock</StatusBadge> : <StatusBadge tone="brand">{remaining} to give</StatusBadge>,
     };
   });
   return <ListPanel title="Prescriptions waiting" description="Oldest first" rows={rows} error={error} empty="All prescriptions dispensed" more={(data?.length ?? 0) - LIMIT} />;
@@ -99,7 +100,7 @@ export function InpatientsPanel({ scope }: { scope: FacilityScope }) {
       id: e.id,
       primary: <span className="font-medium">{p.name}</span>,
       secondary: e.hospitalisation?.admissionReason,
-      aside: <span className="text-xs text-ink-soft">since {formatDateTime(e.hospitalisation?.admittedAt)}</span>,
+      aside: <span className="text-xs text-muted-foreground">since {formatDateTime(e.hospitalisation?.admittedAt)}</span>,
     };
   });
   return <ListPanel title="Admitted patients" rows={rows} error={error} empty="No patients admitted" more={(data?.length ?? 0) - LIMIT} />;
@@ -115,7 +116,7 @@ export function TheatrePanel({ scope }: { scope: FacilityScope }) {
       id: b.id,
       primary: <span className="font-medium">{findProcedure(b.procedureId)?.name}</span>,
       secondary: `${p.name} · ${b.theatreName} · ${formatDateTime(b.scheduledStart)}`,
-      aside: open > 0 ? <Badge tone="warn">{open} pre-op checks open</Badge> : <Badge tone="ok">Ready</Badge>,
+      aside: open > 0 ? <StatusBadge tone="warn">{open} pre-op checks open</StatusBadge> : <StatusBadge tone="ok">Ready</StatusBadge>,
     };
   });
   return <ListPanel title="Theatre list" description="Today and coming up" rows={rows} error={error} empty="No operations booked" />;

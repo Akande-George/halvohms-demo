@@ -3,6 +3,7 @@
 import { RotateCcw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { resetDemoData } from "@/lib/data";
+import { Button } from "@/components/ui/button";
 
 /** The amber "Demo mode, fake data" strip at the top of every page, with the reset button. */
 export function DemoBanner() {
@@ -15,28 +16,28 @@ export function DemoBanner() {
   }
 
   return (
-    <div role="region" aria-label="Demo notice" className="border-b border-amber/60 bg-amber-tint text-amber-ink">
-      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 text-xs">
+    <div role="region" aria-label="Demo notice" className="border-b border-warning/60 bg-warning-tint text-warning-foreground">
+      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 text-xs">
         <p className="flex items-center gap-1.5">
           <TriangleAlert aria-hidden className="size-3.5" />
           <strong className="font-semibold">Demo mode, fake data.</strong>
           <span className="hidden sm:inline">Every person and record here is made up. Changes stay in this browser.</span>
         </p>
-        <div className="ml-auto flex items-center gap-2" aria-live="polite">
+        <div className="ml-auto flex items-center gap-1" aria-live="polite">
           {stage === "idle" && (
-            <button type="button" onClick={() => setStage("confirm")} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium underline-offset-2 hover:underline">
-              <RotateCcw aria-hidden className="size-3" /> Reset demo data
-            </button>
+            <Button variant="ghost" size="xs" className="text-warning-foreground hover:bg-warning/20 hover:text-warning-foreground" onClick={() => setStage("confirm")}>
+              <RotateCcw aria-hidden /> Reset demo data
+            </Button>
           )}
           {stage === "confirm" && (
             <>
-              <span>Undo every change and start again?</span>
-              <button type="button" onClick={reset} className="rounded bg-amber-ink px-2 py-0.5 font-medium text-white hover:bg-[#5c3a00]">
+              <span className="mr-1">Undo every change and start again?</span>
+              <Button size="xs" className="bg-warning-foreground text-white hover:bg-warning-foreground/85" onClick={reset}>
                 Yes, reset
-              </button>
-              <button type="button" onClick={() => setStage("idle")} className="rounded px-2 py-0.5 font-medium hover:underline">
+              </Button>
+              <Button variant="ghost" size="xs" className="text-warning-foreground hover:bg-warning/20 hover:text-warning-foreground" onClick={() => setStage("idle")}>
                 Cancel
-              </button>
+              </Button>
             </>
           )}
           {stage === "done" && <span className="font-medium">Demo data reset.</span>}
