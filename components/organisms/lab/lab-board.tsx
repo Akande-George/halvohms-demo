@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import { Beaker, CheckCheck, FlaskConical, ShieldAlert, Syringe } from "lucide-react";
-import { collectSample, getFacility, getLabWorklist, type LabStep, type LabWorkItem } from "@/lib/data";
+import { collectSample, getFacility, getLabWorklist, signOffBlockReason, type LabStep, type LabWorkItem } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
-import { lagosDate } from "@/lib/utils/time";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
@@ -45,7 +44,8 @@ export function LabBoard() {
   const canCollect = can(user.role, "lab-orders", "update");
   const canEnter = can(user.role, "lab-results", "create");
   const canSign = can(user.role, "lab-results", "approve");
-  const licenceExpired = !!user.licence && user.licence.expiryDate < lagosDate();
+  // Same rule as the data layer: no licence, wrong regulator or expired licence blocks sign-off
+  const signOffBlocked = canSign ? signOffBlockReason(user, "laboratory") : null;
   const where = scope !== "all" ? getFacility(scope).name : "all your facilities";
 
   const collect = (item: LabWorkItem) => {
@@ -73,7 +73,7 @@ export function LabBoard() {
           </>
         );
       case "authorise":
-        return canSign && <Button size="sm" onClick={() => setSigning(item)}>Review and sign off</Button>;
+        return canSign && !signOffBlocked && <Button size="sm" onClick={() => setSigning(item)}>Review and sign off</Button>;
       default:
         return (
           <span className="text-xs text-muted-foreground">
@@ -102,11 +102,11 @@ export function LabBoard() {
         }
       />
 
-      {licenceExpired && canSign && (
+      {signOffBlocked && (
         <Alert className="mb-4 border-destructive/25 bg-destructive-tint text-destructive-foreground">
           <ShieldAlert aria-hidden />
           <AlertDescription className="text-destructive-foreground">
-            Your {user.licence!.regulator} licence expired on {user.licence!.expiryDate}. You can collect samples and enter results, but you cannot sign off results until it is renewed.
+            {signOffBlocked} You can still follow the work list{canEnter ? ", collect samples and enter results" : ""}.
           </AlertDescription>
         </Alert>
       )}

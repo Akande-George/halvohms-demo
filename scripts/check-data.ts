@@ -282,6 +282,9 @@ D.signInAs(offaScientist.id);
 D.collectSample(offaTest.id);
 D.enterLabResult(offaTest.id, 6.1);
 blocked("a scientist with an expired licence cannot sign off", () => D.authoriseResult(offaTest.id));
+signIn("group-super-admin");
+D.setActiveFacility("fac-ofa");
+blocked("a group admin with no lab licence cannot sign off", () => D.authoriseResult(offaTest.id));
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));

@@ -7,7 +7,7 @@
  * Placing an order puts its price on the patient's invoice straight away.
  * Cancelling it adds a reversal line.
  */
-import type { DiagnosticReport, FacilityScope, ID, ImagingStudyRef, Observation, OrderStage, RequestPriority, ServiceRequest } from "@/lib/types";
+import type { DiagnosticReport, FacilityScope, ID, ImagingStudyRef, Observation, OrderStage, Practitioner, Regulator, RequestPriority, ServiceRequest } from "@/lib/types";
 import { findLabTest, interpret, labCoding } from "@/lib/codes/loinc";
 import { findImagingTest, imagingCoding } from "@/lib/codes/procedures";
 import { pad } from "@/lib/utils/ids";
@@ -277,6 +277,26 @@ export function recordImagingReport(id: ID, conclusion: string): DiagnosticRepor
 
 // ─── Sign-off (both) ────────────────────────────────────────────────────
 
+/** Which regulators' licences allow signing off each kind of result. */
+const SIGN_OFF_REGULATORS: Record<"laboratory" | "imaging", Regulator[]> = {
+  laboratory: ["MLSCN"],
+  imaging: ["RRBN", "MDCN"],
+};
+
+/**
+ * Why this person may not sign off this kind of result, or null if they may.
+ * Fails closed: no licence on record, the wrong regulator, or an expired
+ * licence all block sign-off (admins hold every permission but no lab licence).
+ */
+export function signOffBlockReason(user: Practitioner, category: "laboratory" | "imaging"): string | null {
+  const allowed = SIGN_OFF_REGULATORS[category];
+  const licence = user.licence;
+  if (!licence) return `Signing off needs a current ${allowed.join(" or ")} licence, and none is on your staff record.`;
+  if (!allowed.includes(licence.regulator)) return `Signing off needs a ${allowed.join(" or ")} licence; yours is ${licence.regulator}.`;
+  if (licence.expiryDate < lagosDate()) return `Your ${licence.regulator} licence expired on ${licence.expiryDate}. Renew it before signing off results.`;
+  return null;
+}
+
 /** Values the lab must phone through to the clinician before signing off. */
 export const CRITICAL_FLAGS = ["LL", "HH"] as const;
 
@@ -296,9 +316,8 @@ export function authoriseResult(id: ID, options: AuthoriseOptions = {}): Diagnos
   const user = assertCan(request.category === "imaging" ? "imaging" : "lab-results", "approve");
   assertFacilityAccess(user, request.facilityId, "This order");
   if (request.stage !== "resulted") throw new RuleError("Only entered results can be authorised.");
-  if (user.licence && user.licence.expiryDate < lagosDate()) {
-    throw new RuleError(`Your ${user.licence.regulator} licence expired on ${user.licence.expiryDate}. Renew it before signing off results.`);
-  }
+  const blocked = signOffBlockReason(user, request.category === "imaging" ? "imaging" : "laboratory");
+  if (blocked) throw new RuleError(blocked);
   const report = activeOnly(listRecords("diagnosticReports")).find((r) => r.serviceRequestId === id);
   if (!report) throw new NotFoundError("Report for order", id);
   const observations = report.resultObservationIds.map((o) => findRecord("observations", o)).filter((o): o is Observation => !!o);
