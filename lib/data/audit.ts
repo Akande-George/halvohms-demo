@@ -4,7 +4,7 @@
  */
 import type { AuditAction, AuditEvent, FacilityScope, ID } from "@/lib/types";
 import { newId } from "@/lib/utils/ids";
-import { listRecords } from "./records";
+import { findRecord, listRecords } from "./records";
 import { readCollection, writeCollection } from "./store";
 import { getSession } from "./session";
 import { assertCan, resolveScope } from "./access";
@@ -82,10 +82,14 @@ export interface AuditFilter {
 
 /** Audit log viewer (admins). Newest first. */
 export function getAuditEvents(filter: AuditFilter = {}): AuditEvent[] {
-  assertCan("audit-log", "view");
+  const viewer = assertCan("audit-log", "view");
   const facilityIds = resolveScope(filter.scope);
+  // Events with no facility (sign-ins, access changes) are group-wide. Minimum access:
+  // a group admin sees them all; anyone else only when the person acting works at one of their facilities.
+  const groupWide = viewer.role === "group-super-admin";
+  const colleague = (userId: ID) => !!findRecord("practitioners", userId)?.facilityIds.some((f) => facilityIds.includes(f));
   const rows = listRecords("auditEvents")
-    .filter((e) => e.facilityId === null || facilityIds.includes(e.facilityId))
+    .filter((e) => (e.facilityId === null ? groupWide || colleague(e.userId) : facilityIds.includes(e.facilityId)))
     .filter((e) => !filter.patientId || e.patientId === filter.patientId)
     .filter((e) => !filter.userId || e.userId === filter.userId)
     .filter((e) => !filter.action || e.action === filter.action)

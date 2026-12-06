@@ -48,6 +48,7 @@ function lockReason(admin: Practitioner, target: Practitioner, demoIds: Set<ID>,
   if (target.role === "hmo-rep") return "HMO representatives are set up with their HMO.";
   if (target.employmentStatus === "exited") return "This person has left. HR can bring them back first.";
   if (target.role === "group-super-admin" && admin.role !== "group-super-admin") return "Only a group admin can change another group admin.";
+  if (target.role === "facility-admin" && admin.role !== "group-super-admin") return "Only a group admin can change a facility admin.";
   if (!target.facilityIds.every((f) => mine.includes(f))) return "This person also works at a facility you do not manage.";
   return undefined;
 }
@@ -98,7 +99,8 @@ export function updateUserAccess(id: ID, input: UserAccessInput): Practitioner {
   const locked = lockReason(admin, target, new Set(getDemoUsers().map((u) => u.id)), mine);
   if (locked) throw new PermissionError(locked);
 
-  if (data.role === "group-super-admin" && admin.role !== "group-super-admin") throw new PermissionError("Only a group admin can make someone a group admin.");
+  // Admin roles hand out access to others, so only a group admin can grant them
+  if ((data.role === "group-super-admin" || data.role === "facility-admin") && admin.role !== "group-super-admin") throw new PermissionError(`Only a group admin can make someone a ${ROLE_LABELS[data.role].toLowerCase()}.`);
   // Group admins work everywhere, so they get every facility
   const facilityIds = data.role === "group-super-admin" ? getAllFacilities().map((f) => f.id) : [...new Set(data.facilityIds)];
   if (!facilityIds.every((f) => mine.includes(f))) throw new PermissionError("You can only give access to facilities you manage.");
@@ -109,6 +111,7 @@ export function updateUserAccess(id: ID, input: UserAccessInput): Practitioner {
     throw new RuleError(`A ${ROLE_LABELS[data.role].toLowerCase()} needs a valid ${regulator} licence on file. Add or renew it in HR first.`);
   }
   if (requiresTwoFactor(data.role) && !data.twoFactorEnabled) throw new RuleError("Clinical staff must use two-factor sign-in.");
+  if ((data.role === "group-super-admin" || data.role === "facility-admin") && !data.twoFactorEnabled) throw new RuleError("Admins must use two-factor sign-in.");
 
   // Do not leave shifts behind at a facility they are being taken off
   const removed = target.facilityIds.filter((f) => !facilityIds.includes(f));

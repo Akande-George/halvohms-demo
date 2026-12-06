@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
+const ADMIN_ROLES: RoleId[] = ["group-super-admin", "facility-admin"];
+
 /** Change one person's role, facilities and two-factor sign-in. A reason is always asked for. */
 export function AccessDialog({ row, desk, onClose, onSaved }: { row: UserRow | null; desk: UserDesk; onClose: () => void; onSaved: (name: string) => void }) {
   return (
@@ -29,14 +31,15 @@ function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserD
   const [twoFactor, setTwoFactor] = useState(row.twoFactorEnabled);
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const roles = ASSIGNABLE_ROLES.filter((r) => desk.can.makeGroupAdmin || r !== "group-super-admin");
-  const mustTwoFactor = requiresTwoFactor(role);
+  // Only a group admin can hand out the admin roles
+  const roles = ASSIGNABLE_ROLES.filter((r) => desk.can.makeGroupAdmin || !ADMIN_ROLES.includes(r));
+  const mustTwoFactor = requiresTwoFactor(role) || ADMIN_ROLES.includes(role);
   const everywhere = role === "group-super-admin";
 
   function chooseRole(next: string) {
     setRole(next as RoleId);
-    // Clinical roles always need two-factor sign-in
-    if (requiresTwoFactor(next as RoleId)) setTwoFactor(true);
+    // Clinical and admin roles always need two-factor sign-in
+    if (requiresTwoFactor(next as RoleId) || ADMIN_ROLES.includes(next as RoleId)) setTwoFactor(true);
   }
 
   function submit(event: FormEvent) {
@@ -91,7 +94,7 @@ function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserD
           <Label htmlFor="ac-2fa" className="flex items-center gap-1.5">
             <ShieldCheck aria-hidden className="size-4 text-primary" /> Two-factor sign-in
           </Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">{mustTwoFactor ? "Required for clinical staff, so it stays on." : "A code from their phone as well as a password."}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{mustTwoFactor ? "Required for clinical staff and admins, so it stays on." : "A code from their phone as well as a password."}</p>
         </div>
         <Switch id="ac-2fa" checked={twoFactor} disabled={mustTwoFactor} onCheckedChange={setTwoFactor} />
       </div>
