@@ -211,6 +211,28 @@ check("a finished consultation is read-only", !D.getConsultation(visit.encounter
 signIn("nurse");
 blocked("a nurse cannot open the consultation to write", () => D.saveSoapNote(visit.encounter.id, { subjective: "", objective: "", assessment: "", plan: "" }));
 
+// Facility scope and sharing consent on the consultation screen
+signIn("group-super-admin");
+D.setActiveFacility("fac-lag");
+const lagDoctor = D.getBookingOptions("fac-lag").doctors[0];
+D.signInAs(lagDoctor.id);
+blocked("a Lagos doctor cannot open an Ilorin visit by its link", () => D.getConsultation(visit.encounter.id));
+signIn("group-super-admin");
+D.setActiveFacility("fac-lag");
+const lagVisit = D.walkIn({ patientId: STORY.KEMI, practitionerId: lagDoctor.id, departmentId: lagDoctor.departmentId ?? D.getBookingOptions("fac-lag").departments[0].id, reason: "Blood pressure check" });
+D.signInAs(lagDoctor.id);
+D.startConsultation(lagVisit.encounter.id);
+D.addDiagnosis(lagVisit.encounter.id, "I10");
+D.finishEncounter(lagVisit.encounter.id);
+D.signInAs(ilrDoctor.id);
+const lagosProblem = (c: D.Consultation) => c.history.some((h) => h.facilityId === "fac-lag" && h.code.code === "I10");
+check("with sharing consent, Ilorin sees the Lagos diagnosis", lagosProblem(D.getConsultation(visit.encounter.id)));
+signIn("front-desk");
+const share = D.getConsents(STORY.KEMI).find((c) => c.purpose === "share-across-facilities" && c.consentStatus === "active")!;
+D.withdrawConsent(share.id);
+D.signInAs(ilrDoctor.id);
+check("after sharing is withdrawn, the Lagos diagnosis is hidden", !lagosProblem(D.getConsultation(visit.encounter.id)));
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

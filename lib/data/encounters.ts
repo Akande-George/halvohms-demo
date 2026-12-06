@@ -5,10 +5,10 @@
  */
 import type { Encounter, EncounterClass, EncounterStatus, FacilityScope, ID, ServiceRequest, SoapNote } from "@/lib/types";
 import { nowIso } from "@/lib/utils/time";
-import { assertCan, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
+import { allowedFacilityIds, assertCan, assertPatientAccess, hasActiveBreakGlass, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { postCharge } from "./billing";
-import { NotFoundError, RuleError } from "./errors";
+import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { ensureMrnAt } from "./patients";
 import { soapSchema } from "./schemas";
@@ -23,8 +23,12 @@ export function loadEncounter(id: ID): Encounter {
 }
 
 export function getEncounter(id: ID): Encounter {
-  assertCan("encounters", "view");
+  const user = assertCan("encounters", "view");
   const encounter = loadEncounter(id);
+  // Facility scope: a visit at another branch only opens with break-glass for that patient
+  if (!allowedFacilityIds(user).includes(encounter.facilityId) && !hasActiveBreakGlass(user.id, encounter.patientId)) {
+    throw new PermissionError("This visit is at a facility you are not assigned to.");
+  }
   logAudit({ action: "read", resourceType: "Encounter", resourceId: id, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Opened encounter: ${encounter.reason}` });
   return encounter;
 }

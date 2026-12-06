@@ -26,7 +26,8 @@ import type {
   ServiceRequest,
 } from "@/lib/types";
 import { can } from "@/lib/permissions";
-import { allowedFacilityIds, hasActiveBreakGlass, payerRestriction } from "./access";
+import { payerRestriction } from "./access";
+import { recordVisibility } from "./visibility";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { getPatient } from "./patients";
 import { requireUser } from "./session";
@@ -86,22 +87,16 @@ export function getPatientChart(patientId: ID): PatientChart {
   const patient = getPatient(patientId); // access check + audit entry
   const user = requireUser();
   const names = lookupNames();
-  // In through break-glass if the patient is not registered at any of the user's facilities
-  const emergencyAccess = !payerRestriction(user) && !patient.mrns.some((m) => allowedFacilityIds(user).includes(m.facilityId)) && hasActiveBreakGlass(user.id, patientId);
   const role = user.role;
   const payerId = payerRestriction(user);
-
-  const shared = activeOnly(listRecords("consents")).some(
-    (c) => c.patientId === patientId && c.purpose === "share-across-facilities" && c.consentStatus === "active",
-  );
-  const myFacilities = allowedFacilityIds(user);
+  const { shared, emergencyAccess, canSee } = recordVisibility(user, patient);
   let hidden = 0;
   /** Keep a record if it is from one of my facilities, or the patient allows sharing. */
   const visible = <T extends { facilityId: ID | null; patientId: ID; recordStatus: string }>(rows: T[]): T[] =>
     rows.filter((r) => {
       if (r.patientId !== patientId || r.recordStatus !== "active") return false;
       // Break-glass shows the whole record: that is the point of emergency access
-      const ok = shared || emergencyAccess || payerId !== null || r.facilityId === null || myFacilities.includes(r.facilityId);
+      const ok = canSee(r.facilityId);
       if (!ok) hidden += 1;
       return ok;
     });

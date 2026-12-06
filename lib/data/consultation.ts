@@ -16,6 +16,7 @@ import { mrnAt, patientName } from "./patients";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { requireUser } from "./session";
 import { staffName } from "./staff";
+import { recordVisibility } from "./visibility";
 
 export interface Consultation {
   encounter: Encounter;
@@ -51,8 +52,11 @@ export function getConsultation(encounterId: ID): Consultation {
   const closed = encounter.encounterStatus === "finished" || encounter.encounterStatus === "cancelled";
 
   const thisVisit = <T extends { encounterId?: ID }>(rows: T[]) => rows.filter((r) => r.encounterId === encounterId);
-  const conditions = activeOnly(listRecords("conditions")).filter((c) => c.patientId === patient.id);
-  const medicines = activeOnly(listRecords("medicationRequests")).filter((m) => m.patientId === patient.id && m.requestStatus === "active");
+  // Same minimum-access rule as the chart: other facilities' records need sharing consent or break-glass
+  const { canSee } = recordVisibility(user, patient);
+  const mine = <T extends { patientId: ID; facilityId: ID | null }>(rows: T[]) => rows.filter((r) => r.patientId === patient.id && canSee(r.facilityId));
+  const conditions = can(user.role, "diagnoses", "view") ? mine(activeOnly(listRecords("conditions"))) : [];
+  const medicines = can(user.role, "prescriptions", "view") ? mine(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active") : [];
   const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === patient.id && c.coverageStatus === "active");
   const doctor = findRecord("practitioners", encounter.practitionerId);
 
@@ -64,7 +68,7 @@ export function getConsultation(encounterId: ID): Consultation {
     mrn: mrnAt(patient, encounter.facilityId),
     payerName: coverage ? findRecord("payers", coverage.payerId)?.name : undefined,
     allergies: patient.allergies,
-    vitals: thisVisit(activeOnly(listRecords("observations")))
+    vitals: (can(user.role, "vitals", "view") ? thisVisit(activeOnly(listRecords("observations"))) : [])
       .filter((o) => o.category === "vital-signs")
       .sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt)),
     diagnoses: thisVisit(conditions),
