@@ -72,8 +72,11 @@ export interface AuditFilter {
   userId?: ID;
   action?: AuditAction;
   breakGlassOnly?: boolean;
+  resourceType?: string;
   /** Only events after this time */
   since?: string;
+  /** Only events before this time */
+  until?: string;
   limit?: number;
 }
 
@@ -87,7 +90,9 @@ export function getAuditEvents(filter: AuditFilter = {}): AuditEvent[] {
     .filter((e) => !filter.userId || e.userId === filter.userId)
     .filter((e) => !filter.action || e.action === filter.action)
     .filter((e) => !filter.breakGlassOnly || e.breakGlass)
+    .filter((e) => !filter.resourceType || e.resourceType === filter.resourceType)
     .filter((e) => !filter.since || e.at >= filter.since)
+    .filter((e) => !filter.until || e.at < filter.until)
     .sort((a, b) => b.at.localeCompare(a.at));
   return rows.slice(0, filter.limit ?? 500);
 }

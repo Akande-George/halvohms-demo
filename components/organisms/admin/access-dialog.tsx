@@ -1,0 +1,115 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { ShieldCheck } from "lucide-react";
+import { ASSIGNABLE_ROLES, updateUserAccess, userAccessSchema, type UserDesk, type UserRow } from "@/lib/data";
+import { requiresTwoFactor, ROLE_LABELS } from "@/lib/permissions";
+import type { RoleId } from "@/lib/types";
+import { ChoiceSelect } from "@/components/molecules/choice-select";
+import { FormField } from "@/components/molecules/form-field";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+
+/** Change one person's role, facilities and two-factor sign-in. A reason is always asked for. */
+export function AccessDialog({ row, desk, onClose, onSaved }: { row: UserRow | null; desk: UserDesk; onClose: () => void; onSaved: (name: string) => void }) {
+  return (
+    <Dialog open={!!row} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-lg">{row && <AccessForm row={row} desk={desk} onClose={onClose} onSaved={onSaved} />}</DialogContent>
+    </Dialog>
+  );
+}
+
+function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserDesk; onClose: () => void; onSaved: (name: string) => void }) {
+  const [role, setRole] = useState<RoleId>(row.role);
+  const [facilityIds, setFacilities] = useState<string[]>(row.facilityIds);
+  const [twoFactor, setTwoFactor] = useState(row.twoFactorEnabled);
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const roles = ASSIGNABLE_ROLES.filter((r) => desk.can.makeGroupAdmin || r !== "group-super-admin");
+  const mustTwoFactor = requiresTwoFactor(role);
+  const everywhere = role === "group-super-admin";
+
+  function chooseRole(next: string) {
+    setRole(next as RoleId);
+    // Clinical roles always need two-factor sign-in
+    if (requiresTwoFactor(next as RoleId)) setTwoFactor(true);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const parsed = userAccessSchema.safeParse({ role, facilityIds: everywhere ? desk.facilities.map((f) => f.id) : facilityIds, twoFactorEnabled: twoFactor, reason });
+    if (!parsed.success) {
+      const next: Record<string, string> = {};
+      for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
+      return setErrors(next);
+    }
+    try {
+      updateUserAccess(row.id, parsed.data);
+      onSaved(row.name);
+    } catch (e) {
+      setErrors({ form: (e as Error).message });
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <DialogHeader>
+        <DialogTitle>Change access</DialogTitle>
+        <DialogDescription>
+          {row.name}, {row.title}. The change and your reason go in the audit log.
+        </DialogDescription>
+      </DialogHeader>
+      <FormField id="ac-role" label="Role" hint="What they can see and do">
+        <ChoiceSelect id="ac-role" value={role} onChange={chooseRole} options={roles.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
+      </FormField>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Facilities</legend>
+        {everywhere ? (
+          <p className="text-sm text-muted-foreground">Group admins work at every facility.</p>
+        ) : (
+          <ul className="grid gap-2">
+            {desk.facilities.map((f) => (
+              <li key={f.id} className="flex items-center gap-2">
+                <Checkbox id={`ac-f-${f.id}`} checked={facilityIds.includes(f.id)} onCheckedChange={(v) => setFacilities((list) => (v === true ? [...list, f.id] : list.filter((x) => x !== f.id)))} />
+                <Label htmlFor={`ac-f-${f.id}`} className="font-normal">
+                  {f.name}
+                </Label>
+              </li>
+            ))}
+          </ul>
+        )}
+        {errors.facilityIds && <p className="text-sm text-destructive">{errors.facilityIds}</p>}
+      </fieldset>
+
+      <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+        <div>
+          <Label htmlFor="ac-2fa" className="flex items-center gap-1.5">
+            <ShieldCheck aria-hidden className="size-4 text-primary" /> Two-factor sign-in
+          </Label>
+          <p className="mt-0.5 text-xs text-muted-foreground">{mustTwoFactor ? "Required for clinical staff, so it stays on." : "A code from their phone as well as a password."}</p>
+        </div>
+        <Switch id="ac-2fa" checked={twoFactor} disabled={mustTwoFactor} onCheckedChange={setTwoFactor} />
+      </div>
+
+      <FormField id="ac-reason" label="Reason for the change" error={errors.reason}>
+        <Textarea id="ac-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: moved to the new clinic from January" aria-invalid={!!errors.reason || undefined} />
+      </FormField>
+      {errors.form && (
+        <p role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-sm text-destructive-foreground">
+          {errors.form}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit">Save access</Button>
+      </DialogFooter>
+    </form>
+  );
+}

@@ -812,6 +812,76 @@ signIn("group-super-admin");
 const rosterAudit = D.getAuditEvents();
 check("roster, swap and on-call changes are in the audit log", ["Shift", "ShiftSwapRequest", "OnCallSlot"].every((t) => rosterAudit.some((e) => e.resourceType === t)));
 
+
+// ─── Phase 14: group admin ──────────────────────────────────────────────
+signIn("group-super-admin");
+D.setActiveFacility("all");
+const ilrPrices = D.getFacilityDesk().rows.find((r) => r.facility.id === "fac-ilr")!.prices;
+const newFac = D.createFacility({
+  name: "Ilorin East Clinic", code: "TST-EST", type: "clinic", level: "primary", parentFacilityId: "fac-ilr",
+  addressLine: "12 Basin Road", city: "Ilorin", state: "Kwara", phone: "0803 111 2222",
+  departments: D.STARTER_DEPARTMENTS.clinic.map((c) => D.STANDARD_DEPARTMENTS.find((d) => d.code === c)!),
+});
+const newRow = D.getFacilityDesk().rows.find((r) => r.facility.id === newFac.id);
+check("admin: a group admin can add a clinic under a hospital", !!newRow && newRow.parentName !== undefined && newRow.depth === 1);
+check("admin: the new facility gets its starter departments", newRow?.departments.length === D.STARTER_DEPARTMENTS.clinic.length);
+check("admin: the new facility copies the parent's price list", (newRow?.prices ?? 0) > 0 && (newRow?.prices ?? 0) <= ilrPrices, `${newRow?.prices} of ${ilrPrices}`);
+blocked("admin: a facility code cannot be reused", () => D.createFacility({ name: "Copy", code: "TST-EST", type: "clinic", level: "primary", parentFacilityId: "fac-ilr", addressLine: "1 Road", city: "Ilorin", state: "Kwara", phone: "0803 111 2223" }));
+blocked("admin: a main hospital has no parent", () => D.createFacility({ name: "Second main", code: "TST-MN", type: "main-hospital", level: "tertiary", parentFacilityId: "fac-ilr", addressLine: "1 Road", city: "Ilorin", state: "Kwara", phone: "0803 111 2224" }));
+blocked("admin: nothing can sit under a clinic", () => D.createFacility({ name: "Under clinic", code: "TST-UC", type: "clinic", level: "primary", parentFacilityId: newFac.id, addressLine: "1 Road", city: "Ilorin", state: "Kwara", phone: "0803 111 2225" }));
+blocked("admin: the same department twice is refused", () => D.addDepartment(newFac.id, "gopd"));
+const otherDept = D.getDepartments("fac-lag")[0];
+blocked("admin: a ward needs a department at the same facility", () => D.createWard({ facilityId: newFac.id, departmentId: otherDept.id, name: "Test ward", type: "general", gender: "mixed", dailyRateKobo: 500000, rooms: 1, bedsPerRoom: 2 }));
+check("admin: adding a facility is in the audit log", D.getAuditEvents().some((e) => e.resourceId === newFac.id));
+
+// Users and roles
+const userDesk = D.getUserDesk();
+const me = userDesk.rows.find((r) => r.id === D.getSession()!.practitionerId);
+check("users: you cannot change your own access", !!me?.locked);
+check("users: demo sign-in accounts are protected", userDesk.rows.filter((r) => r.demoAccount).every((r) => !!r.locked));
+const nurseRow = userDesk.rows.find((r) => r.role === "nurse" && !r.locked && r.employmentStatus === "active");
+check("users: a nurse's access can be changed", !!nurseRow);
+if (nurseRow) {
+  blocked("users: a change needs a reason", () => D.updateUserAccess(nurseRow.id, { role: "nurse", facilityIds: nurseRow.facilityIds, twoFactorEnabled: true, reason: "" }));
+  blocked("users: nothing changed is refused", () => D.updateUserAccess(nurseRow.id, { role: "nurse", facilityIds: nurseRow.facilityIds, twoFactorEnabled: nurseRow.twoFactorEnabled, reason: "Checking the no-change rule" }));
+  blocked("users: clinical staff must keep two-factor", () => D.updateUserAccess(nurseRow.id, { role: "nurse", facilityIds: nurseRow.facilityIds, twoFactorEnabled: false, reason: "Turning two-factor off" }));
+  blocked("users: a nurse cannot become a doctor without an MDCN licence", () => D.updateUserAccess(nurseRow.id, { role: "doctor", facilityIds: nurseRow.facilityIds, twoFactorEnabled: true, reason: "Trying a role without a licence" }));
+  const extra = [...new Set([...nurseRow.facilityIds, newFac.id])];
+  D.updateUserAccess(nurseRow.id, { role: "nurse", facilityIds: extra, twoFactorEnabled: true, reason: "Covering the new east clinic" });
+  check("users: a nurse can be given the new clinic", D.getUserDesk().rows.find((r) => r.id === nurseRow.id)!.facilityIds.includes(newFac.id));
+  check("users: the access change is logged with its reason", D.getAuditEvents().some((e) => e.resourceType === "PractitionerRole" && e.reason === "Covering the new east clinic"));
+}
+signIn("facility-admin");
+const faDesk = D.getUserDesk();
+check("users: a facility admin cannot change a group admin", faDesk.rows.filter((r) => r.role === "group-super-admin").every((r) => !!r.locked));
+check("users: a facility admin can't make a group admin", !faDesk.can.makeGroupAdmin);
+blocked("users: a facility admin cannot add a facility", () => D.createFacility({ name: "Rogue", code: "TST-RG", type: "clinic", level: "primary", parentFacilityId: "fac-ilr", addressLine: "1 Road", city: "Ilorin", state: "Kwara", phone: "0803 111 2226" }));
+signIn("nurse");
+blocked("users: a nurse cannot open users and roles", () => D.getUserDesk());
+blocked("audit: a nurse cannot open the audit log", () => D.getAuditDesk({ scope: "all", limit: 10 }));
+
+// Reports
+signIn("group-super-admin");
+D.setActiveFacility("all");
+const groupRep = D.getGroupReport("all", 30);
+check("reports: the group roll-up covers every facility", groupRep.activity.length >= 3 && groupRep.money.length >= 3, `${groupRep.activity.length}`);
+check("reports: claims cover several HMOs", groupRep.payers.length >= 3);
+signIn("hmo-rep");
+const hmoRep = D.getGroupReport(D.getSession()!.activeFacility, 90);
+check("reports: an HMO rep sees only their own HMO", hmoRep.payers.length <= 1 && !!hmoRep.payerName && !hmoRep.sections.money && !hmoRep.sections.staffing);
+signIn("doctor");
+blocked("reports: a doctor cannot open reports", () => D.getGroupReport("fac-ilr", 30));
+
+// Audit log
+signIn("group-super-admin");
+D.setActiveFacility("all");
+const audit = D.getAuditDesk({ scope: "all", limit: 20 });
+check("audit: entries are listed newest first", audit.rows.length > 0 && audit.rows.every((r, i, a) => i === 0 || a[i - 1].event.at >= r.event.at));
+check("audit: break-glass entries are found", D.getAuditDesk({ scope: "all", breakGlassOnly: true, limit: 50 }).rows.every((r) => r.event.breakGlass) && audit.breakGlassCount > 0, `${audit.breakGlassCount}`);
+const csv = D.exportAuditCsv({ scope: "all", limit: 5 });
+check("audit: CSV export has a header and rows", csv.split("\n").length >= 2 && csv.startsWith('"'));
+check("audit: the export itself is logged", D.getAuditEvents().some((e) => e.action === "export" && e.resourceType === "AuditEvent"));
+D.setActiveFacility("fac-ilr");
 signIn("doctor"); // later sections expect a clinical user
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

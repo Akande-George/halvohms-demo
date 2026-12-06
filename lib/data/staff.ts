@@ -35,7 +35,10 @@ export function getStaff(filter: { scope?: FacilityScope; role?: RoleId; search?
 export function getDemoUsers(): Practitioner[] {
   const active = activeOnly(listRecords("practitioners")).filter((p) => p.employmentStatus === "active");
   const byRole = new Map<RoleId, Practitioner>();
+  // The seed marks one account per role; fall back to the first active person if that one is unavailable
+  for (const p of active) if (p.demoAccount) byRole.set(p.role, p);
   for (const p of active) {
+    if (byRole.get(p.role)?.demoAccount) continue;
     const current = byRole.get(p.role);
     if (!current || (!current.facilityIds.includes("fac-ilr") && p.facilityIds.includes("fac-ilr"))) byRole.set(p.role, p);
   }

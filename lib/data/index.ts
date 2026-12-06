@@ -51,3 +51,7 @@ export * from "./pharmacy-board";
 export * from "./wards";
 export * from "./cashier";
 export * from "./claims-desk";
+export * from "./facility-desk";
+export * from "./user-admin";
+export * from "./group-reports";
+export * from "./audit-desk";

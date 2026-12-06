@@ -58,8 +58,8 @@ const A = {
   leave: { label: "Leave requests", description: "Approve or decline", href: "/hr?tab=leave", icon: FileClock, tone: "warn", ready: true },
   licences: { label: "Licences", description: "Expired and expiring", href: "/hr?tab=licences", icon: IdCard, tone: "danger", ready: true },
   roster: { label: "Roster", description: "Shifts and on-call", href: "/roster", icon: CalendarRange, tone: "violet", ready: true },
-  facility: { label: "Add a facility", description: "A sub hospital or clinic", href: "/admin/facilities", icon: Building2, tone: "brand", ready: false },
-  audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: false },
+  facility: { label: "Add a facility", description: "A sub hospital or clinic", href: "/admin/facilities", icon: Building2, tone: "brand", ready: true },
+  audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: true },
 } satisfies Record<string, QuickAction>;
 
 export function quickActionsFor(role: RoleId): QuickAction[] {

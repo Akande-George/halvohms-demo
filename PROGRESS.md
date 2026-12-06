@@ -333,6 +333,18 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 2. HR officer: on Swaps, approve or reject (a reason is needed) Dr Abdullahi's swap. On On-call, fill the Sunday gap.
 3. Nurse: on Swaps, accept Maryam's request. On My shifts, ask a colleague to take one of your shifts.
 
-## Next: phase 14
+## Phase 14: group admin (done, 2026-12-07)
 
-Group admin: facility management (add a sub hospital), cross-facility reports, user and role management, audit log viewer.
+- **Facilities** (`/admin/facilities`): the group as a tree, each with its departments, wards, beds, staff and prices. A group admin adds a sub hospital or clinic under a hospital (a main hospital has no parent; nothing sits under a clinic), picks starter departments, and the new facility copies its parent's price list so billing works straight away. Admins can edit details, add departments and add wards (bays, beds and the bed charge are created for you).
+- **Users and roles** (`/admin/users`): change someone's role, facilities and two-factor sign-in, always with a reason that goes in the audit log. Rules: not yourself, not the demo sign-in accounts, clinical roles need a valid licence and two-factor, no stranded shifts. A "Roles and permissions" tab shows exactly what each role may do. **Reports** (`/reports`): activity, money, claims, diagnoses and staffing per facility for 7, 30 or 90 days, with bar charts and CSV export (HMO reps see only their own HMO).
+- **Audit log** (`/admin/audit`): every read and change, filter by person, action, record type and date, break-glass entries highlighted with their reason, "Show more" and a CSV export that is itself logged. Patients show by group ID only.
+
+**Test by hand**
+
+1. Group super admin: Facilities, "Add a facility", add a sub hospital in Ibadan under Ilorin. Check it appears in the facility switcher, then add a ward to it.
+2. Users and roles: change a nurse's facilities to include the new hospital (try saving without a reason first). Open "Roles and permissions" and pick a role.
+3. Reports: switch between 7, 30 and 90 days, download a CSV. Audit log: turn on "Break-glass only", then off, and find your own changes at the top.
+
+## Next: phase 15
+
+Theatre schedule with team and checklists, and the imaging work list for radiographers.

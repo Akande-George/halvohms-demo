@@ -3,11 +3,12 @@
  */
 import type { Bed, BedStatus, Department, Facility, FacilityScope, ID, Organisation, Room, Ward } from "@/lib/types";
 import { pad } from "@/lib/utils/ids";
-import { assertCan, resolveScope } from "./access";
+import { STANDARD_DEPARTMENTS } from "@/lib/codes/departments";
+import { assertCan, assertFacilityAccess, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
-import { createFacilitySchema, createWardSchema, type CreateFacilityInput, type CreateWardInput } from "./schemas";
+import { createFacilitySchema, createWardSchema, facilityDetailsSchema, type CreateFacilityInput, type CreateWardInput, type FacilityDetailsInput } from "./schemas";
 
 export function getOrganisation(): Organisation {
   return listRecords("organisations")[0];
@@ -70,8 +71,12 @@ export function getBeds(filter: { scope?: FacilityScope; wardId?: ID; status?: B
 export function createFacility(input: CreateFacilityInput): Facility {
   const user = assertCan("facilities", "create");
   const data = createFacilitySchema.parse(input);
-  if (getAllFacilities().some((f) => f.code === data.code)) throw new RuleError(`Facility code ${data.code} is already used.`);
-  if (data.parentFacilityId) getFacility(data.parentFacilityId);
+  if (listRecords("facilities").some((f) => f.code === data.code)) throw new RuleError(`Facility code ${data.code} is already used.`);
+  // A group has one main hospital at the top; everything else sits under a hospital
+  const parent = data.parentFacilityId ? getFacility(data.parentFacilityId) : null;
+  if (data.type === "main-hospital" && parent) throw new RuleError("A main hospital sits at the top of the group, so it has no parent.");
+  if (data.type !== "main-hospital" && !parent) throw new RuleError("Choose the hospital this facility belongs to.");
+  if (parent && parent.type !== "main-hospital" && parent.type !== "sub-hospital") throw new RuleError(`${parent.name} is a ${parent.type.replace("-", " ")}, so nothing can sit under it. Choose a hospital.`);
 
   const facility = insertRecord(
     "facilities",
@@ -96,26 +101,47 @@ export function createFacility(input: CreateFacilityInput): Facility {
   updateRecord("facilities", facility.id, { facilityId: facility.id }, user.id);
 
   for (const dept of data.departments) createDepartment(facility.id, dept.name, dept.code, dept.kind);
-  logAudit({ action: "create", resourceType: "Location", resourceId: facility.id, facilityId: facility.id, summary: `Created facility ${data.name}` });
+  // Start with the parent's prices (not its bed charges, which belong to its wards) so billing works on day one
+  const priceSource = parent?.id ?? null;
+  const copied = priceSource ? activeOnly(listRecords("priceList")).filter((p) => p.facilityId === priceSource && p.category !== "bed") : [];
+  for (const item of copied) insertRecord("priceList", { facilityId: facility.id, code: item.code, name: item.name, category: item.category, priceKobo: item.priceKobo }, user.id, "price");
+  logAudit({ action: "create", resourceType: "Location", resourceId: facility.id, facilityId: facility.id, summary: `Created facility ${data.name}${parent ? ` under ${parent.name}` : ""} with ${data.departments.length} departments and ${copied.length} prices` });
   return getFacility(facility.id);
 }
 
-export function updateFacility(id: ID, patch: Partial<Pick<Facility, "name" | "nhfrId" | "phone" | "address" | "level" | "active">>): Facility {
+/** Edit a facility's name, registry ID and phone. Facility admins only edit their own. */
+export function updateFacility(id: ID, input: FacilityDetailsInput): Facility {
   const user = assertCan("facilities", "update");
-  const updated = updateRecord("facilities", id, patch, user.id);
+  assertFacilityAccess(user, getFacility(id).id, "That facility");
+  const data = facilityDetailsSchema.parse(input);
+  const updated = updateRecord("facilities", id, data, user.id);
   logAudit({ action: "update", resourceType: "Location", resourceId: id, facilityId: id, summary: `Updated facility ${updated.name}` });
   return updated;
 }
 
 export function createDepartment(facilityId: ID, name: string, code: string, kind: Department["kind"]): Department {
   const user = assertCan("facilities", "update");
+  assertFacilityAccess(user, facilityId, "That facility");
+  if (getDepartments(facilityId).some((d) => d.code === code.toUpperCase())) throw new RuleError(`${name} already exists at this facility.`);
   return insertRecord("departments", { id: `dep-${facilityId.replace(/^fac-/, "")}-${code.toLowerCase()}`, facilityId, name, code: code.toUpperCase(), kind }, user.id, "dep");
+}
+
+/** Add one of the standard departments to an existing facility. */
+export function addDepartment(facilityId: ID, code: string): Department {
+  const choice = STANDARD_DEPARTMENTS.find((d) => d.code === code);
+  if (!choice) throw new RuleError("Choose a department from the list.");
+  const dept = createDepartment(facilityId, choice.name, choice.code, choice.kind);
+  logAudit({ action: "create", resourceType: "Organization", resourceId: dept.id, facilityId, summary: `Added the ${choice.name} department to ${getFacility(facilityId).name}` });
+  return dept;
 }
 
 /** Add a ward with its rooms and beds, plus a price-list entry for the daily bed charge. */
 export function createWard(input: CreateWardInput): Ward {
   const user = assertCan("facilities", "update");
   const data = createWardSchema.parse(input);
+  assertFacilityAccess(user, data.facilityId, "That facility");
+  if (!getDepartments(data.facilityId).some((d) => d.id === data.departmentId)) throw new RuleError("Choose a department at this facility.");
+  if (getWards(data.facilityId).some((w) => w.name.toLowerCase() === data.name.toLowerCase())) throw new RuleError(`There is already a ward called ${data.name} here.`);
   const ward = insertRecord(
     "wards",
     { facilityId: data.facilityId, departmentId: data.departmentId, name: data.name, type: data.type, gender: data.gender, dailyRateKobo: data.dailyRateKobo },

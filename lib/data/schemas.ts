@@ -247,6 +247,14 @@ export const createFacilitySchema = z.object({
 });
 export type CreateFacilityInput = z.input<typeof createFacilitySchema>;
 
+/** Editing a facility's details. */
+export const facilityDetailsSchema = z.object({
+  name: requiredText("Facility name", 120),
+  nhfrId: z.string().trim().max(30),
+  phone: phoneSchema,
+});
+export type FacilityDetailsInput = z.input<typeof facilityDetailsSchema>;
+
 export const createWardSchema = z.object({
   facilityId: requiredText("Facility"),
   departmentId: requiredText("Department"),
@@ -410,3 +418,12 @@ export const onCallSchema = z.object({
   overrideReason,
 });
 export type OnCallInput = z.input<typeof onCallSchema>;
+
+/** Group or facility admin changes what a staff member can do. A reason is always kept. */
+export const userAccessSchema = z.object({
+  role: z.enum(["group-super-admin", "facility-admin", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "cleaner", "porter"]),
+  facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
+  twoFactorEnabled: z.boolean(),
+  reason: z.string().max(300).transform(oneLine).pipe(z.string().min(5, "Say why access is changing (at least 5 characters)")),
+});
+export type UserAccessInput = z.input<typeof userAccessSchema>;

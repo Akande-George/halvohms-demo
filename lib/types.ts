@@ -218,6 +218,8 @@ export interface Practitioner extends BaseRecord {
   payerId?: ID;
   employmentStatus: "active" | "on-leave" | "suspended" | "exited";
   hireDate: ISODate;
+  /** Demo only: the account the role picker signs in as for this role */
+  demoAccount?: boolean;
 }
 
 // ─── Patients and the master patient index ─────────────────────────────

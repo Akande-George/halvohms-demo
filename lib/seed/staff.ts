@@ -129,4 +129,13 @@ export function seedStaff(ctx: SeedContext): void {
     }
     ctx.db.practitioners.push(practitioner);
   });
+  // One sign-in account per role for the role picker, preferring the main hospital.
+  // Marked here so later role changes by an admin cannot swap the demo accounts.
+  const byRole = new Map<string, Practitioner>();
+  for (const p of ctx.db.practitioners) {
+    if (p.employmentStatus !== "active") continue;
+    const current = byRole.get(p.role);
+    if (!current || (!current.facilityIds.includes(FAC.ILR) && p.facilityIds.includes(FAC.ILR))) byRole.set(p.role, p);
+  }
+  for (const p of byRole.values()) p.demoAccount = true;
 }
