@@ -1,0 +1,37 @@
+/**
+ * The front door to the data layer. Pages import from "@/lib/data" only.
+ *
+ * Today every function reads and writes the browser's localStorage (through
+ * store.ts). Later these same functions can call a real API backed by
+ * PostgreSQL, and the pages will not need to change.
+ *
+ * Not exported on purpose: store read/write and records.ts helpers, so pages
+ * cannot skip the permission and audit checks.
+ */
+export { subscribe, getVersion } from "./store";
+export * from "./errors";
+export * from "./schemas";
+export * from "./session";
+export { breakGlass, canAccessPatient, hasActiveBreakGlass, allowedFacilityIds, resolveScope } from "./access";
+export { getAuditEvents, getPatientAccessLog, type AuditFilter } from "./audit";
+export * from "./catalogue";
+export * from "./facilities";
+export * from "./staff";
+export * from "./patients";
+export * from "./chart";
+export * from "./privacy";
+export * from "./appointments";
+export * from "./encounters";
+export * from "./clinical";
+export * from "./orders";
+export * from "./pharmacy";
+export * from "./billing";
+export * from "./insurance";
+export * from "./inpatient";
+export * from "./theatre";
+export * from "./inventory";
+export * from "./hr";
+export * from "./roster";
+export * from "./tasks";
+export * from "./reports";
+export * from "./reset";

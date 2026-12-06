@@ -1,0 +1,174 @@
+/**
+ * Appointments and the outpatient queue.
+ *
+ * Booking → check-in (gives a queue number and opens an encounter, which
+ * puts the consultation fee on the invoice) → triage → consultation.
+ * Walk-ins get an appointment made on the spot so everyone is in one queue.
+ */
+import type { Appointment, AppointmentStatus, Encounter, EncounterClass, FacilityScope, ID, Patient, Schedule } from "@/lib/types";
+import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
+import { assertCan, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
+import { logAudit } from "./audit";
+import { openEncounter } from "./encounters";
+import { ensureMrnAt } from "./patients";
+import { NotFoundError, RuleError } from "./errors";
+import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
+import { bookAppointmentSchema, type BookAppointmentInput } from "./schemas";
+
+export interface AppointmentFilter {
+  scope?: FacilityScope;
+  /** Lagos calendar date, "2026-12-06" */
+  date?: string;
+  practitionerId?: ID;
+  patientId?: ID;
+  status?: AppointmentStatus;
+}
+
+export function getAppointments(filter: AppointmentFilter = {}): Appointment[] {
+  assertCan("appointments", "view");
+  const ids = resolveScope(filter.scope);
+  return activeOnly(listRecords("appointments"))
+    .filter((a) => inFacilities(a.facilityId, ids))
+    .filter((a) => !filter.date || lagosDate(a.start) === filter.date)
+    .filter((a) => !filter.practitionerId || a.practitionerId === filter.practitionerId)
+    .filter((a) => !filter.patientId || a.patientId === filter.patientId)
+    .filter((a) => !filter.status || a.appointmentStatus === filter.status)
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export function getSchedules(filter: { scope?: FacilityScope; practitionerId?: ID } = {}): Schedule[] {
+  assertCan("appointments", "view");
+  const ids = resolveScope(filter.scope);
+  return activeOnly(listRecords("schedules"))
+    .filter((s) => ids.includes(s.facilityId))
+    .filter((s) => !filter.practitionerId || s.practitionerId === filter.practitionerId);
+}
+
+function loadPatient(id: ID): Patient {
+  const patient = findRecord("patients", id);
+  if (!patient) throw new NotFoundError("Patient", id);
+  assertPatientAccess(patient);
+  return patient;
+}
+
+export function bookAppointment(input: BookAppointmentInput, facilityId?: ID): Appointment {
+  const user = assertCan("appointments", "create");
+  const facility = requireFacility(facilityId);
+  const data = bookAppointmentSchema.parse(input);
+  const patient = loadPatient(data.patientId);
+  const end = addMinutesIso(data.start, data.minutes);
+  if (data.start < nowIso()) throw new RuleError("Pick a time in the future.");
+
+  // Same doctor already booked at an overlapping time?
+  const clash = activeOnly(listRecords("appointments")).find(
+    (a) => a.practitionerId === data.practitionerId && ["booked", "arrived", "checked-in"].includes(a.appointmentStatus) && a.start < end && data.start < a.end,
+  );
+  if (clash) throw new RuleError("The doctor already has an appointment at that time. Choose another slot.");
+
+  ensureMrnAt(patient.id, facility, user.id);
+  const appointment = insertRecord(
+    "appointments",
+    { resourceType: "Appointment", facilityId: facility, patientId: data.patientId, practitionerId: data.practitionerId, departmentId: data.departmentId, start: data.start, end, appointmentStatus: "booked", reason: data.reason },
+    user.id,
+    "appt",
+  );
+  logAudit({ action: "create", resourceType: "Appointment", resourceId: appointment.id, patientId: patient.id, facilityId: facility, summary: `Booked appointment: ${data.reason}` });
+  return appointment;
+}
+
+function setAppointmentStatus(id: ID, appointmentStatus: AppointmentStatus, reason?: string): Appointment {
+  const user = assertCan("appointments", "update");
+  const appt = findRecord("appointments", id);
+  if (!appt) throw new NotFoundError("Appointment", id);
+  if (appt.appointmentStatus !== "booked") throw new RuleError("Only booked appointments can be changed this way.");
+  const updated = updateRecord("appointments", id, { appointmentStatus }, user.id);
+  logAudit({ action: "status-change", resourceType: "Appointment", resourceId: id, patientId: appt.patientId, facilityId: appt.facilityId, reason, summary: `Appointment marked ${appointmentStatus}` });
+  return updated;
+}
+
+export const cancelAppointment = (id: ID, reason: string) => setAppointmentStatus(id, "cancelled", reason);
+export const markNoShow = (id: ID) => setAppointmentStatus(id, "noshow");
+
+export function rescheduleAppointment(id: ID, start: string): Appointment {
+  const user = assertCan("appointments", "update");
+  const appt = findRecord("appointments", id);
+  if (!appt) throw new NotFoundError("Appointment", id);
+  if (appt.appointmentStatus !== "booked") throw new RuleError("Only booked appointments can be moved.");
+  const minutes = (Date.parse(appt.end) - Date.parse(appt.start)) / 60_000;
+  return updateRecord("appointments", id, { start, end: addMinutesIso(start, minutes) }, user.id);
+}
+
+/** Next queue number at this facility today. */
+function nextQueueNumber(facilityId: ID): number {
+  const today = lagosDate();
+  const used = listRecords("appointments").filter((a) => a.facilityId === facilityId && lagosDate(a.start) === today && a.queueNumber);
+  return used.reduce((max, a) => Math.max(max, a.queueNumber!), 0) + 1;
+}
+
+/** Patient has arrived: queue number + new encounter + consultation fee. */
+export function checkIn(appointmentId: ID, encounterClass: EncounterClass = "AMB"): { appointment: Appointment; encounter: Encounter } {
+  const user = assertCan("queue", "create");
+  const appt = findRecord("appointments", appointmentId);
+  if (!appt) throw new NotFoundError("Appointment", appointmentId);
+  if (appt.appointmentStatus !== "booked" && appt.appointmentStatus !== "arrived") throw new RuleError("This appointment has already been checked in or closed.");
+  loadPatient(appt.patientId);
+
+  const encounter = openEncounter(
+    { patientId: appt.patientId, practitionerId: appt.practitionerId, departmentId: appt.departmentId, class: encounterClass, reason: appt.reason, appointmentId, facilityId: appt.facilityId },
+    user.id,
+  );
+  const appointment = updateRecord("appointments", appointmentId, { appointmentStatus: "checked-in", queueNumber: nextQueueNumber(appt.facilityId), encounterId: encounter.id }, user.id);
+  return { appointment, encounter };
+}
+
+/** A patient without a booking. Creates an appointment now and checks them in. */
+export function walkIn(input: { patientId: ID; practitionerId: ID; departmentId: ID; reason: string; emergency?: boolean }, facilityId?: ID) {
+  const user = assertCan("queue", "create");
+  const facility = requireFacility(facilityId);
+  const patient = loadPatient(input.patientId);
+  ensureMrnAt(patient.id, facility, user.id);
+  const start = nowIso();
+  const appt = insertRecord(
+    "appointments",
+    { resourceType: "Appointment", facilityId: facility, patientId: input.patientId, practitionerId: input.practitionerId, departmentId: input.departmentId, start, end: addMinutesIso(start, 15), appointmentStatus: "arrived", reason: input.reason },
+    user.id,
+    "appt",
+  );
+  return checkIn(appt.id, input.emergency ? "EMER" : "AMB");
+}
+
+export interface QueueEntry {
+  appointment: Appointment;
+  encounter: Encounter;
+  patient: Patient;
+  /** Minutes since check-in */
+  waitingMinutes: number;
+}
+
+/**
+ * Today's outpatient queue: checked-in patients whose visit is still open.
+ * Emergencies first, then by queue number.
+ */
+export function getQueue(filter: { scope?: FacilityScope; practitionerId?: ID } = {}): QueueEntry[] {
+  assertCan("queue", "view");
+  const ids = resolveScope(filter.scope);
+  const today = lagosDate();
+  const now = Date.now();
+  const entries: QueueEntry[] = [];
+  for (const appointment of activeOnly(listRecords("appointments"))) {
+    if (!ids.includes(appointment.facilityId) || lagosDate(appointment.start) !== today || !appointment.encounterId) continue;
+    if (filter.practitionerId && appointment.practitionerId !== filter.practitionerId) continue;
+    const encounter = findRecord("encounters", appointment.encounterId);
+    if (!encounter || encounter.recordStatus !== "active" || encounter.class === "IMP") continue;
+    if (encounter.encounterStatus === "finished" || encounter.encounterStatus === "cancelled") continue;
+    entries.push({
+      appointment,
+      encounter,
+      patient: findRecord("patients", appointment.patientId)!,
+      waitingMinutes: Math.max(0, Math.round((now - Date.parse(encounter.periodStart)) / 60_000)),
+    });
+  }
+  return entries.sort(
+    (a, b) => Number(b.encounter.class === "EMER") - Number(a.encounter.class === "EMER") || (a.appointment.queueNumber ?? 0) - (b.appointment.queueNumber ?? 0),
+  );
+}

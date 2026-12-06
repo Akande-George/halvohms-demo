@@ -1,0 +1,315 @@
+/**
+ * Role-based access control.
+ *
+ * Each role gets a map of resource → allowed actions. Pages use `can()` to
+ * hide menu items and block screens; the data layer uses it again before
+ * every write, so a hidden button is never the only protection.
+ *
+ * Facility scope is a separate check (see lib/data/access.ts): a nurse may
+ * "view patients", but only in the facilities she is assigned to.
+ */
+import type { RoleId } from "@/lib/types";
+
+export const RESOURCES = [
+  "dashboard",
+  "patients",
+  "consent",
+  "appointments",
+  "queue",
+  "encounters",
+  "vitals",
+  "clinical-notes",
+  "diagnoses",
+  "lab-orders",
+  "lab-results",
+  "imaging",
+  "prescriptions",
+  "dispensing",
+  "pharmacy-stock",
+  "inpatient",
+  "nursing-notes",
+  "medication-administration",
+  "theatre",
+  "billing",
+  "payments",
+  "price-list",
+  "insurance",
+  "preauth",
+  "claims",
+  "claim-review",
+  "inventory",
+  "procurement",
+  "hr",
+  "leave",
+  "roster",
+  "facilities",
+  "users",
+  "reports",
+  "audit-log",
+  "tasks",
+] as const;
+
+export type Resource = (typeof RESOURCES)[number];
+
+/** approve covers sign-offs: authorise a lab result, approve leave, review a claim. */
+export type Action = "view" | "create" | "update" | "approve" | "export";
+
+type PermissionMap = Partial<Record<Resource, readonly Action[]>>;
+
+// Short names for common action sets
+const V = ["view"] as const;
+const VC = ["view", "create"] as const;
+const VCU = ["view", "create", "update"] as const;
+const VCUA = ["view", "create", "update", "approve"] as const;
+const ALL = ["view", "create", "update", "approve", "export"] as const;
+
+/** Everything except the HMO review screen, which belongs to HMO reps. */
+function everything(): PermissionMap {
+  const map: PermissionMap = {};
+  for (const resource of RESOURCES) map[resource] = ALL;
+  delete map["claim-review"];
+  return map;
+}
+
+const CLINICAL_READ: PermissionMap = {
+  patients: V,
+  encounters: V,
+  vitals: V,
+  diagnoses: V,
+  "lab-results": V,
+  prescriptions: V,
+};
+
+export const PERMISSIONS: Record<RoleId, PermissionMap> = {
+  "group-super-admin": everything(),
+
+  "facility-admin": {
+    ...everything(),
+    // Only group admins create facilities; facility admins can edit their own
+    facilities: ["view", "update"],
+  },
+
+  doctor: {
+    dashboard: V,
+    patients: VCU,
+    consent: VC,
+    appointments: VCU,
+    queue: VCU,
+    encounters: VCU,
+    vitals: VCU,
+    "clinical-notes": VCU,
+    diagnoses: VCU,
+    "lab-orders": VC,
+    "lab-results": V,
+    imaging: VC,
+    prescriptions: VCU,
+    inpatient: VCU,
+    "nursing-notes": V,
+    "medication-administration": V,
+    theatre: VC,
+    preauth: VC,
+    insurance: V,
+    roster: V,
+    leave: VC,
+  },
+
+  specialist: {
+    dashboard: V,
+    patients: VCU,
+    consent: VC,
+    appointments: VCU,
+    queue: VCU,
+    encounters: VCU,
+    vitals: VCU,
+    "clinical-notes": VCU,
+    diagnoses: VCU,
+    "lab-orders": VC,
+    "lab-results": V,
+    imaging: VC,
+    prescriptions: VCU,
+    inpatient: VCU,
+    "nursing-notes": V,
+    "medication-administration": V,
+    theatre: VCU,
+    preauth: VC,
+    insurance: V,
+    roster: V,
+    leave: VC,
+  },
+
+  nurse: {
+    dashboard: V,
+    patients: ["view", "update"],
+    consent: VC,
+    appointments: V,
+    queue: VCU,
+    encounters: ["view", "update"],
+    vitals: VCU,
+    "clinical-notes": V,
+    diagnoses: V,
+    "lab-orders": V,
+    "lab-results": V,
+    prescriptions: V,
+    inpatient: VCU,
+    "nursing-notes": VCU,
+    "medication-administration": VCU,
+    theatre: V,
+    roster: V,
+    leave: VC,
+  },
+
+  pharmacist: {
+    ...CLINICAL_READ,
+    dashboard: V,
+    prescriptions: ["view", "update"],
+    dispensing: VCU,
+    "pharmacy-stock": VCU,
+    inventory: VC,
+    procurement: VC,
+    roster: V,
+    leave: VC,
+  },
+
+  "lab-scientist": {
+    dashboard: V,
+    patients: V,
+    encounters: V,
+    "lab-orders": ["view", "update"],
+    "lab-results": VCUA,
+    inventory: VC,
+    roster: V,
+    leave: VC,
+  },
+
+  radiographer: {
+    dashboard: V,
+    patients: V,
+    encounters: V,
+    imaging: VCUA,
+    roster: V,
+    leave: VC,
+  },
+
+  "front-desk": {
+    dashboard: V,
+    patients: VCU,
+    consent: VCU,
+    appointments: VCU,
+    queue: VCU,
+    insurance: V,
+    billing: V,
+    leave: VC,
+  },
+
+  cashier: {
+    dashboard: V,
+    patients: V,
+    billing: VCU,
+    payments: VC,
+    "price-list": V,
+    insurance: V,
+    claims: V,
+    leave: VC,
+  },
+
+  "hr-officer": {
+    dashboard: V,
+    hr: ALL,
+    leave: VCUA,
+    roster: VCUA,
+    users: V,
+    reports: ["view", "export"],
+  },
+
+  // HMO reps only ever see their own payer's enrollees (enforced in the data layer)
+  "hmo-rep": {
+    dashboard: V,
+    patients: V,
+    insurance: V,
+    preauth: ["view", "approve"],
+    claims: V,
+    "claim-review": ["view", "approve"],
+    reports: ["view", "export"],
+  },
+
+  "store-officer": {
+    dashboard: V,
+    inventory: VCUA,
+    procurement: VCUA,
+    "pharmacy-stock": V,
+    leave: VC,
+  },
+
+  "theatre-coordinator": {
+    dashboard: V,
+    patients: V,
+    encounters: V,
+    theatre: VCUA,
+    inpatient: V,
+    roster: V,
+    leave: VC,
+  },
+
+  // Task view only
+  cleaner: { tasks: ["view", "update"] },
+  porter: { tasks: ["view", "update"] },
+};
+
+/** Can this role do this action on this resource? */
+export function can(role: RoleId, resource: Resource, action: Action = "view"): boolean {
+  return PERMISSIONS[role][resource]?.includes(action) ?? false;
+}
+
+/** Every resource the role can at least view. Handy for building the sidebar. */
+export function visibleResources(role: RoleId): Resource[] {
+  return RESOURCES.filter((resource) => can(role, resource, "view"));
+}
+
+export const ROLE_LABELS: Record<RoleId, string> = {
+  "group-super-admin": "Group super admin",
+  "facility-admin": "Facility admin",
+  doctor: "Doctor",
+  specialist: "Specialist",
+  nurse: "Nurse",
+  pharmacist: "Pharmacist",
+  "lab-scientist": "Lab scientist",
+  radiographer: "Radiographer",
+  "front-desk": "Front desk and records",
+  cashier: "Cashier",
+  "hr-officer": "HR officer",
+  "hmo-rep": "HMO representative",
+  "store-officer": "Store officer",
+  "theatre-coordinator": "Theatre coordinator",
+  cleaner: "Cleaner",
+  porter: "Porter",
+};
+
+/** Roles that see clinical records and must use two-factor sign-in. */
+export const CLINICAL_ROLES: RoleId[] = [
+  "doctor",
+  "specialist",
+  "nurse",
+  "pharmacist",
+  "lab-scientist",
+  "radiographer",
+  "theatre-coordinator",
+];
+
+export function requiresTwoFactor(role: RoleId): boolean {
+  return CLINICAL_ROLES.includes(role);
+}
+
+/** Only the group super admin can pick "All facilities" in the switcher. */
+export function canViewAllFacilities(role: RoleId): boolean {
+  return role === "group-super-admin";
+}
+
+/** Cleaners and porters get a simple task list instead of the full app. */
+export function isTaskViewOnly(role: RoleId): boolean {
+  return role === "cleaner" || role === "porter";
+}
+
+/** Roles that may use break-glass emergency access to a patient outside their scope. */
+export function canBreakGlass(role: RoleId): boolean {
+  return role === "doctor" || role === "specialist" || role === "nurse";
+}

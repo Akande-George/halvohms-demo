@@ -1,0 +1,139 @@
+/**
+ * 38 staff across every role and all three facilities, plus two HMO reps.
+ * A few licences are deliberately expired or about to expire so the
+ * licence alerts have something to show.
+ */
+import type { Gender, ID, Practitioner, Regulator, RoleId } from "@/lib/types";
+import { requiresTwoFactor } from "@/lib/permissions";
+import { pad } from "@/lib/utils/ids";
+import { dateFromNow, nigerianPhone, stamp, type SeedContext } from "./context";
+import { dep, FAC } from "./organisation";
+import { PAYER } from "./insurance";
+
+const ALL_FACILITIES = [FAC.ILR, FAC.LAG, FAC.OFA];
+
+interface StaffPlan {
+  prefix?: string;
+  given: string;
+  family: string;
+  gender: Gender;
+  role: RoleId;
+  title: string;
+  specialty?: string;
+  facilities: ID[];
+  department?: string;
+  /** Days until the licence expires (negative = already expired) */
+  licenceDays?: number;
+  payerId?: ID;
+  hiredYear: number;
+  onLeave?: boolean;
+}
+
+const REGULATOR_BY_ROLE: Partial<Record<RoleId, Regulator>> = {
+  doctor: "MDCN",
+  specialist: "MDCN",
+  nurse: "NMCN",
+  "theatre-coordinator": "NMCN",
+  pharmacist: "PCN",
+  "lab-scientist": "MLSCN",
+  radiographer: "RRBN",
+};
+
+const LICENCE_FORMAT: Record<Regulator, (n: number) => string> = {
+  MDCN: (n) => `MDCN/R/${pad(n, 5)}`,
+  NMCN: (n) => `RN ${pad(n, 6)}`,
+  PCN: (n) => `PCN/${pad(n, 6)}`,
+  MLSCN: (n) => `MLSCN/R/${pad(n, 5)}`,
+  RRBN: (n) => `RRBN/${pad(n, 4)}`,
+};
+
+const PLANS: StaffPlan[] = [
+  // ── Group level ──
+  { given: "Halimat", family: "Bello-Abdulkadir", gender: "female", role: "group-super-admin", title: "Group chief operating officer", facilities: ALL_FACILITIES, department: "admin", hiredYear: 2019, prefix: "Mrs" },
+  { given: "Funmilayo", family: "Adebayo", gender: "female", role: "hr-officer", title: "Group HR manager", facilities: ALL_FACILITIES, department: "hr", hiredYear: 2020, prefix: "Mrs" },
+
+  // ── Ilorin main hospital ──
+  { given: "Tunde", family: "Adeyemi", gender: "male", role: "facility-admin", title: "Hospital administrator", facilities: [FAC.ILR], department: "admin", hiredYear: 2019, prefix: "Mr" },
+  { given: "Kehinde", family: "Oyelaran", gender: "male", role: "doctor", title: "Medical officer", facilities: [FAC.ILR], department: "gopd", licenceDays: 400, hiredYear: 2021, prefix: "Dr" },
+  { given: "Aisha", family: "Abdullahi", gender: "female", role: "doctor", title: "Senior medical officer", facilities: [FAC.ILR], department: "emer", licenceDays: 20, hiredYear: 2020, prefix: "Dr" },
+  { given: "Folasade", family: "Ogunbiyi", gender: "female", role: "specialist", title: "Consultant obstetrician and gynaecologist", specialty: "Obstetrics and gynaecology", facilities: [FAC.ILR], department: "obg", licenceDays: 300, hiredYear: 2019, prefix: "Dr" },
+  { given: "Yusuf", family: "Lawal", gender: "male", role: "specialist", title: "Consultant general surgeon", specialty: "General surgery", facilities: [FAC.ILR], department: "surg", licenceDays: 250, hiredYear: 2019, prefix: "Dr" },
+  { given: "Chinedu", family: "Okafor", gender: "male", role: "specialist", title: "Consultant physician", specialty: "Internal medicine", facilities: [FAC.ILR, FAC.LAG], department: "med", licenceDays: 180, hiredYear: 2020, prefix: "Dr" },
+  { given: "Olumide", family: "Bankole", gender: "male", role: "specialist", title: "Consultant anaesthetist", specialty: "Anaesthesia", facilities: [FAC.ILR], department: "theatre", licenceDays: 330, hiredYear: 2021, prefix: "Dr" },
+  { given: "Bukola", family: "Afolabi", gender: "female", role: "nurse", title: "Chief nursing officer", facilities: [FAC.ILR], department: "nursing", licenceDays: 500, hiredYear: 2019, prefix: "Mrs" },
+  { given: "Maryam", family: "Sulaiman", gender: "female", role: "nurse", title: "Staff nurse", facilities: [FAC.ILR], department: "nursing", licenceDays: -10, hiredYear: 2022, prefix: "Miss" },
+  { given: "Grace", family: "Eze", gender: "female", role: "nurse", title: "Nursing officer (midwife)", facilities: [FAC.ILR], department: "obg", licenceDays: 220, hiredYear: 2021, prefix: "Mrs" },
+  { given: "Ibrahim", family: "Salihu", gender: "male", role: "pharmacist", title: "Chief pharmacist", facilities: [FAC.ILR], department: "pharm", licenceDays: 365, hiredYear: 2019, prefix: "Pharm" },
+  { given: "Segun", family: "Akinola", gender: "male", role: "lab-scientist", title: "Chief medical laboratory scientist", facilities: [FAC.ILR], department: "lab", licenceDays: 150, hiredYear: 2019, prefix: "Mr" },
+  { given: "Ngozi", family: "Nwachukwu", gender: "female", role: "radiographer", title: "Senior radiographer", facilities: [FAC.ILR], department: "rad", licenceDays: 75, hiredYear: 2020, prefix: "Mrs" },
+  { given: "Ruqayyah", family: "Olatunji", gender: "female", role: "front-desk", title: "Records officer", facilities: [FAC.ILR], department: "admin", hiredYear: 2022, prefix: "Miss" },
+  { given: "Emeka", family: "Obi", gender: "male", role: "cashier", title: "Cashier", facilities: [FAC.ILR], department: "finance", hiredYear: 2021, prefix: "Mr" },
+  { given: "Musa", family: "Garba", gender: "male", role: "store-officer", title: "Store officer", facilities: [FAC.ILR], department: "stores", hiredYear: 2020, prefix: "Mr" },
+  { given: "Patience", family: "Okon", gender: "female", role: "theatre-coordinator", title: "Perioperative nurse and theatre coordinator", facilities: [FAC.ILR], department: "theatre", licenceDays: 290, hiredYear: 2020, prefix: "Mrs" },
+  { given: "Comfort", family: "Ayodele", gender: "female", role: "cleaner", title: "Environmental services assistant", facilities: [FAC.ILR], department: "nursing", hiredYear: 2021, prefix: "Mrs" },
+  { given: "Sunday", family: "Ojo", gender: "male", role: "porter", title: "Porter", facilities: [FAC.ILR], department: "nursing", hiredYear: 2022, prefix: "Mr" },
+  { given: "Abiodun", family: "Ajayi", gender: "male", role: "doctor", title: "House officer", facilities: [FAC.ILR], department: "med", licenceDays: 60, hiredYear: 2025, prefix: "Dr", onLeave: true },
+
+  // ── Lagos sub hospital ──
+  { given: "Adaeze", family: "Nwosu", gender: "female", role: "facility-admin", title: "Hospital administrator", facilities: [FAC.LAG], department: "admin", hiredYear: 2022, prefix: "Mrs" },
+  { given: "Oluwaseun", family: "Bakare", gender: "male", role: "doctor", title: "Medical officer", facilities: [FAC.LAG], department: "gopd", licenceDays: 330, hiredYear: 2022, prefix: "Dr" },
+  { given: "Zainab", family: "Mohammed", gender: "female", role: "specialist", title: "Consultant paediatrician", specialty: "Paediatrics", facilities: [FAC.LAG], department: "paed", licenceDays: 210, hiredYear: 2022, prefix: "Dr" },
+  { given: "Blessing", family: "Etim", gender: "female", role: "nurse", title: "Nursing officer", facilities: [FAC.LAG], department: "med", licenceDays: 400, hiredYear: 2022, prefix: "Miss" },
+  { given: "Temitope", family: "Adeleke", gender: "female", role: "nurse", title: "Staff nurse", facilities: [FAC.LAG], department: "emer", licenceDays: 120, hiredYear: 2023, prefix: "Mrs" },
+  { given: "Chiamaka", family: "Eze", gender: "female", role: "pharmacist", title: "Pharmacist", facilities: [FAC.LAG], department: "pharm", licenceDays: 45, hiredYear: 2022, prefix: "Pharm" },
+  { given: "Femi", family: "Oladipo", gender: "male", role: "lab-scientist", title: "Medical laboratory scientist", facilities: [FAC.LAG], department: "lab", licenceDays: 270, hiredYear: 2022, prefix: "Mr" },
+  { given: "Ikechukwu", family: "Ani", gender: "male", role: "radiographer", title: "Radiographer", facilities: [FAC.LAG], department: "rad", licenceDays: 310, hiredYear: 2023, prefix: "Mr" },
+  { given: "Kunle", family: "Shittu", gender: "male", role: "front-desk", title: "Front desk officer", facilities: [FAC.LAG], department: "admin", hiredYear: 2022, prefix: "Mr" },
+  { given: "Esther", family: "Udoh", gender: "female", role: "cashier", title: "Cashier", facilities: [FAC.LAG], department: "finance", hiredYear: 2023, prefix: "Miss" },
+  { given: "Babatunde", family: "Ilori", gender: "male", role: "store-officer", title: "Store officer", facilities: [FAC.LAG], department: "stores", hiredYear: 2022, prefix: "Mr" },
+
+  // ── Offa clinic ──
+  { given: "Abdulwaheed", family: "Raji", gender: "male", role: "doctor", title: "Medical officer in charge", facilities: [FAC.OFA], department: "gopd", licenceDays: 190, hiredYear: 2023, prefix: "Dr" },
+  { given: "Kafayat", family: "Oyewole", gender: "female", role: "nurse", title: "Nurse and midwife", facilities: [FAC.OFA], department: "mch", licenceDays: 85, hiredYear: 2023, prefix: "Mrs" },
+  { given: "Gbenga", family: "Afolayan", gender: "male", role: "front-desk", title: "Records officer", facilities: [FAC.OFA], department: "admin", hiredYear: 2023, prefix: "Mr" },
+  { given: "Habeeb", family: "Yusuf", gender: "male", role: "pharmacist", title: "Pharmacist", facilities: [FAC.OFA], department: "pharm", licenceDays: 260, hiredYear: 2023, prefix: "Pharm" },
+  { given: "Rukayat", family: "Adebisi", gender: "female", role: "lab-scientist", title: "Medical laboratory scientist", facilities: [FAC.OFA], department: "lab", licenceDays: -40, hiredYear: 2024, prefix: "Miss" },
+
+  // ── HMO representatives (external, see only their own enrollees) ──
+  { given: "Adunni", family: "Coker", gender: "female", role: "hmo-rep", title: "Claims officer, Harmattan Health HMO", facilities: ALL_FACILITIES, payerId: PAYER.HARMATTAN, hiredYear: 2021, prefix: "Mrs" },
+  { given: "Victor", family: "Okonkwo", gender: "male", role: "hmo-rep", title: "NHIA desk officer", facilities: ALL_FACILITIES, payerId: PAYER.NHIA, hiredYear: 2020, prefix: "Mr" },
+];
+
+export function seedStaff(ctx: SeedContext): void {
+  PLANS.forEach((plan, index) => {
+    const n = index + 1;
+    const regulator = REGULATOR_BY_ROLE[plan.role];
+    const hireDate = `${plan.hiredYear}-${pad(ctx.rng.int(1, 12), 2)}-${pad(ctx.rng.int(1, 28), 2)}`;
+    const homeFacility = plan.facilities[0];
+    const practitioner: Practitioner = {
+      id: `stf-${pad(n, 3)}`,
+      resourceType: "Practitioner",
+      ...stamp(homeFacility, new Date(`${hireDate}T08:00:00Z`).toISOString()),
+      staffNumber: plan.role === "hmo-rep" ? `EXT-${pad(n, 3)}` : `AIH-${pad(n, 4)}`,
+      name: { prefix: plan.prefix, given: plan.given, family: plan.family },
+      gender: plan.gender,
+      phone: nigerianPhone(ctx.rng),
+      email: `${plan.given}.${plan.family}`.toLowerCase().replace(/[^a-z.]/g, "") + "@al-iradat.example",
+      role: plan.role,
+      title: plan.title,
+      specialty: plan.specialty,
+      facilityIds: plan.facilities,
+      departmentId: plan.department ? dep(homeFacility, plan.department) : undefined,
+      twoFactorEnabled: requiresTwoFactor(plan.role) || plan.role === "group-super-admin",
+      payerId: plan.payerId,
+      employmentStatus: plan.onLeave ? "on-leave" : "active",
+      hireDate,
+    };
+    if (regulator && plan.licenceDays !== undefined) {
+      const expiryDate = dateFromNow(ctx, plan.licenceDays);
+      practitioner.licence = {
+        number: LICENCE_FORMAT[regulator](ctx.rng.int(1000, 99999)),
+        regulator,
+        // Nigerian practising licences are renewed yearly
+        issuedDate: dateFromNow(ctx, plan.licenceDays - 365),
+        expiryDate,
+      };
+    }
+    ctx.db.practitioners.push(practitioner);
+  });
+}

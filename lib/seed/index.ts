@@ -1,0 +1,36 @@
+/**
+ * Builds the complete demo database for "Al-Iradat Health Group".
+ *
+ * The order matters: facilities before staff, stock before prescriptions
+ * (dispensing takes from batches), clinical data before claims (claims are
+ * built from invoices). Dates are relative to `now`, so the demo always
+ * looks like it is happening today.
+ */
+import type { Database } from "@/lib/types";
+import { createContext } from "./context";
+import { seedOrganisation } from "./organisation";
+import { seedPayers } from "./insurance";
+import { seedStaff } from "./staff";
+import { seedPatients } from "./patients";
+import { seedPriceList } from "./charges";
+import { seedStock, seedOperations } from "./operations";
+import { seedClinical } from "./clinical";
+import { seedClaims } from "./claims";
+
+export function buildSeed(now: Date = new Date()): Database {
+  const ctx = createContext(now);
+  seedOrganisation(ctx);
+  seedPayers(ctx);
+  seedStaff(ctx);
+  seedPatients(ctx);
+  seedPriceList(ctx);
+  seedStock(ctx);
+  seedClinical(ctx);
+  seedClaims(ctx);
+  seedOperations(ctx);
+  return ctx.db;
+}
+
+export { STORY } from "./patients";
+export { FAC, ORG_ID } from "./organisation";
+export { PAYER } from "./insurance";

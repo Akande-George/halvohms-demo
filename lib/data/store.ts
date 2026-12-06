@@ -1,0 +1,169 @@
+/**
+ * The storage engine. This is the ONLY file that touches localStorage.
+ *
+ * Each collection (patients, encounters, ...) is saved under its own key,
+ * e.g. "hms-demo:v1:patients", as a JSON array. A copy is kept in memory so
+ * reads are fast. When we move to PostgreSQL, this file is what gets replaced.
+ *
+ * Next.js also renders client components once on the server, where there is
+ * no localStorage. There we fall back to an in-memory copy of the seed data,
+ * so nothing crashes. Pages should show real data only after they mount.
+ */
+import type { CollectionName, Database } from "@/lib/types";
+import { buildSeed } from "@/lib/seed";
+
+const PREFIX = "hms-demo:v1:";
+const META_KEY = `${PREFIX}meta`;
+/** Bump this when the shape of stored data changes; old data is then re-seeded. */
+const SCHEMA_VERSION = 1;
+
+interface StoreMeta {
+  schemaVersion: number;
+  seededAt: string;
+}
+
+let memory: Partial<Database> = {};
+let serverSeed: Database | null = null;
+let checkedMeta = false;
+
+// ─── Change notifications (lets React re-render when data changes) ──────
+
+const listeners = new Set<() => void>();
+let version = 0;
+
+/** Subscribe to data changes. Returns an unsubscribe function. Works with React's useSyncExternalStore. */
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** A number that goes up on every change. Use it as the snapshot in useSyncExternalStore. */
+export function getVersion(): number {
+  return version;
+}
+
+function notify(): void {
+  version += 1;
+  listeners.forEach((listener) => listener());
+}
+
+// ─── Low-level helpers ──────────────────────────────────────────────────
+
+function isBrowser(): boolean {
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+function readKey<T>(key: string): T | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    // Corrupt JSON: treat as missing
+    return null;
+  }
+}
+
+function writeKey(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    // Most likely the browser's storage quota is full
+    console.warn("Could not save demo data", error);
+  }
+}
+
+/** Write a full seed into storage and memory. */
+function writeSeed(seed: Database): void {
+  memory = {};
+  for (const name of Object.keys(seed) as CollectionName[]) {
+    writeKey(PREFIX + name, seed[name]);
+    (memory as Record<string, unknown>)[name] = seed[name];
+  }
+  const meta: StoreMeta = { schemaVersion: SCHEMA_VERSION, seededAt: new Date().toISOString() };
+  writeKey(META_KEY, meta);
+}
+
+/** First time in a browser: seed the data if there is none, or if it is from an older version. */
+function ensureSeeded(): void {
+  if (checkedMeta) return;
+  checkedMeta = true;
+  const meta = readKey<StoreMeta>(META_KEY);
+  if (!meta || meta.schemaVersion !== SCHEMA_VERSION) writeSeed(buildSeed());
+}
+
+// ─── Public API for the rest of lib/data ────────────────────────────────
+
+/**
+ * Read a whole collection. Treat the result as read-only: always save
+ * changes through writeCollection() so they are stored and listeners hear about it.
+ */
+export function readCollection<K extends CollectionName>(name: K): Database[K] {
+  if (!isBrowser()) {
+    serverSeed ??= buildSeed();
+    return serverSeed[name];
+  }
+  ensureSeeded();
+  const cached = memory[name];
+  if (cached) return cached;
+  const stored = readKey<Database[K]>(PREFIX + name) ?? ([] as unknown as Database[K]);
+  memory[name] = stored;
+  return stored;
+}
+
+/**
+ * Replace a whole collection.
+ * `silent` skips the change notification; the audit log uses this so that
+ * logging a read during a render does not cause another render.
+ */
+export function writeCollection<K extends CollectionName>(name: K, rows: Database[K], silent = false): void {
+  if (!isBrowser()) {
+    // On the server we never persist anything
+    serverSeed ??= buildSeed();
+    serverSeed[name] = rows;
+    return;
+  }
+  ensureSeeded();
+  memory[name] = rows;
+  writeKey(PREFIX + name, rows);
+  if (!silent) notify();
+}
+
+/** Small key-value store for things that are not collections (the current session). */
+export function readSetting<T>(key: string): T | null {
+  if (!isBrowser()) return null;
+  return readKey<T>(`${PREFIX}setting:${key}`);
+}
+
+export function writeSetting(key: string, value: unknown): void {
+  if (!isBrowser()) return;
+  if (value === null) window.localStorage.removeItem(`${PREFIX}setting:${key}`);
+  else writeKey(`${PREFIX}setting:${key}`, value);
+  notify();
+}
+
+/** Throw away all stored data and load a fresh copy of the seed. */
+export function reseed(): void {
+  if (!isBrowser()) {
+    serverSeed = buildSeed();
+    return;
+  }
+  writeSeed(buildSeed());
+  checkedMeta = true;
+  notify();
+}
+
+/** When the seed was last loaded. */
+export function getSeededAt(): string | null {
+  if (!isBrowser()) return null;
+  return readKey<StoreMeta>(META_KEY)?.seededAt ?? null;
+}
+
+// Keep several open tabs in step: if another tab changes the data, drop our cache.
+if (isBrowser()) {
+  window.addEventListener("storage", (event) => {
+    if (!event.key?.startsWith(PREFIX)) return;
+    memory = {};
+    checkedMeta = false;
+    notify();
+  });
+}

@@ -1,0 +1,1087 @@
+/**
+ * Data model for the HMS demo.
+ *
+ * Shapes follow HL7 FHIR R4 resource names and fields where one exists
+ * (Patient, Practitioner, Encounter, Observation ...). Where FHIR has no
+ * simple match (beds, rosters, invoices) we use plain names and note the
+ * closest FHIR resource in a comment.
+ *
+ * House rules that apply to every record:
+ *  - Times are UTC ISO strings. Display in Africa/Lagos (see lib/utils/time.ts).
+ *  - Money is integer kobo (₦1 = 100 kobo). Display as naira.
+ *  - Clinical data is never deleted. Use `recordStatus` instead.
+ */
+
+// ─── Small building blocks ──────────────────────────────────────────────
+
+export type ID = string;
+/** UTC timestamp, e.g. "2026-12-06T09:30:00.000Z" */
+export type ISODateTime = string;
+/** Calendar date, e.g. "1987-04-12" */
+export type ISODate = string;
+/** Money in kobo. ₦2,500 is stored as 250000. */
+export type Kobo = number;
+
+/** A facility id, or "all" for the consolidated group view. */
+export type FacilityScope = ID | "all";
+
+/** Lifecycle of a stored record. We never hard delete. */
+export type RecordStatus = "active" | "entered-in-error" | "archived";
+
+/** Fields every stored record carries. */
+export interface BaseRecord {
+  id: ID;
+  /** Facility that owns the record. `null` only for group-level records (organisation, HMOs, plans). */
+  facilityId: ID | null;
+  recordStatus: RecordStatus;
+  createdBy: ID;
+  createdAt: ISODateTime;
+  updatedBy: ID;
+  updatedAt: ISODateTime;
+}
+
+/** Code systems used in Coding.system */
+export type CodeSystem = "ICD-10" | "LOINC" | "ATC" | "CPT" | "ICD-10-PCS" | "UCUM" | "LOCAL";
+
+/** FHIR Coding: a code plus its human-readable text. */
+export interface Coding {
+  system: CodeSystem;
+  code: string;
+  display: string;
+}
+
+/** FHIR Quantity, with a UCUM unit code. */
+export interface Quantity {
+  value: number;
+  /** UCUM unit code, e.g. "mg/dL", "10*3/uL" */
+  unit: string;
+}
+
+export interface HumanName {
+  prefix?: string;
+  given: string;
+  middle?: string;
+  family: string;
+}
+
+export interface Address {
+  line: string;
+  city: string;
+  lga?: string;
+  state: string;
+  country: "NG";
+}
+
+export type Gender = "male" | "female" | "other" | "unknown";
+
+// ─── Organisation and facility hierarchy ────────────────────────────────
+// Organisation > Facility (can nest) > Department > Ward > Room > Bed
+
+/** FHIR Organization. The hospital group itself. */
+export interface Organisation extends BaseRecord {
+  resourceType: "Organization";
+  name: string;
+  shortName: string;
+  address: Address;
+  phone: string;
+  email: string;
+}
+
+export type FacilityType = "main-hospital" | "sub-hospital" | "clinic" | "laboratory" | "diagnostic-centre";
+export type CareLevel = "primary" | "secondary" | "tertiary";
+
+/** A hospital, branch, clinic or lab. FHIR Location (type=facility) + Organization.partOf. */
+export interface Facility extends BaseRecord {
+  resourceType: "Location";
+  organisationId: ID;
+  /** Parent facility, so sub hospitals sit under a main hospital and clinics under a sub hospital. */
+  parentFacilityId: ID | null;
+  /** Short internal code, e.g. "AIH-ILR" */
+  code: string;
+  /** Nigeria Health Facility Registry ID */
+  nhfrId: string;
+  name: string;
+  type: FacilityType;
+  level: CareLevel;
+  address: Address;
+  phone: string;
+  active: boolean;
+}
+
+/** FHIR Organization (type=dept) inside a facility. */
+export interface Department extends BaseRecord {
+  facilityId: ID;
+  name: string;
+  code: string;
+  kind: "clinical" | "diagnostic" | "support" | "administrative";
+}
+
+export type WardType = "general" | "maternity" | "paediatric" | "surgical" | "icu" | "private";
+
+/** FHIR Location (physicalType=wa). */
+export interface Ward extends BaseRecord {
+  facilityId: ID;
+  departmentId: ID;
+  name: string;
+  type: WardType;
+  gender: "male" | "female" | "mixed";
+  /** Daily bed charge */
+  dailyRateKobo: Kobo;
+}
+
+/** FHIR Location (physicalType=ro). */
+export interface Room extends BaseRecord {
+  facilityId: ID;
+  wardId: ID;
+  name: string;
+}
+
+export type BedStatus = "available" | "occupied" | "cleaning" | "reserved" | "out-of-service";
+
+/** FHIR Location (physicalType=bd). */
+export interface Bed extends BaseRecord {
+  facilityId: ID;
+  wardId: ID;
+  roomId: ID;
+  label: string;
+  bedStatus: BedStatus;
+  patientId: ID | null;
+  encounterId: ID | null;
+}
+
+// ─── Roles and staff ────────────────────────────────────────────────────
+
+export type RoleId =
+  | "group-super-admin"
+  | "facility-admin"
+  | "doctor"
+  | "specialist"
+  | "nurse"
+  | "pharmacist"
+  | "lab-scientist"
+  | "radiographer"
+  | "front-desk"
+  | "cashier"
+  | "hr-officer"
+  | "hmo-rep"
+  | "store-officer"
+  | "theatre-coordinator"
+  | "cleaner"
+  | "porter";
+
+/** Professional regulators in Nigeria. RRBN registers radiographers. */
+export type Regulator = "MDCN" | "NMCN" | "PCN" | "MLSCN" | "RRBN";
+
+export interface ProfessionalLicence {
+  number: string;
+  regulator: Regulator;
+  issuedDate: ISODate;
+  expiryDate: ISODate;
+}
+
+/**
+ * FHIR Practitioner (+ PractitionerRole). Used for every staff member,
+ * clinical or not, because each one is also a user of the system.
+ */
+export interface Practitioner extends BaseRecord {
+  resourceType: "Practitioner";
+  /** Staff number, e.g. "AIH-0012" */
+  staffNumber: string;
+  name: HumanName;
+  gender: Gender;
+  phone: string;
+  email: string;
+  role: RoleId;
+  /** Job title shown in the UI, e.g. "Consultant obstetrician" */
+  title: string;
+  specialty?: string;
+  /** Facilities this person may work in. Group super admins list every facility. */
+  facilityIds: ID[];
+  departmentId?: ID;
+  licence?: ProfessionalLicence;
+  /** Clinicians must have two-factor sign-in. */
+  twoFactorEnabled: boolean;
+  /** For HMO reps: the payer they work for. They only see that payer's data. */
+  payerId?: ID;
+  employmentStatus: "active" | "on-leave" | "suspended" | "exited";
+  hireDate: ISODate;
+}
+
+// ─── Patients and the master patient index ─────────────────────────────
+
+/** Per-facility medical record number. One patient can have several. */
+export interface FacilityMrn {
+  facilityId: ID;
+  mrn: string;
+  assignedAt: ISODateTime;
+}
+
+export interface AllergyIntolerance {
+  id: ID;
+  substance: string;
+  /** ATC code or ATC group prefix (e.g. "J01C" for penicillins) when the allergy is to a medicine */
+  atcCode?: string;
+  reaction: string;
+  severity: "mild" | "moderate" | "severe";
+  recordedAt: ISODateTime;
+}
+
+export interface NextOfKin {
+  name: string;
+  relationship: string;
+  phone: string;
+}
+
+/** FHIR Patient. `facilityId` is the facility that first registered them. */
+export interface Patient extends BaseRecord {
+  resourceType: "Patient";
+  /** Group-wide master patient index id. One person, one MPI id. */
+  mpiId: string;
+  mrns: FacilityMrn[];
+  name: HumanName;
+  gender: Gender;
+  birthDate: ISODate;
+  phone: string;
+  email?: string;
+  /** National Identification Number */
+  nin?: string;
+  address: Address;
+  maritalStatus: "single" | "married" | "divorced" | "widowed" | "unknown";
+  occupation?: string;
+  bloodGroup?: "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
+  genotype?: "AA" | "AS" | "AC" | "SS" | "SC";
+  allergies: AllergyIntolerance[];
+  nextOfKin?: NextOfKin;
+  active: boolean;
+  /** Set when this record was merged into another after a duplicate check */
+  mergedIntoId?: ID;
+}
+
+// ─── Privacy (Nigeria Data Protection Act 2023) ─────────────────────────
+
+export type ConsentPurpose =
+  | "treatment"
+  | "share-with-hmo"
+  | "share-across-facilities"
+  | "sms-reminders"
+  | "research";
+
+/** FHIR Consent */
+export interface Consent extends BaseRecord {
+  resourceType: "Consent";
+  patientId: ID;
+  purpose: ConsentPurpose;
+  consentStatus: "active" | "withdrawn";
+  method: "written" | "verbal" | "digital";
+  givenAt: ISODateTime;
+  withdrawnAt?: ISODateTime;
+  witnessId?: ID;
+  expiresAt?: ISODateTime;
+}
+
+// ─── Appointments, schedules and encounters ─────────────────────────────
+
+export type AppointmentStatus = "booked" | "arrived" | "checked-in" | "fulfilled" | "cancelled" | "noshow";
+
+/** FHIR Appointment */
+export interface Appointment extends BaseRecord {
+  resourceType: "Appointment";
+  facilityId: ID;
+  patientId: ID;
+  practitionerId: ID;
+  departmentId: ID;
+  start: ISODateTime;
+  end: ISODateTime;
+  appointmentStatus: AppointmentStatus;
+  reason: string;
+  /** Queue number given at check-in */
+  queueNumber?: number;
+  encounterId?: ID;
+}
+
+/** FHIR Schedule: when a practitioner runs a clinic. */
+export interface Schedule extends BaseRecord {
+  resourceType: "Schedule";
+  facilityId: ID;
+  practitionerId: ID;
+  departmentId: ID;
+  /** 0 = Sunday ... 6 = Saturday */
+  dayOfWeek: number;
+  /** Local Lagos time, "08:00" */
+  startTime: string;
+  endTime: string;
+  slotMinutes: number;
+}
+
+export type EncounterClass = "AMB" | "EMER" | "IMP";
+export type EncounterStatus = "planned" | "arrived" | "triaged" | "in-progress" | "finished" | "cancelled";
+
+export interface SoapNote {
+  subjective: string;
+  objective: string;
+  assessment: string;
+  plan: string;
+}
+
+export interface Hospitalisation {
+  wardId: ID;
+  bedId: ID;
+  admittedAt: ISODateTime;
+  admittedBy: ID;
+  admissionReason: string;
+  dischargedAt?: ISODateTime;
+  dischargedBy?: ID;
+  dischargeSummary?: string;
+  dischargeDisposition?: "home" | "referred" | "against-advice" | "died";
+}
+
+/** FHIR Encounter: one visit or admission. */
+export interface Encounter extends BaseRecord {
+  resourceType: "Encounter";
+  facilityId: ID;
+  patientId: ID;
+  practitionerId: ID;
+  departmentId: ID;
+  class: EncounterClass;
+  encounterStatus: EncounterStatus;
+  periodStart: ISODateTime;
+  periodEnd?: ISODateTime;
+  reason: string;
+  appointmentId?: ID;
+  soap?: SoapNote;
+  hospitalisation?: Hospitalisation;
+  /** Coverage used to pay for this visit, if any */
+  coverageId?: ID;
+}
+
+// ─── Clinical findings ──────────────────────────────────────────────────
+
+/** HL7 abnormal flags: normal, high, low, critical high, critical low, abnormal. */
+export type Interpretation = "N" | "H" | "L" | "HH" | "LL" | "A";
+
+export interface ReferenceRange {
+  low?: number;
+  high?: number;
+  text?: string;
+}
+
+/** FHIR Observation: one vital sign or lab result. */
+export interface Observation extends BaseRecord {
+  resourceType: "Observation";
+  facilityId: ID;
+  patientId: ID;
+  encounterId?: ID;
+  category: "vital-signs" | "laboratory" | "imaging";
+  /** LOINC code */
+  code: Coding;
+  valueQuantity?: Quantity;
+  valueString?: string;
+  referenceRange?: ReferenceRange;
+  interpretation?: Interpretation;
+  observationStatus: "preliminary" | "final" | "amended";
+  effectiveAt: ISODateTime;
+  performerId: ID;
+  /** Lab request that produced this result */
+  serviceRequestId?: ID;
+}
+
+/** FHIR Condition: a diagnosis, coded in ICD-10. */
+export interface Condition extends BaseRecord {
+  resourceType: "Condition";
+  facilityId: ID;
+  patientId: ID;
+  encounterId?: ID;
+  /** ICD-10 code */
+  code: Coding;
+  clinicalStatus: "active" | "resolved" | "inactive";
+  verificationStatus: "provisional" | "confirmed" | "refuted";
+  onsetDate?: ISODate;
+  recorderId: ID;
+  note?: string;
+}
+
+/** Nursing note on an admitted patient. Closest FHIR match: Observation/ClinicalImpression narrative. */
+export interface NursingNote extends BaseRecord {
+  facilityId: ID;
+  patientId: ID;
+  encounterId: ID;
+  authorId: ID;
+  writtenAt: ISODateTime;
+  shift: "morning" | "afternoon" | "night";
+  text: string;
+}
+
+/** FHIR DocumentReference: referral letters, consent forms, discharge summaries. */
+export interface DocumentReference extends BaseRecord {
+  resourceType: "DocumentReference";
+  facilityId: ID;
+  patientId: ID;
+  encounterId?: ID;
+  title: string;
+  kind: "referral-letter" | "consent-form" | "discharge-summary" | "scan" | "other";
+  /** Demo only: we store a short text body instead of a file */
+  body: string;
+}
+
+// ─── Orders (lab, imaging, procedures, referrals) ───────────────────────
+
+export type ServiceCategory = "laboratory" | "imaging" | "procedure" | "referral";
+export type RequestPriority = "routine" | "urgent" | "stat";
+
+/** Where a lab or imaging request is in its workflow. */
+export type OrderStage = "ordered" | "sample-collected" | "in-progress" | "resulted" | "authorised" | "cancelled";
+
+export interface SpecimenInfo {
+  type: string;
+  barcode: string;
+  collectedAt: ISODateTime;
+  collectedBy: ID;
+}
+
+/** DICOM-ready identifiers so a real PACS can be plugged in later. */
+export interface ImagingStudyRef {
+  modality: "CR" | "US" | "CT" | "MR" | "MG" | "XA";
+  accessionNumber: string;
+  /** DICOM Study Instance UID, filled when the study is acquired */
+  studyInstanceUid?: string;
+  /** Link to the PACS viewer, later */
+  pacsViewerUrl?: string;
+}
+
+/** FHIR ServiceRequest */
+export interface ServiceRequest extends BaseRecord {
+  resourceType: "ServiceRequest";
+  facilityId: ID;
+  patientId: ID;
+  encounterId?: ID;
+  category: ServiceCategory;
+  /** LOINC for lab, local/CPT for imaging and procedures */
+  code: Coding;
+  priority: RequestPriority;
+  stage: OrderStage;
+  requesterId: ID;
+  requestedAt: ISODateTime;
+  clinicalNote?: string;
+  specimen?: SpecimenInfo;
+  imaging?: ImagingStudyRef;
+  /** For referrals: the facility the patient is sent to */
+  targetFacilityId?: ID;
+  /** Invoice the charge for this order went on */
+  invoiceId?: ID;
+}
+
+/** FHIR DiagnosticReport: the signed-off result of a ServiceRequest. */
+export interface DiagnosticReport extends BaseRecord {
+  resourceType: "DiagnosticReport";
+  facilityId: ID;
+  patientId: ID;
+  serviceRequestId: ID;
+  category: "laboratory" | "imaging";
+  code: Coding;
+  reportStatus: "preliminary" | "final" | "amended";
+  resultObservationIds: ID[];
+  conclusion?: string;
+  performerId: ID;
+  authorisedBy?: ID;
+  authorisedAt?: ISODateTime;
+  imaging?: ImagingStudyRef;
+}
+
+// ─── Medicines ──────────────────────────────────────────────────────────
+
+export type DoseForm =
+  | "tablet"
+  | "capsule"
+  | "syrup"
+  | "suspension"
+  | "injection"
+  | "infusion"
+  | "inhaler"
+  | "cream"
+  | "suppository"
+  | "sachet"
+  | "drops";
+
+export type Route = "oral" | "IV" | "IM" | "SC" | "topical" | "inhaled" | "rectal" | "vaginal" | "ophthalmic";
+
+/** A drug in the formulary. FHIR Medication. Generic name first. */
+export interface Drug {
+  id: ID;
+  genericName: string;
+  brandNames: string[];
+  /** WHO ATC code */
+  atcCode: string;
+  strength: string;
+  form: DoseForm;
+  route: Route;
+  /** What one stock unit is, e.g. "tablet", "vial", "bottle", "pack of 24" */
+  unit: string;
+  defaultFrequency: string;
+  priceKobo: Kobo;
+  reorderLevel: number;
+  controlled: boolean;
+}
+
+/** FHIR MedicationRequest: a prescription line. */
+export interface MedicationRequest extends BaseRecord {
+  resourceType: "MedicationRequest";
+  facilityId: ID;
+  patientId: ID;
+  encounterId?: ID;
+  drugId: ID;
+  /** ATC coding */
+  medication: Coding;
+  genericName: string;
+  strength: string;
+  form: DoseForm;
+  route: Route;
+  /** e.g. "BD" (twice daily), "TDS", "8 hourly" */
+  frequency: string;
+  dose: string;
+  durationDays: number;
+  quantity: number;
+  instructions?: string;
+  requestStatus: "active" | "on-hold" | "completed" | "cancelled";
+  dispenseStatus: "pending" | "partly-dispensed" | "dispensed";
+  requesterId: ID;
+  authoredAt: ISODateTime;
+  /** Warnings the prescriber chose to override, with their reason */
+  overriddenWarnings?: { warning: string; reason: string }[];
+}
+
+/** FHIR MedicationDispense */
+export interface MedicationDispense extends BaseRecord {
+  resourceType: "MedicationDispense";
+  facilityId: ID;
+  patientId: ID;
+  medicationRequestId: ID;
+  drugId: ID;
+  batchId: ID;
+  quantity: number;
+  dispenserId: ID;
+  handedOverAt: ISODateTime;
+  invoiceId?: ID;
+}
+
+/** FHIR MedicationAdministration: a dose given on the ward (the MAR). */
+export interface MedicationAdministration extends BaseRecord {
+  resourceType: "MedicationAdministration";
+  facilityId: ID;
+  patientId: ID;
+  encounterId: ID;
+  medicationRequestId: ID;
+  scheduledAt: ISODateTime;
+  administeredAt?: ISODateTime;
+  administeredBy?: ID;
+  adminStatus: "due" | "given" | "missed" | "refused" | "held";
+  note?: string;
+}
+
+// ─── Lab, imaging and procedure catalogues ──────────────────────────────
+
+export interface LabTest {
+  id: ID;
+  /** LOINC code */
+  loinc: string;
+  name: string;
+  shortName: string;
+  specimen: "blood" | "serum" | "plasma" | "urine" | "stool" | "sputum" | "swab";
+  /** "numeric" results have a unit and range; "coded" results pick from options */
+  resultType: "numeric" | "coded";
+  /** UCUM unit code */
+  unit?: string;
+  referenceRange?: ReferenceRange;
+  /** Values below/above these are critical (LL / HH) */
+  criticalLow?: number;
+  criticalHigh?: number;
+  options?: string[];
+  /** The coded option that counts as normal */
+  normalOption?: string;
+  priceKobo: Kobo;
+  turnaroundHours: number;
+}
+
+export interface ImagingTest {
+  id: ID;
+  code: string;
+  name: string;
+  modality: ImagingStudyRef["modality"];
+  priceKobo: Kobo;
+}
+
+export interface ProcedureDef {
+  id: ID;
+  code: string;
+  system: "CPT" | "ICD-10-PCS" | "LOCAL";
+  name: string;
+  category: "minor" | "major" | "obstetric" | "diagnostic";
+  priceKobo: Kobo;
+  durationMinutes: number;
+}
+
+// ─── Inpatient care and theatre ─────────────────────────────────────────
+
+export interface ChecklistItem {
+  label: string;
+  done: boolean;
+  doneBy?: ID;
+  doneAt?: ISODateTime;
+}
+
+export type TheatreTeamRole = "surgeon" | "assistant" | "anaesthetist" | "scrub-nurse" | "circulating-nurse";
+
+/** A planned operation. FHIR Appointment (surgery) + Procedure. */
+export interface TheatreBooking extends BaseRecord {
+  facilityId: ID;
+  patientId: ID;
+  encounterId?: ID;
+  procedureId: ID;
+  theatreName: string;
+  scheduledStart: ISODateTime;
+  durationMinutes: number;
+  team: { practitionerId: ID; role: TheatreTeamRole }[];
+  bookingStatus: "scheduled" | "in-theatre" | "completed" | "postponed" | "cancelled";
+  preOpChecklist: ChecklistItem[];
+  postOpChecklist: ChecklistItem[];
+  operationNote?: string;
+}
+
+// ─── Billing ────────────────────────────────────────────────────────────
+
+export type ChargeCategory =
+  | "consultation"
+  | "laboratory"
+  | "imaging"
+  | "drug"
+  | "procedure"
+  | "bed"
+  | "registration"
+  | "other";
+
+/** One price in a facility's price list. FHIR ChargeItemDefinition. */
+export interface PriceListItem extends BaseRecord {
+  facilityId: ID;
+  /** Links back to the catalogue: LOINC code, drug id, procedure code ... */
+  code: string;
+  name: string;
+  category: ChargeCategory;
+  priceKobo: Kobo;
+}
+
+export interface InvoiceLine {
+  id: ID;
+  category: ChargeCategory;
+  code: string;
+  description: string;
+  quantity: number;
+  unitPriceKobo: Kobo;
+  totalKobo: Kobo;
+  /** Who pays this line */
+  payer: "self" | "insurance";
+  /** What created the line, so modules stay linked */
+  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking";
+  sourceId?: ID;
+  addedAt: ISODateTime;
+}
+
+export type InvoiceStatus = "draft" | "issued" | "part-paid" | "paid" | "void";
+
+/** FHIR Invoice */
+export interface Invoice extends BaseRecord {
+  resourceType: "Invoice";
+  facilityId: ID;
+  invoiceNumber: string;
+  patientId: ID;
+  encounterId?: ID;
+  coverageId?: ID;
+  lines: InvoiceLine[];
+  totalKobo: Kobo;
+  /** Part the patient pays */
+  patientShareKobo: Kobo;
+  /** Part the HMO or NHIA pays */
+  insuranceShareKobo: Kobo;
+  /** What the patient has paid so far */
+  paidKobo: Kobo;
+  invoiceStatus: InvoiceStatus;
+  issuedAt?: ISODateTime;
+}
+
+export type PaymentMethod = "cash" | "pos" | "bank-transfer" | "insurance";
+
+/** A payment against an invoice. FHIR PaymentReconciliation (simplified). */
+export interface Payment extends BaseRecord {
+  facilityId: ID;
+  invoiceId: ID;
+  patientId: ID;
+  amountKobo: Kobo;
+  method: PaymentMethod;
+  receiptNumber: string;
+  reference?: string;
+  receivedBy: ID;
+  receivedAt: ISODateTime;
+}
+
+// ─── Insurance (NHIA and HMOs) ──────────────────────────────────────────
+
+/** FHIR Organization (type=pay). An HMO, NHIA or a state scheme. */
+export interface Payer extends BaseRecord {
+  resourceType: "Organization";
+  payerType: "nhia" | "hmo" | "state-scheme";
+  name: string;
+  code: string;
+  phone: string;
+  email: string;
+  /** Days the payer promises to settle approved claims in */
+  paymentTermsDays: number;
+}
+
+export interface BenefitLimit {
+  category: ChargeCategory;
+  /** Yearly limit per enrollee for this category; omitted means no separate limit */
+  annualLimitKobo?: Kobo;
+  /** Percent the patient pays (co-pay), e.g. 10 */
+  copayPercent: number;
+  requiresPreAuth: boolean;
+}
+
+/** FHIR InsurancePlan */
+export interface InsurancePlan extends BaseRecord {
+  resourceType: "InsurancePlan";
+  payerId: ID;
+  name: string;
+  tier: "basic" | "standard" | "premium";
+  annualLimitKobo: Kobo;
+  benefits: BenefitLimit[];
+}
+
+/** FHIR Coverage: a patient's enrolment with a payer. */
+export interface Coverage extends BaseRecord {
+  resourceType: "Coverage";
+  patientId: ID;
+  payerId: ID;
+  planId: ID;
+  /** HMO or NHIA enrollee number */
+  enrolleeId: string;
+  relationship: "self" | "spouse" | "child" | "other";
+  employer?: string;
+  periodStart: ISODate;
+  periodEnd: ISODate;
+  coverageStatus: "active" | "suspended" | "expired";
+  /** Running total of benefits used this year */
+  usedKobo: Kobo;
+}
+
+export type PreAuthStatus = "requested" | "approved" | "queried" | "denied" | "expired";
+
+/** Pre-authorisation. FHIR Claim (use=preauthorization) plus its ClaimResponse, kept together for simplicity. */
+export interface PreAuthorisation extends BaseRecord {
+  facilityId: ID;
+  patientId: ID;
+  coverageId: ID;
+  payerId: ID;
+  encounterId?: ID;
+  services: { code: Coding; amountKobo: Kobo }[];
+  totalKobo: Kobo;
+  diagnosis: Coding[];
+  preAuthStatus: PreAuthStatus;
+  /** Code the HMO issues on approval, quoted on the claim */
+  authCode?: string;
+  requestedBy: ID;
+  requestedAt: ISODateTime;
+  respondedBy?: ID;
+  respondedAt?: ISODateTime;
+  responseNote?: string;
+}
+
+export type ClaimStatus = "draft" | "submitted" | "queried" | "approved" | "rejected" | "paid";
+
+export interface ClaimItem {
+  sequence: number;
+  code: Coding;
+  quantity: number;
+  unitPriceKobo: Kobo;
+  netKobo: Kobo;
+}
+
+export interface ClaimHistoryEntry {
+  status: ClaimStatus;
+  at: ISODateTime;
+  by: ID;
+  note?: string;
+}
+
+/** FHIR Claim (use=claim) */
+export interface Claim extends BaseRecord {
+  resourceType: "Claim";
+  facilityId: ID;
+  claimNumber: string;
+  patientId: ID;
+  coverageId: ID;
+  payerId: ID;
+  encounterId?: ID;
+  invoiceId?: ID;
+  preAuthCode?: string;
+  diagnosis: Coding[];
+  items: ClaimItem[];
+  totalKobo: Kobo;
+  claimStatus: ClaimStatus;
+  submittedAt?: ISODateTime;
+  history: ClaimHistoryEntry[];
+}
+
+/** FHIR ClaimResponse: the payer's decision on a claim. */
+export interface ClaimResponse extends BaseRecord {
+  resourceType: "ClaimResponse";
+  facilityId: ID;
+  claimId: ID;
+  payerId: ID;
+  outcome: "approved" | "partly-approved" | "queried" | "rejected";
+  approvedKobo: Kobo;
+  note?: string;
+  reviewerId: ID;
+  reviewedAt: ISODateTime;
+  /** Set when the payer pays */
+  paymentRef?: string;
+  paidAt?: ISODateTime;
+}
+
+// ─── Inventory and procurement ──────────────────────────────────────────
+
+/** Non-drug stock item (consumables, reagents, linen). Drugs come from the Drug catalogue. */
+export interface InventoryItem {
+  id: ID;
+  name: string;
+  category: "consumable" | "reagent" | "linen" | "equipment" | "stationery";
+  unit: string;
+  reorderLevel: number;
+  unitCostKobo: Kobo;
+}
+
+/** A batch of stock in one facility. Works for drugs and other items. */
+export interface StockBatch extends BaseRecord {
+  facilityId: ID;
+  itemType: "drug" | "item";
+  itemId: ID;
+  batchNumber: string;
+  expiryDate?: ISODate;
+  quantity: number;
+  unitCostKobo: Kobo;
+  supplier: string;
+  receivedAt: ISODateTime;
+}
+
+export type StockMovementType = "receive" | "dispense" | "issue" | "transfer-out" | "transfer-in" | "adjust" | "expire";
+
+export interface StockMovement extends BaseRecord {
+  facilityId: ID;
+  itemType: "drug" | "item";
+  itemId: ID;
+  batchId: ID;
+  movementType: StockMovementType;
+  /** Positive adds stock, negative removes it */
+  quantity: number;
+  reference?: string;
+  at: ISODateTime;
+}
+
+export interface RequestLine {
+  itemType: "drug" | "item";
+  itemId: ID;
+  quantity: number;
+}
+
+/** Internal request for stock from the store. */
+export interface Requisition extends BaseRecord {
+  facilityId: ID;
+  requisitionNumber: string;
+  departmentId: ID;
+  lines: RequestLine[];
+  requisitionStatus: "submitted" | "approved" | "issued" | "rejected";
+  requestedBy: ID;
+}
+
+export interface PurchaseOrder extends BaseRecord {
+  facilityId: ID;
+  poNumber: string;
+  supplier: string;
+  lines: (RequestLine & { unitCostKobo: Kobo })[];
+  totalKobo: Kobo;
+  poStatus: "draft" | "sent" | "partly-received" | "received" | "cancelled";
+}
+
+export interface StockTransfer extends BaseRecord {
+  /** Sending facility */
+  facilityId: ID;
+  toFacilityId: ID;
+  transferNumber: string;
+  lines: RequestLine[];
+  transferStatus: "requested" | "in-transit" | "received" | "rejected";
+}
+
+// ─── HR, roster and on-call ─────────────────────────────────────────────
+
+export interface LeaveRequest extends BaseRecord {
+  facilityId: ID;
+  practitionerId: ID;
+  leaveType: "annual" | "sick" | "maternity" | "study" | "compassionate";
+  startDate: ISODate;
+  endDate: ISODate;
+  reason: string;
+  leaveStatus: "pending" | "approved" | "rejected";
+  decidedBy?: ID;
+}
+
+export interface AttendanceRecord extends BaseRecord {
+  facilityId: ID;
+  practitionerId: ID;
+  date: ISODate;
+  clockIn?: ISODateTime;
+  clockOut?: ISODateTime;
+  attendanceStatus: "present" | "late" | "absent" | "on-leave";
+}
+
+export type ShiftType = "morning" | "afternoon" | "night";
+
+export interface Shift extends BaseRecord {
+  facilityId: ID;
+  practitionerId: ID;
+  departmentId: ID;
+  date: ISODate;
+  shiftType: ShiftType;
+}
+
+export interface OnCallSlot extends BaseRecord {
+  facilityId: ID;
+  practitionerId: ID;
+  specialty: string;
+  start: ISODateTime;
+  end: ISODateTime;
+}
+
+export interface ShiftSwapRequest extends BaseRecord {
+  facilityId: ID;
+  shiftId: ID;
+  fromPractitionerId: ID;
+  toPractitionerId: ID;
+  reason: string;
+  swapStatus: "pending" | "approved" | "rejected";
+}
+
+// ─── Task view (cleaners and porters) ───────────────────────────────────
+
+export interface WorkTask extends BaseRecord {
+  facilityId: ID;
+  taskType: "cleaning" | "porterage";
+  description: string;
+  location: string;
+  assigneeId?: ID;
+  taskStatus: "open" | "in-progress" | "done";
+  dueAt: ISODateTime;
+}
+
+// ─── Security and audit ─────────────────────────────────────────────────
+
+export type AuditAction =
+  | "read"
+  | "list"
+  | "create"
+  | "update"
+  | "status-change"
+  | "break-glass"
+  | "sign-in"
+  | "sign-out"
+  | "export"
+  | "reset";
+
+/** FHIR AuditEvent. Append only. */
+export interface AuditEvent {
+  id: ID;
+  at: ISODateTime;
+  userId: ID;
+  role: RoleId;
+  facilityId: ID | null;
+  action: AuditAction;
+  resourceType: string;
+  resourceId?: ID;
+  patientId?: ID;
+  /** Required for break-glass entries */
+  reason?: string;
+  breakGlass: boolean;
+  summary: string;
+}
+
+/** Emergency access to a patient the user would not normally see. */
+export interface BreakGlassGrant {
+  id: ID;
+  userId: ID;
+  patientId: ID;
+  reason: string;
+  grantedAt: ISODateTime;
+  expiresAt: ISODateTime;
+}
+
+/** Who is using the demo right now. */
+export interface Session {
+  practitionerId: ID;
+  role: RoleId;
+  /** Facility the user is looking at, or "all" (group admins only) */
+  activeFacility: FacilityScope;
+  signedInAt: ISODateTime;
+}
+
+// ─── The whole demo database ────────────────────────────────────────────
+
+/**
+ * Every collection the demo stores. Each key becomes one localStorage entry.
+ * When we move to PostgreSQL, each key becomes a table.
+ */
+export interface Database {
+  organisations: Organisation[];
+  facilities: Facility[];
+  departments: Department[];
+  wards: Ward[];
+  rooms: Room[];
+  beds: Bed[];
+  practitioners: Practitioner[];
+  patients: Patient[];
+  consents: Consent[];
+  appointments: Appointment[];
+  schedules: Schedule[];
+  encounters: Encounter[];
+  observations: Observation[];
+  conditions: Condition[];
+  nursingNotes: NursingNote[];
+  documents: DocumentReference[];
+  serviceRequests: ServiceRequest[];
+  diagnosticReports: DiagnosticReport[];
+  medicationRequests: MedicationRequest[];
+  medicationDispenses: MedicationDispense[];
+  medicationAdministrations: MedicationAdministration[];
+  theatreBookings: TheatreBooking[];
+  priceList: PriceListItem[];
+  invoices: Invoice[];
+  payments: Payment[];
+  payers: Payer[];
+  insurancePlans: InsurancePlan[];
+  coverages: Coverage[];
+  preAuthorisations: PreAuthorisation[];
+  claims: Claim[];
+  claimResponses: ClaimResponse[];
+  stockBatches: StockBatch[];
+  stockMovements: StockMovement[];
+  requisitions: Requisition[];
+  purchaseOrders: PurchaseOrder[];
+  stockTransfers: StockTransfer[];
+  leaveRequests: LeaveRequest[];
+  attendance: AttendanceRecord[];
+  shifts: Shift[];
+  onCallSlots: OnCallSlot[];
+  swapRequests: ShiftSwapRequest[];
+  workTasks: WorkTask[];
+  auditEvents: AuditEvent[];
+  breakGlassGrants: BreakGlassGrant[];
+}
+
+export type CollectionName = keyof Database;
+/** The record type stored in a collection, e.g. RecordOf<"patients"> is Patient */
+export type RecordOf<K extends CollectionName> = Database[K][number];

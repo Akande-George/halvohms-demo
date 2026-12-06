@@ -1,0 +1,161 @@
+/**
+ * zod schemas for everything users type into forms. The data layer checks
+ * input with these before saving, and the forms (next phases) reuse them to
+ * show field errors, so the rules live in one place.
+ */
+import { z } from "zod";
+import { RESOURCES } from "@/lib/permissions";
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the format YYYY-MM-DD");
+const isoDateTime = z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Not a valid date and time");
+const requiredText = (label: string, max = 200) => z.string().trim().min(1, `${label} is required`).max(max);
+
+/**
+ * Nigerian phone numbers: accepts "0803 123 4567", "+234 803 123 4567" or
+ * "2348031234567" and stores them as "+2348031234567".
+ */
+export function normaliseNigerianPhone(raw: string): string | null {
+  const digits = raw.replace(/[^\d+]/g, "");
+  let local: string | null = null;
+  if (/^0[789][01]\d{8}$/.test(digits)) local = digits.slice(1);
+  else if (/^\+?234[789][01]\d{8}$/.test(digits)) local = digits.replace(/^\+?234/, "");
+  return local ? `+234${local}` : null;
+}
+
+export const phoneSchema = z
+  .string()
+  .trim()
+  .transform((value, ctx) => {
+    const phone = normaliseNigerianPhone(value);
+    if (!phone) {
+      ctx.addIssue({ code: "custom", message: "Enter a Nigerian mobile number, e.g. 0803 123 4567" });
+      return z.NEVER;
+    }
+    return phone;
+  });
+
+export const registerPatientSchema = z.object({
+  given: requiredText("First name", 60),
+  middle: z.string().trim().max(60).optional(),
+  family: requiredText("Surname", 60),
+  gender: z.enum(["male", "female", "other", "unknown"]),
+  birthDate: isoDate.refine((v) => v <= new Date().toISOString().slice(0, 10), "Date of birth cannot be in the future"),
+  phone: phoneSchema,
+  email: z.union([z.email("Enter a valid email address"), z.literal("")]).optional(),
+  nin: z.union([z.string().regex(/^\d{11}$/, "NIN has 11 digits"), z.literal("")]).optional(),
+  addressLine: requiredText("Address", 200),
+  city: requiredText("Town or city", 60),
+  lga: z.string().trim().max(60).optional(),
+  state: requiredText("State", 40),
+  maritalStatus: z.enum(["single", "married", "divorced", "widowed", "unknown"]).default("unknown"),
+  occupation: z.string().trim().max(60).optional(),
+  bloodGroup: z.enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]).optional(),
+  genotype: z.enum(["AA", "AS", "AC", "SS", "SC"]).optional(),
+  nextOfKinName: z.string().trim().max(120).optional(),
+  nextOfKinRelationship: z.string().trim().max(40).optional(),
+  nextOfKinPhone: z.union([phoneSchema, z.literal("")]).optional(),
+  /** Consent to treatment is required to register (NDPA lawful basis) */
+  consentTreatment: z.literal(true, { message: "The patient must consent to treatment to be registered" }),
+  consentShareWithHmo: z.boolean().default(false),
+  consentShareAcrossFacilities: z.boolean().default(true),
+  consentSmsReminders: z.boolean().default(false),
+  consentMethod: z.enum(["written", "verbal", "digital"]).default("written"),
+  /** Set when the user saw the duplicate warning and chose to register anyway */
+  duplicateOverrideReason: z.string().trim().max(300).optional(),
+});
+export type RegisterPatientInput = z.input<typeof registerPatientSchema>;
+
+export const vitalsSchema = z
+  .object({
+    systolic: z.number().min(50).max(260).optional(),
+    diastolic: z.number().min(30).max(160).optional(),
+    heartRate: z.number().min(20).max(250).optional(),
+    respiratoryRate: z.number().min(4).max(80).optional(),
+    temperature: z.number().min(30).max(44).optional(),
+    spo2: z.number().min(50).max(100).optional(),
+    weight: z.number().min(0.5).max(350).optional(),
+    height: z.number().min(30).max(250).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "Enter at least one vital sign");
+export type VitalsInput = z.input<typeof vitalsSchema>;
+
+export const soapSchema = z.object({
+  subjective: z.string().trim().max(4000),
+  objective: z.string().trim().max(4000),
+  assessment: z.string().trim().max(4000),
+  plan: z.string().trim().max(4000),
+});
+
+export const prescriptionSchema = z.object({
+  drugId: requiredText("Drug"),
+  dose: requiredText("Dose", 60),
+  frequency: requiredText("Frequency", 60),
+  durationDays: z.number().int().min(1).max(365),
+  quantity: z.number().int().min(1).max(10_000),
+  instructions: z.string().trim().max(300).optional(),
+  overrides: z.array(z.object({ warning: z.string(), reason: requiredText("Override reason", 300) })).optional(),
+});
+export type PrescriptionInput = z.input<typeof prescriptionSchema>;
+
+export const bookAppointmentSchema = z.object({
+  patientId: requiredText("Patient"),
+  practitionerId: requiredText("Doctor"),
+  departmentId: requiredText("Department"),
+  start: isoDateTime,
+  minutes: z.number().int().min(5).max(240).default(15),
+  reason: requiredText("Reason", 200),
+});
+export type BookAppointmentInput = z.input<typeof bookAppointmentSchema>;
+
+export const paymentSchema = z.object({
+  amountKobo: z.number().int().positive("Amount must be more than zero"),
+  method: z.enum(["cash", "pos", "bank-transfer", "insurance"]),
+  reference: z.string().trim().max(60).optional(),
+});
+export type PaymentInput = z.input<typeof paymentSchema>;
+
+export const createFacilitySchema = z.object({
+  name: requiredText("Facility name", 120),
+  code: z.string().trim().regex(/^[A-Z0-9-]{3,12}$/, "Use 3 to 12 capital letters, numbers or dashes"),
+  nhfrId: z.string().trim().max(30).optional().default(""),
+  type: z.enum(["main-hospital", "sub-hospital", "clinic", "laboratory", "diagnostic-centre"]),
+  level: z.enum(["primary", "secondary", "tertiary"]),
+  parentFacilityId: z.string().nullable(),
+  addressLine: requiredText("Address", 200),
+  city: requiredText("Town or city", 60),
+  lga: z.string().trim().max(60).optional(),
+  state: requiredText("State", 40),
+  phone: phoneSchema,
+  /** Department codes to create straight away, e.g. ["gopd", "pharm"] */
+  departments: z.array(z.object({ code: z.string(), name: z.string(), kind: z.enum(["clinical", "diagnostic", "support", "administrative"]) })).default([]),
+});
+export type CreateFacilityInput = z.input<typeof createFacilitySchema>;
+
+export const createWardSchema = z.object({
+  facilityId: requiredText("Facility"),
+  departmentId: requiredText("Department"),
+  name: requiredText("Ward name", 80),
+  type: z.enum(["general", "maternity", "paediatric", "surgical", "icu", "private"]),
+  gender: z.enum(["male", "female", "mixed"]),
+  dailyRateKobo: z.number().int().min(0),
+  rooms: z.number().int().min(1).max(20),
+  bedsPerRoom: z.number().int().min(1).max(12),
+});
+export type CreateWardInput = z.input<typeof createWardSchema>;
+
+export const leaveRequestSchema = z
+  .object({
+    leaveType: z.enum(["annual", "sick", "maternity", "study", "compassionate"]),
+    startDate: isoDate,
+    endDate: isoDate,
+    reason: requiredText("Reason", 300),
+  })
+  .refine((v) => v.endDate >= v.startDate, { message: "End date must be on or after the start date", path: ["endDate"] });
+export type LeaveRequestInput = z.input<typeof leaveRequestSchema>;
+
+export const breakGlassSchema = z.object({
+  reason: z.string().trim().min(10, "Give a clear reason (at least 10 characters)").max(500),
+});
+
+/** Used by role management screens to validate custom permission edits later. */
+export const resourceSchema = z.enum(RESOURCES);

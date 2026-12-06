@@ -1,0 +1,217 @@
+/**
+ * Inpatient care: ward and bed map, admission, bed transfer, nursing notes,
+ * medication administration record (MAR) and discharge.
+ *
+ * Discharge charges the bed-days not yet billed, frees the bed for cleaning
+ * and creates a cleaning task for the cleaners' task list.
+ */
+import type { Bed, Encounter, FacilityScope, ID, MedicationAdministration, NursingNote, Patient, Ward } from "@/lib/types";
+import { addMinutesIso, nowIso } from "@/lib/utils/time";
+import { assertCan, resolveScope } from "./access";
+import { logAudit } from "./audit";
+import { postCharge } from "./billing";
+import { loadEncounter } from "./encounters";
+import { NotFoundError, RuleError } from "./errors";
+import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
+
+export interface WardMap {
+  ward: Ward;
+  beds: { bed: Bed; patient?: Patient; encounter?: Encounter }[];
+  occupied: number;
+  available: number;
+}
+
+export function getWardMap(scope?: FacilityScope): WardMap[] {
+  assertCan("inpatient", "view");
+  const ids = resolveScope(scope);
+  const beds = activeOnly(listRecords("beds"));
+  return activeOnly(listRecords("wards"))
+    .filter((w) => ids.includes(w.facilityId))
+    .map((ward) => {
+      const wardBeds = beds
+        .filter((b) => b.wardId === ward.id)
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+        .map((bed) => ({
+          bed,
+          patient: bed.patientId ? findRecord("patients", bed.patientId) : undefined,
+          encounter: bed.encounterId ? findRecord("encounters", bed.encounterId) : undefined,
+        }));
+      return {
+        ward,
+        beds: wardBeds,
+        occupied: wardBeds.filter((b) => b.bed.bedStatus === "occupied").length,
+        available: wardBeds.filter((b) => b.bed.bedStatus === "available").length,
+      };
+    });
+}
+
+/** Patients currently admitted. */
+export function getInpatients(scope?: FacilityScope): Encounter[] {
+  assertCan("inpatient", "view");
+  const ids = resolveScope(scope);
+  return activeOnly(listRecords("encounters")).filter(
+    (e) => ids.includes(e.facilityId) && e.class === "IMP" && e.hospitalisation && !e.hospitalisation.dischargedAt,
+  );
+}
+
+function loadBed(bedId: ID): Bed {
+  const bed = findRecord("beds", bedId);
+  if (!bed) throw new NotFoundError("Bed", bedId);
+  return bed;
+}
+
+/** Admit the patient from this encounter into a free (or reserved) bed. */
+export function admitPatient(encounterId: ID, bedId: ID, reason: string): Encounter {
+  const user = assertCan("inpatient", "create");
+  const encounter = loadEncounter(encounterId);
+  if (encounter.hospitalisation && !encounter.hospitalisation.dischargedAt) throw new RuleError("The patient is already admitted.");
+  const bed = loadBed(bedId);
+  if (bed.facilityId !== encounter.facilityId) throw new RuleError("Pick a bed in the same facility.");
+  if (bed.bedStatus !== "available" && bed.bedStatus !== "reserved") throw new RuleError("That bed is not free.");
+  if (reason.trim().length < 3) throw new RuleError("Give the reason for admission.");
+
+  updateRecord("beds", bedId, { bedStatus: "occupied", patientId: encounter.patientId, encounterId }, user.id);
+  const updated = updateRecord(
+    "encounters",
+    encounterId,
+    { class: "IMP", encounterStatus: "in-progress", hospitalisation: { wardId: bed.wardId, bedId, admittedAt: nowIso(), admittedBy: user.id, admissionReason: reason } },
+    user.id,
+  );
+  logAudit({ action: "create", resourceType: "Encounter", resourceId: encounterId, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Admitted to bed ${bed.label}: ${reason}` });
+  return updated;
+}
+
+export function transferBed(encounterId: ID, newBedId: ID): Encounter {
+  const user = assertCan("inpatient", "update");
+  const encounter = loadEncounter(encounterId);
+  const stay = encounter.hospitalisation;
+  if (!stay || stay.dischargedAt) throw new RuleError("The patient is not admitted.");
+  const newBed = loadBed(newBedId);
+  if (newBed.bedStatus !== "available" && newBed.bedStatus !== "reserved") throw new RuleError("That bed is not free.");
+  // Bill the days on the old ward before moving
+  chargeUnbilledBedDays(encounter, user.id);
+  updateRecord("beds", stay.bedId, { bedStatus: "cleaning", patientId: null, encounterId: null }, user.id);
+  updateRecord("beds", newBedId, { bedStatus: "occupied", patientId: encounter.patientId, encounterId }, user.id);
+  const updated = updateRecord("encounters", encounterId, { hospitalisation: { ...stay, wardId: newBed.wardId, bedId: newBedId } }, user.id);
+  logAudit({ action: "update", resourceType: "Encounter", resourceId: encounterId, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Moved to bed ${newBed.label}` });
+  return updated;
+}
+
+/**
+ * Bed-days are charged per started day since admission. Days already on the
+ * invoice (from earlier charges or a ward move) are not charged twice.
+ */
+function chargeUnbilledBedDays(encounter: Encounter, actorId: ID): void {
+  const stay = encounter.hospitalisation!;
+  const ward = findRecord("wards", stay.wardId)!;
+  const days = Math.max(1, Math.ceil((Date.now() - Date.parse(stay.admittedAt)) / 86_400_000));
+  const billed = listRecords("invoices")
+    .filter((i) => i.encounterId === encounter.id && i.invoiceStatus !== "void")
+    .flatMap((i) => i.lines)
+    .filter((l) => l.category === "bed")
+    .reduce((t, l) => t + l.quantity, 0);
+  const toBill = days - billed;
+  if (toBill <= 0) return;
+  postCharge(
+    { patientId: encounter.patientId, facilityId: encounter.facilityId, encounterId: encounter.id, category: "bed", code: `BED-${ward.id}`, description: `${ward.name}, ${toBill} day(s)`, quantity: toBill, sourceType: "Bed", sourceId: stay.bedId },
+    actorId,
+  );
+}
+
+export function dischargePatient(encounterId: ID, summary: string, disposition: NonNullable<Encounter["hospitalisation"]>["dischargeDisposition"] = "home"): Encounter {
+  const user = assertCan("inpatient", "update");
+  const encounter = loadEncounter(encounterId);
+  const stay = encounter.hospitalisation;
+  if (!stay || stay.dischargedAt) throw new RuleError("The patient is not admitted.");
+  if (summary.trim().length < 20) throw new RuleError("Write a discharge summary (diagnosis, treatment, follow-up).");
+
+  chargeUnbilledBedDays(encounter, user.id);
+  const at = nowIso();
+  const bed = loadBed(stay.bedId);
+  updateRecord("beds", bed.id, { bedStatus: "cleaning", patientId: null, encounterId: null }, user.id);
+  insertRecord(
+    "workTasks",
+    { facilityId: encounter.facilityId, taskType: "cleaning", description: "Terminal clean after discharge", location: `${findRecord("wards", stay.wardId)?.name ?? "Ward"}, bed ${bed.label}`, taskStatus: "open", dueAt: addMinutesIso(at, 60) },
+    user.id,
+    "task",
+  );
+  insertRecord(
+    "documents",
+    { resourceType: "DocumentReference", facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, title: "Discharge summary", kind: "discharge-summary", body: summary },
+    user.id,
+    "doc",
+  );
+  // Doses still scheduled are no longer needed
+  for (const dose of listRecords("medicationAdministrations").filter((m) => m.encounterId === encounterId && m.adminStatus === "due")) {
+    updateRecord("medicationAdministrations", dose.id, { adminStatus: "held", note: "Patient discharged" }, user.id);
+  }
+  const updated = updateRecord(
+    "encounters",
+    encounterId,
+    { encounterStatus: "finished", periodEnd: at, hospitalisation: { ...stay, dischargedAt: at, dischargedBy: user.id, dischargeSummary: summary, dischargeDisposition: disposition } },
+    user.id,
+  );
+  logAudit({ action: "status-change", resourceType: "Encounter", resourceId: encounterId, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Discharged (${disposition})` });
+  return updated;
+}
+
+// ─── Nursing notes ──────────────────────────────────────────────────────
+
+export function getNursingNotes(encounterId: ID): NursingNote[] {
+  assertCan("nursing-notes", "view");
+  loadEncounter(encounterId);
+  return activeOnly(listRecords("nursingNotes")).filter((n) => n.encounterId === encounterId).sort((a, b) => b.writtenAt.localeCompare(a.writtenAt));
+}
+
+export function addNursingNote(encounterId: ID, text: string, shift: NursingNote["shift"]): NursingNote {
+  const user = assertCan("nursing-notes", "create");
+  const encounter = loadEncounter(encounterId);
+  if (text.trim().length < 5) throw new RuleError("Write the note.");
+  const note = insertRecord("nursingNotes", { facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, authorId: user.id, writtenAt: nowIso(), shift, text: text.trim() }, user.id, "nn");
+  logAudit({ action: "create", resourceType: "NursingNote", resourceId: note.id, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Nursing note (${shift} shift)` });
+  return note;
+}
+
+// ─── Medication administration record ───────────────────────────────────
+
+export function getMar(encounterId: ID): MedicationAdministration[] {
+  assertCan("medication-administration", "view");
+  loadEncounter(encounterId);
+  return activeOnly(listRecords("medicationAdministrations")).filter((m) => m.encounterId === encounterId).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+}
+
+/** Put a prescription's doses on the MAR: `count` doses, `everyHours` apart, from `firstDoseAt`. */
+export function scheduleDoses(medicationRequestId: ID, firstDoseAt: string, everyHours: number, count: number): MedicationAdministration[] {
+  const user = assertCan("medication-administration", "create");
+  const request = findRecord("medicationRequests", medicationRequestId);
+  if (!request || !request.encounterId) throw new NotFoundError("Prescription", medicationRequestId);
+  const encounter = loadEncounter(request.encounterId);
+  if (encounter.class !== "IMP") throw new RuleError("Doses are only scheduled for admitted patients.");
+  if (count < 1 || count > 60 || everyHours <= 0) throw new RuleError("Check the number of doses and the interval.");
+  return Array.from({ length: count }, (_, i) =>
+    insertRecord(
+      "medicationAdministrations",
+      { resourceType: "MedicationAdministration", facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId: encounter.id, medicationRequestId, scheduledAt: addMinutesIso(firstDoseAt, i * everyHours * 60), adminStatus: "due" },
+      user.id,
+      "mar",
+    ),
+  );
+}
+
+/** Nurse records a dose as given, missed, refused or held. Anything but "given" needs a note. */
+export function recordAdministration(marId: ID, adminStatus: Exclude<MedicationAdministration["adminStatus"], "due">, note?: string): MedicationAdministration {
+  const user = assertCan("medication-administration", "update");
+  const dose = findRecord("medicationAdministrations", marId);
+  if (!dose) throw new NotFoundError("Dose", marId);
+  if (dose.adminStatus !== "due") throw new RuleError("This dose has already been recorded.");
+  if (adminStatus !== "given" && !note?.trim()) throw new RuleError("Add a note explaining why the dose was not given.");
+  const updated = updateRecord(
+    "medicationAdministrations",
+    marId,
+    { adminStatus, note, administeredAt: adminStatus === "given" ? nowIso() : undefined, administeredBy: adminStatus === "given" ? user.id : undefined },
+    user.id,
+  );
+  const request = findRecord("medicationRequests", dose.medicationRequestId);
+  logAudit({ action: "update", resourceType: "MedicationAdministration", resourceId: marId, patientId: dose.patientId, facilityId: dose.facilityId, summary: `${request?.genericName ?? "Dose"} ${adminStatus}` });
+  return updated;
+}

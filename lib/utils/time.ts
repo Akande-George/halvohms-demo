@@ -1,0 +1,77 @@
+/**
+ * Time helpers. We STORE UTC ISO strings and DISPLAY Lagos time.
+ * Africa/Lagos is UTC+1 all year (no daylight saving).
+ */
+import type { ISODate, ISODateTime } from "@/lib/types";
+
+export const DISPLAY_TIME_ZONE = "Africa/Lagos";
+
+/** Current time as a UTC ISO string. */
+export function nowIso(): ISODateTime {
+  return new Date().toISOString();
+}
+
+/** Add minutes to a date and return a UTC ISO string. */
+export function addMinutesIso(from: Date | string, minutes: number): ISODateTime {
+  return new Date(new Date(from).getTime() + minutes * 60_000).toISOString();
+}
+
+export function addDaysIso(from: Date | string, days: number): ISODateTime {
+  return addMinutesIso(from, days * 24 * 60);
+}
+
+/** Calendar date (YYYY-MM-DD) as seen in Lagos. */
+export function lagosDate(value: Date | string = new Date()): ISODate {
+  // en-CA formats dates as YYYY-MM-DD
+  return new Intl.DateTimeFormat("en-CA", { timeZone: DISPLAY_TIME_ZONE }).format(new Date(value));
+}
+
+/** Build a UTC ISO string from a Lagos calendar date and a Lagos clock time ("14:30"). */
+export function lagosToIso(date: ISODate, time = "00:00"): ISODateTime {
+  // Lagos is a fixed UTC+01:00 offset
+  return new Date(`${date}T${time}:00+01:00`).toISOString();
+}
+
+/** "6 Dec 2026, 10:30" in Lagos time. */
+export function formatDateTime(value: string | undefined): string {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("en-NG", {
+    timeZone: DISPLAY_TIME_ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
+}
+
+/** "6 Dec 2026" in Lagos time. */
+export function formatDate(value: string | undefined): string {
+  if (!value) return "";
+  // Plain dates (YYYY-MM-DD) have no time, so read them at Lagos noon to avoid day shifts
+  const date = value.length === 10 ? new Date(`${value}T12:00:00+01:00`) : new Date(value);
+  return new Intl.DateTimeFormat("en-NG", {
+    timeZone: DISPLAY_TIME_ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+/** Age in whole years from a birth date. */
+export function ageInYears(birthDate: ISODate, at: Date = new Date()): number {
+  const birth = new Date(`${birthDate}T00:00:00Z`);
+  let age = at.getUTCFullYear() - birth.getUTCFullYear();
+  const beforeBirthday =
+    at.getUTCMonth() < birth.getUTCMonth() ||
+    (at.getUTCMonth() === birth.getUTCMonth() && at.getUTCDate() < birth.getUTCDate());
+  if (beforeBirthday) age -= 1;
+  return age;
+}
+
+/** Whole days from now until a date (negative if it has passed). */
+export function daysUntil(date: ISODate | ISODateTime, from: Date = new Date()): number {
+  const target = date.length === 10 ? new Date(`${date}T00:00:00+01:00`) : new Date(date);
+  return Math.floor((target.getTime() - from.getTime()) / 86_400_000);
+}

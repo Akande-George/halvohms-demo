@@ -1,0 +1,147 @@
+/**
+ * Theatre: schedule, surgical team, pre-op and post-op checklists and the
+ * operation note. Completing an operation puts the procedure fee on the invoice.
+ */
+import type { ChecklistItem, FacilityScope, ID, TheatreBooking, TheatreTeamRole } from "@/lib/types";
+import { findProcedure } from "@/lib/codes/procedures";
+import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
+import { assertCan, inFacilities, requireFacility, resolveScope } from "./access";
+import { logAudit } from "./audit";
+import { postCharge } from "./billing";
+import { NotFoundError, RuleError } from "./errors";
+import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
+
+export const THEATRES = ["Theatre 1 (general)", "Theatre 2 (obstetric)", "Minor procedures room"];
+
+const DEFAULT_PRE_OP = ["Consent signed", "Nil by mouth confirmed", "Anaesthetic review", "Surgical site marked", "Blood grouped and saved", "HMO pre-authorisation (if insured)"];
+const DEFAULT_POST_OP = ["Swab and instrument count correct", "Specimens labelled and sent", "Post-op orders written", "Handover to recovery nurse"];
+
+const toChecklist = (labels: string[]): ChecklistItem[] => labels.map((label) => ({ label, done: false }));
+
+export function getTheatreSchedule(filter: { scope?: FacilityScope; date?: string; patientId?: ID } = {}): TheatreBooking[] {
+  assertCan("theatre", "view");
+  const ids = resolveScope(filter.scope);
+  return activeOnly(listRecords("theatreBookings"))
+    .filter((b) => inFacilities(b.facilityId, ids))
+    .filter((b) => !filter.date || lagosDate(b.scheduledStart) === filter.date)
+    .filter((b) => !filter.patientId || b.patientId === filter.patientId)
+    .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
+}
+
+const endOf = (b: Pick<TheatreBooking, "scheduledStart" | "durationMinutes">) => addMinutesIso(b.scheduledStart, b.durationMinutes);
+const isLive = (b: TheatreBooking) => b.bookingStatus === "scheduled" || b.bookingStatus === "in-theatre";
+
+/** Clashes with the same theatre or the same team member. Shown as warnings; the theatre clash blocks booking. */
+export function findTheatreClashes(input: { facilityId: ID; theatreName: string; scheduledStart: string; durationMinutes: number; team: { practitionerId: ID }[] }, ignoreId?: ID): string[] {
+  const end = endOf(input);
+  const overlapping = activeOnly(listRecords("theatreBookings")).filter(
+    (b) => b.id !== ignoreId && isLive(b) && b.facilityId === input.facilityId && b.scheduledStart < end && input.scheduledStart < endOf(b),
+  );
+  const messages: string[] = [];
+  if (overlapping.some((b) => b.theatreName === input.theatreName)) messages.push(`${input.theatreName} is already booked at that time.`);
+  for (const member of input.team) {
+    if (overlapping.some((b) => b.team.some((t) => t.practitionerId === member.practitionerId))) {
+      const p = findRecord("practitioners", member.practitionerId);
+      messages.push(`${p ? `${p.name.given} ${p.name.family}` : "A team member"} is in another operation at that time.`);
+    }
+  }
+  return messages;
+}
+
+export function bookTheatre(
+  input: { patientId: ID; encounterId?: ID; procedureId: ID; theatreName: string; scheduledStart: string; team: { practitionerId: ID; role: TheatreTeamRole }[] },
+  facilityId?: ID,
+): TheatreBooking {
+  const user = assertCan("theatre", "create");
+  const facility = requireFacility(facilityId);
+  const procedure = findProcedure(input.procedureId);
+  if (!procedure) throw new NotFoundError("Procedure", input.procedureId);
+  if (!input.team.some((t) => t.role === "surgeon")) throw new RuleError("Add a surgeon to the team.");
+  if (procedure.category !== "minor" && !input.team.some((t) => t.role === "anaesthetist")) throw new RuleError("Add an anaesthetist for this procedure.");
+  const clashes = findTheatreClashes({ ...input, facilityId: facility, durationMinutes: procedure.durationMinutes });
+  if (clashes.some((c) => c.includes("already booked"))) throw new RuleError(clashes.join(" "));
+
+  const booking = insertRecord(
+    "theatreBookings",
+    {
+      facilityId: facility,
+      patientId: input.patientId,
+      encounterId: input.encounterId,
+      procedureId: procedure.id,
+      theatreName: input.theatreName,
+      scheduledStart: input.scheduledStart,
+      durationMinutes: procedure.durationMinutes,
+      team: input.team,
+      bookingStatus: "scheduled",
+      preOpChecklist: toChecklist(DEFAULT_PRE_OP),
+      postOpChecklist: toChecklist(DEFAULT_POST_OP),
+    },
+    user.id,
+    "thr",
+  );
+  logAudit({ action: "create", resourceType: "Appointment", resourceId: booking.id, patientId: input.patientId, facilityId: facility, summary: `Booked ${procedure.name} in ${input.theatreName}` });
+  return booking;
+}
+
+function loadBooking(id: ID): TheatreBooking {
+  const booking = findRecord("theatreBookings", id);
+  if (!booking) throw new NotFoundError("Theatre booking", id);
+  return booking;
+}
+
+/** Tick or untick one checklist item. */
+export function setChecklistItem(id: ID, list: "pre" | "post", index: number, done: boolean): TheatreBooking {
+  const user = assertCan("theatre", "update");
+  const booking = loadBooking(id);
+  const key = list === "pre" ? "preOpChecklist" : "postOpChecklist";
+  const items = booking[key].map((item, i) => (i === index ? { label: item.label, done, doneBy: done ? user.id : undefined, doneAt: done ? nowIso() : undefined } : item));
+  return updateRecord("theatreBookings", id, { [key]: items }, user.id);
+}
+
+/** Patient goes into theatre. Every pre-op item must be ticked. */
+export function startOperation(id: ID): TheatreBooking {
+  const user = assertCan("theatre", "update");
+  const booking = loadBooking(id);
+  if (booking.bookingStatus !== "scheduled") throw new RuleError("This operation is not scheduled.");
+  const missing = booking.preOpChecklist.filter((i) => !i.done);
+  if (missing.length) throw new RuleError(`Pre-op checklist not complete: ${missing.map((i) => i.label).join(", ")}.`);
+  const updated = updateRecord("theatreBookings", id, { bookingStatus: "in-theatre" }, user.id);
+  logAudit({ action: "status-change", resourceType: "Appointment", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, summary: "Patient in theatre" });
+  return updated;
+}
+
+/** Close the operation: needs the note and every post-op item. Charges the procedure. */
+export function completeOperation(id: ID, operationNote: string): TheatreBooking {
+  const user = assertCan("theatre", "update");
+  const booking = loadBooking(id);
+  if (booking.bookingStatus !== "in-theatre") throw new RuleError("Start the operation first.");
+  if (operationNote.trim().length < 20) throw new RuleError("Write the operation note (findings, procedure, plan).");
+  const missing = booking.postOpChecklist.filter((i) => !i.done);
+  if (missing.length) throw new RuleError(`Post-op checklist not complete: ${missing.map((i) => i.label).join(", ")}.`);
+  const procedure = findProcedure(booking.procedureId)!;
+  postCharge(
+    { patientId: booking.patientId, facilityId: booking.facilityId, encounterId: booking.encounterId, category: "procedure", code: procedure.code, description: procedure.name, sourceType: "TheatreBooking", sourceId: booking.id },
+    user.id,
+  );
+  const updated = updateRecord("theatreBookings", id, { bookingStatus: "completed", operationNote: operationNote.trim() }, user.id);
+  logAudit({ action: "status-change", resourceType: "Procedure", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, summary: `Completed ${procedure.name}` });
+  return updated;
+}
+
+export function postponeOperation(id: ID, newStart: string, reason: string): TheatreBooking {
+  const user = assertCan("theatre", "update");
+  const booking = loadBooking(id);
+  if (booking.bookingStatus !== "scheduled") throw new RuleError("Only scheduled operations can be moved.");
+  const clashes = findTheatreClashes({ ...booking, scheduledStart: newStart }, id);
+  if (clashes.some((c) => c.includes("already booked"))) throw new RuleError(clashes.join(" "));
+  logAudit({ action: "update", resourceType: "Appointment", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, reason, summary: "Operation rescheduled" });
+  return updateRecord("theatreBookings", id, { scheduledStart: newStart }, user.id);
+}
+
+export function cancelOperation(id: ID, reason: string): TheatreBooking {
+  const user = assertCan("theatre", "update");
+  const booking = loadBooking(id);
+  if (!isLive(booking)) throw new RuleError("This operation is already closed.");
+  logAudit({ action: "status-change", resourceType: "Appointment", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, reason, summary: "Operation cancelled" });
+  return updateRecord("theatreBookings", id, { bookingStatus: "cancelled" }, user.id);
+}
