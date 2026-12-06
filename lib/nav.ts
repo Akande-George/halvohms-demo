@@ -8,6 +8,7 @@ import {
   BedDouble,
   Boxes,
   Building2,
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   CalendarRange,
@@ -48,6 +49,7 @@ export const NAV: NavGroup[] = [
       { label: "Dashboard", href: "/dashboard", resource: "dashboard", icon: LayoutDashboard, ready: true },
       { label: "Guided journey", href: "/journey", resource: "dashboard", icon: Route, ready: false },
       { label: "My tasks", href: "/tasks", resource: "tasks", icon: ClipboardList, ready: true },
+      { label: "My leave and attendance", href: "/my-leave", resource: "leave", icon: CalendarCheck, ready: true },
     ],
   },
   {
@@ -74,7 +76,7 @@ export const NAV: NavGroup[] = [
     label: "Operations",
     items: [
       { label: "Inventory", href: "/inventory", resource: "inventory", icon: Boxes, ready: true },
-      { label: "Staff and HR", href: "/hr", resource: "hr", icon: IdCard, ready: false },
+      { label: "Staff and HR", href: "/hr", resource: "hr", icon: IdCard, ready: true },
       { label: "Roster and on-call", href: "/roster", resource: "roster", icon: CalendarRange, ready: false },
     ],
   },

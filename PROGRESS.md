@@ -309,6 +309,18 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 - Nurses and theatre coordinators can now raise requisitions. Asking another facility for stock is a store job.
 - 39 new data checks cover the requisition, purchase order and transfer loops, stock counts, and facility limits.
 
-## Next: phase 12
+## Phase 12: HR (done, 2026-12-06)
 
-HR: staff profiles, licences, leave requests and approval, attendance.
+- **Staff and HR page** (`/hr`): staff directory, licence alerts (MDCN, NMCN, PCN, MLSCN, RRBN; alert 90 days before expiry), leave requests to approve or reject (a rejection needs a reason), and a daily attendance board that HR can correct (with a reason). Each staff member has a profile page (`/hr/staff/…`) to edit details, renew a licence, and suspend, record an exit or bring someone back. Nothing is deleted.
+- **My leave and attendance** (`/my-leave`): every staff member except cleaners, porters and HMO reps can clock in and out, see the leave they have left, ask for leave and withdraw a request still waiting. The leave rules: only working days count; no overlapping leave; a request cannot go over the balance; sick leave can be backdated up to 7 days; leave cannot cross into next year.
+- **Links to other modules**: approved leave blocks clock-in and attendance corrections on those days, and the roster (phase 13) will use it for conflict warnings. Opening a staff record and every HR change goes to the audit log. Also fixed: "expires in N days" was one day out everywhere.
+
+**Test by hand**
+
+1. Nurse: open "My leave and attendance", ask for 2 days of annual leave, and watch the day count and balance update.
+2. HR officer: on Staff and HR → Leave, approve it. Reject another request and check that an empty reason is refused.
+3. HR officer: on Licences, renew Maryam Sulaiman's expired licence (an expiry date in the past is refused). On Attendance, correct the absent doctor to present.
+
+## Next: phase 13
+
+Roster and on-call: weekly shift grid, on-call schedule, swap requests, conflict warnings (leave, double shifts, expired licences).

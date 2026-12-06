@@ -180,6 +180,8 @@ function seedHr(ctx: SeedContext): void {
       reason,
       leaveStatus: status,
       decidedBy: status === "pending" ? undefined : hr.id,
+      decidedAt: status === "pending" ? undefined : daysAgo(ctx, Math.max(1, 4 - startIn), "09:00"),
+      decisionNote: status === "rejected" ? "Two cashiers already off that week. Please pick other dates or ask a colleague to cover." : undefined,
     });
   };
   const onLeave = ctx.db.practitioners.find((p) => p.employmentStatus === "on-leave")!;
@@ -187,7 +189,11 @@ function seedHr(ctx: SeedContext): void {
   leave(staffFor(ctx, FAC.ILR, "nurse").id, "annual", 10, 10, "Annual leave, family travel to Ibadan", "pending");
   leave(staffFor(ctx, FAC.LAG, "doctor").id, "annual", 21, 7, "Brother's wedding in Enugu", "pending");
   leave(staffList(ctx, FAC.ILR, "nurse")[1].id, "sick", -6, 3, "Malaria, medical certificate attached", "approved");
-  leave(staffFor(ctx, FAC.LAG, "cashier").id, "compassionate", 2, 3, "Bereavement", "rejected");
+  leave(staffFor(ctx, FAC.LAG, "cashier").id, "annual", 2, 3, "Personal errands in Abeokuta", "rejected");
+
+  // One Ilorin nurse (not the demo nurse) has not arrived yet today
+  const ilrNurses = staffList(ctx, FAC.ILR, "nurse");
+  const notArrived = ilrNurses.length > 1 ? ilrNurses[ilrNurses.length - 1].id : undefined;
 
   // Attendance for today and yesterday
   for (const days of [1, 0]) {
@@ -206,6 +212,9 @@ function seedHr(ctx: SeedContext): void {
         continue;
       }
       const roll = ctx.rng.next();
+      // Today: a few people have not arrived yet (no record), so the
+      // attendance board has someone to chase and "Clock in" can be tried
+      if (days === 0 && (roll > 0.88 || staff.id === notArrived)) continue;
       if (roll < 0.06) {
         ctx.db.attendance.push({ ...base, attendanceStatus: "absent" });
       } else {

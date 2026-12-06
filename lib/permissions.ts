@@ -8,7 +8,7 @@
  * Facility scope is a separate check (see lib/data/access.ts): a nurse may
  * "view patients", but only in the facilities she is assigned to.
  */
-import type { RoleId } from "@/lib/types";
+import type { Regulator, RoleId } from "@/lib/types";
 
 export const RESOURCES = [
   "dashboard",
@@ -299,6 +299,26 @@ export const CLINICAL_ROLES: RoleId[] = [
   "radiographer",
   "theatre-coordinator",
 ];
+
+/** The body that licenses each clinical role in Nigeria. */
+export const REGULATOR_BY_ROLE: Partial<Record<RoleId, Regulator>> = {
+  doctor: "MDCN",
+  specialist: "MDCN",
+  nurse: "NMCN",
+  "theatre-coordinator": "NMCN",
+  pharmacist: "PCN",
+  "lab-scientist": "MLSCN",
+  radiographer: "RRBN",
+};
+
+/** Full names of the regulators, for screens. */
+export const REGULATOR_NAME: Record<Regulator, string> = {
+  MDCN: "Medical and Dental Council of Nigeria",
+  NMCN: "Nursing and Midwifery Council of Nigeria",
+  PCN: "Pharmacy Council of Nigeria",
+  MLSCN: "Medical Laboratory Science Council of Nigeria",
+  RRBN: "Radiographers Registration Board of Nigeria",
+};
 
 export function requiresTwoFactor(role: RoleId): boolean {
   return CLINICAL_ROLES.includes(role);

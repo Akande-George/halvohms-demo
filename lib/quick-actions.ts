@@ -24,6 +24,7 @@ import {
   UserPlus,
   CalendarRange,
   FileClock,
+  IdCard,
 } from "lucide-react";
 import type { RoleId } from "@/lib/types";
 
@@ -54,7 +55,8 @@ const A = {
   stock: { label: "Receive goods", description: "Or raise a purchase order", href: "/inventory?tab=orders", icon: PackagePlus, tone: "warn", ready: true },
   storeRequests: { label: "Ward requests", description: "Approve and issue requisitions", href: "/inventory?tab=requisitions", icon: ClipboardList, tone: "brand", ready: true },
   askStore: { label: "Ask the store", description: "Raise a requisition", href: "/inventory?tab=requisitions", icon: ClipboardList, tone: "info", ready: true },
-  leave: { label: "Leave requests", description: "Approve or decline", href: "/staff", icon: FileClock, tone: "warn", ready: false },
+  leave: { label: "Leave requests", description: "Approve or decline", href: "/hr?tab=leave", icon: FileClock, tone: "warn", ready: true },
+  licences: { label: "Licences", description: "Expired and expiring", href: "/hr?tab=licences", icon: IdCard, tone: "danger", ready: true },
   roster: { label: "Roster", description: "Shifts and on-call", href: "/roster", icon: CalendarRange, tone: "violet", ready: false },
   facility: { label: "Add a facility", description: "A sub hospital or clinic", href: "/admin/facilities", icon: Building2, tone: "brand", ready: false },
   audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: false },
@@ -83,7 +85,7 @@ export function quickActionsFor(role: RoleId): QuickAction[] {
     case "cashier":
       return [A.payment, A.claim, A.findPatient];
     case "hr-officer":
-      return [A.leave, A.roster];
+      return [A.leave, A.licences, A.roster];
     case "hmo-rep":
       return [A.reviewClaims, A.preAuth];
     case "store-officer":

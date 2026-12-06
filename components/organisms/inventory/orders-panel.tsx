@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PurchaseOrderDialog } from "./purchase-order-dialog";
-import { ReasonDialog } from "./reason-dialog";
+import { ReasonDialog } from "../reason-dialog";
 import { ReceiveGoodsDialog } from "./receive-goods-dialog";
 import { ORDER_STATUS } from "./status-labels";
 

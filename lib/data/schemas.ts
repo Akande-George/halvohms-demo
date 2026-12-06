@@ -269,6 +269,46 @@ export const leaveRequestSchema = z
   .refine((v) => v.endDate >= v.startDate, { message: "End date must be on or after the start date", path: ["endDate"] });
 export type LeaveRequestInput = z.input<typeof leaveRequestSchema>;
 
+/** Rejecting leave always says why; approving needs nothing. */
+export const leaveDecisionSchema = z
+  .object({ approve: z.boolean(), note: z.string().trim().max(300).optional() })
+  .refine((v) => v.approve || (v.note ?? "").length >= 5, { message: "Say why the leave is rejected (at least 5 characters)", path: ["note"] });
+export type LeaveDecisionInput = z.input<typeof leaveDecisionSchema>;
+
+/** HR edits a staff record. */
+export const staffProfileSchema = z.object({
+  title: requiredText("Job title", 120),
+  phone: phoneSchema,
+  email: z.email("Enter a valid email address"),
+  departmentId: z.string().optional(),
+  twoFactorEnabled: z.boolean(),
+});
+export type StaffProfileInput = z.input<typeof staffProfileSchema>;
+
+/** A renewed practising licence from the regulator (MDCN, NMCN, PCN, MLSCN, RRBN). */
+export const licenceRenewalSchema = z
+  .object({
+    number: z.string().trim().min(4, "Enter the licence number").max(40),
+    issuedDate: isoDate,
+    expiryDate: isoDate,
+  })
+  .refine((v) => v.expiryDate > v.issuedDate, { message: "Expiry must be after the issue date", path: ["expiryDate"] });
+export type LicenceRenewalInput = z.input<typeof licenceRenewalSchema>;
+
+/** Suspend, mark as exited, or bring back a staff member. Always with a reason. */
+export const employmentStatusSchema = z.object({
+  status: z.enum(["active", "suspended", "exited"]),
+  reason: z.string().trim().min(5, "Give a reason (at least 5 characters)").max(300),
+});
+export type EmploymentStatusInput = z.input<typeof employmentStatusSchema>;
+
+/** HR corrects one day's attendance, e.g. a forgotten clock-in. */
+export const attendanceCorrectionSchema = z.object({
+  status: z.enum(["present", "late", "absent"]),
+  note: z.string().trim().min(5, "Say why the record is corrected (at least 5 characters)").max(300),
+});
+export type AttendanceCorrectionInput = z.input<typeof attendanceCorrectionSchema>;
+
 /** Lab result entry. The data layer also checks the value against the test (number or one of its options). */
 export const labResultSchema = z.object({
   value: z.string().trim().min(1, "Enter the result"),

@@ -72,8 +72,9 @@ export function ageInYears(birthDate: ISODate, at: Date = new Date()): number {
 
 /** Whole days from now until a date (negative if it has passed). */
 export function daysUntil(date: ISODate | ISODateTime, from: Date = new Date()): number {
-  const target = date.length === 10 ? new Date(`${date}T00:00:00+01:00`) : new Date(date);
-  return Math.floor((target.getTime() - from.getTime()) / 86_400_000);
+  // A plain date: count calendar days from today in Lagos (26 Dec from 6 Dec = 20)
+  if (date.length === 10) return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${lagosDate(from)}T00:00:00Z`)) / 86_400_000);
+  return Math.floor((new Date(date).getTime() - from.getTime()) / 86_400_000);
 }
 
 /** Hour of the day (0–23) in Lagos. */

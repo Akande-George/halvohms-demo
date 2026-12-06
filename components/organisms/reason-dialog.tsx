@@ -8,8 +8,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea";
 
 /**
- * "Say why" dialog for rejecting a requisition or transfer, or cancelling an
- * order. The record is kept with the reason; nothing is deleted.
+ * "Say why" dialog for rejecting or cancelling something (a requisition, a
+ * transfer, an order, a leave request). The record is kept with the reason;
+ * nothing is deleted. The reason needs at least 5 characters.
  */
 export function ReasonDialog({
   open,
@@ -55,8 +56,8 @@ export function ReasonDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          <FormField id="stock-reason" label="Reason" error={error}>
-            <Textarea id="stock-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={placeholder} aria-invalid={!!error || undefined} />
+          <FormField id="reason-text" label="Reason" error={error}>
+            <Textarea id="reason-text" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={placeholder} aria-invalid={!!error || undefined} />
           </FormField>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>

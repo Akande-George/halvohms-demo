@@ -8,7 +8,7 @@ import { formatDateTime } from "@/lib/utils/time";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ReasonDialog } from "./reason-dialog";
+import { ReasonDialog } from "../reason-dialog";
 import { RequestCard } from "./request-card";
 import { RequisitionDialog } from "./requisition-dialog";
 import { REQUISITION_STATUS } from "./status-labels";

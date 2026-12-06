@@ -970,15 +970,21 @@ export interface StockTransfer extends BaseRecord {
 
 // ─── HR, roster and on-call ─────────────────────────────────────────────
 
+export type LeaveType = "annual" | "sick" | "maternity" | "study" | "compassionate";
+
 export interface LeaveRequest extends BaseRecord {
   facilityId: ID;
   practitionerId: ID;
-  leaveType: "annual" | "sick" | "maternity" | "study" | "compassionate";
+  leaveType: LeaveType;
   startDate: ISODate;
   endDate: ISODate;
   reason: string;
-  leaveStatus: "pending" | "approved" | "rejected";
+  /** "cancelled" = withdrawn by the staff member before it was decided */
+  leaveStatus: "pending" | "approved" | "rejected" | "cancelled";
   decidedBy?: ID;
+  decidedAt?: ISODateTime;
+  /** Reason given when rejected */
+  decisionNote?: string;
 }
 
 export interface AttendanceRecord extends BaseRecord {
@@ -988,6 +994,8 @@ export interface AttendanceRecord extends BaseRecord {
   clockIn?: ISODateTime;
   clockOut?: ISODateTime;
   attendanceStatus: "present" | "late" | "absent" | "on-leave";
+  /** Set when HR corrects the record, e.g. "Forgot to clock in, confirmed by ward manager" */
+  correctionNote?: string;
 }
 
 export type ShiftType = "morning" | "afternoon" | "night";

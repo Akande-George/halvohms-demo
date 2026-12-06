@@ -11,6 +11,7 @@
 import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
+import { lagosDate } from "@/lib/utils/time";
 
 const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
 
@@ -631,6 +632,98 @@ const arrived = D.usableBatches("fac-lag", "drug-al").find((b) => b.batchNumber 
 check("the same batch, with its expiry, arrives at the receiver", D.availableQuantity("fac-lag", "drug-al") === lagAl + 5 && !!arrived && arrived.expiryDate === sent.dispatchedBatches![0].expiryDate);
 check("the desk counts transfers waiting on this facility", D.getInventoryDesk("fac-lag").transfers.some((t) => t.transfer.id === trf.id && t.direction === "incoming"));
 blocked("a received transfer cannot be received twice", () => D.receiveTransfer(trf.id));
+// ─── HR: leave, licences, staff records, attendance (phase 12) ──────────
+// Leave dates are worked out from today, so the checks pass on any day
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+const todayIso = lagosDate();
+let monday = addDays(todayIso, 1);
+while (weekday(monday) !== 1) monday = addDays(monday, 1);
+const thisYear = todayIso.slice(0, 4);
+const hrOfficer = seed.practitioners.find((p) => p.role === "hr-officer")!;
+// A nurse with no leave booked in the next three weeks, so the dates below are free
+const hrNurse = seed.practitioners.find((p) => p.role === "nurse" && p.facilityIds[0] === "fac-ilr" && !D.isOnLeave(p.id, todayIso) && !seed.leaveRequests.some((l) => l.practitionerId === p.id && l.endDate >= todayIso))!;
+
+D.signInAs(hrNurse.id);
+blocked("a nurse cannot open the HR desk", () => D.getHrDesk("fac-ilr"));
+check("a nurse only sees their own leave requests", D.getLeaveRequests({}).every((l) => l.practitionerId === hrNurse.id));
+blocked("annual leave cannot start in the past", () => D.requestLeave({ leaveType: "annual", startDate: addDays(todayIso, -3), endDate: addDays(todayIso, -2), reason: "Family visit" }));
+blocked("a weekend-only request is refused", () => D.requestLeave({ leaveType: "annual", startDate: addDays(monday, 5), endDate: addDays(monday, 6), reason: "Family visit" }));
+blocked("leave that crosses into next year must be split", () => D.requestLeave({ leaveType: "annual", startDate: `${thisYear}-12-30`, endDate: `${Number(thisYear) + 1}-01-05`, reason: "New year at home" }));
+try {
+  D.requestLeave({ leaveType: "compassionate", startDate: monday, endDate: addDays(monday, 11), reason: "Bereavement in Ogbomoso" });
+  check("leave beyond what is left is refused", false, "was allowed");
+} catch (e) {
+  check("leave beyond what is left is refused", /left|next year/.test((e as Error).message), (e as Error).message.slice(0, 70));
+}
+const annualBefore = D.getLeaveBalances(hrNurse.id).find((b) => b.leaveType === "annual")!;
+const nurseLeave = D.requestLeave({ leaveType: "annual", startDate: monday, endDate: addDays(monday, 1), reason: "Sister's wedding in Ibadan" }, "fac-ilr");
+const annualPending = D.getLeaveBalances(hrNurse.id).find((b) => b.leaveType === "annual")!;
+check("a leave request is pending and booked against the balance", nurseLeave.leaveStatus === "pending" && annualPending.pending === annualBefore.pending + 2 && annualPending.left === annualBefore.left - 2);
+blocked("overlapping leave is refused", () => D.requestLeave({ leaveType: "study", startDate: addDays(monday, 1), endDate: addDays(monday, 2), reason: "Exam preparation" }));
+blocked("a nurse cannot approve leave", () => D.decideLeave(nurseLeave.id, { approve: true }));
+const withdrawn = D.requestLeave({ leaveType: "study", startDate: addDays(monday, 7), endDate: addDays(monday, 7), reason: "Short course at UITH" });
+D.cancelLeave(withdrawn.id);
+check("a pending request can be withdrawn and stays on record", D.getMyHr().requests.some((r) => r.leave.id === withdrawn.id && r.leave.leaveStatus === "cancelled"));
+check("My leave shows the request and the balances", D.getMyHr().requests.some((r) => r.leave.id === nurseLeave.id && r.days === 2));
+
+D.signInAs(hrOfficer.id);
+const hrDesk = D.getHrDesk("all");
+check("HR sees the request with working days and leave left", hrDesk.leave.some((r) => r.leave.id === nurseLeave.id && r.days === 2 && r.left === annualPending.left));
+check("HR sees licence alerts from the seed", hrDesk.totals.licencesExpired + hrDesk.totals.licencesExpiring > 0);
+blocked("rejecting leave needs a reason", () => D.decideLeave(nurseLeave.id, { approve: false, note: "" }));
+D.decideLeave(nurseLeave.id, { approve: true });
+check("approved leave counts as used and blocks the roster day", D.getLeaveBalances(hrNurse.id).find((b) => b.leaveType === "annual")!.used === annualBefore.used + 2 && D.isOnLeave(hrNurse.id, monday));
+blocked("leave cannot be decided twice", () => D.decideLeave(nurseLeave.id, { approve: false, note: "Changed my mind" }));
+const hrOwn = D.requestLeave({ leaveType: "annual", startDate: addDays(monday, 14), endDate: addDays(monday, 14), reason: "Personal day" });
+blocked("HR cannot approve their own leave", () => D.decideLeave(hrOwn.id, { approve: true }));
+D.cancelLeave(hrOwn.id);
+
+// Licences
+const licensed = seed.practitioners.find((p) => p.role === "doctor" && p.licence)!;
+const oldExpiry = licensed.licence!.expiryDate;
+blocked("a renewed licence cannot already be expired", () => D.renewLicence(licensed.id, { number: "MDCN/R/55123", issuedDate: addDays(todayIso, -400), expiryDate: addDays(todayIso, -1) }));
+blocked("a renewal must expire later than the current licence", () => D.renewLicence(licensed.id, { number: "MDCN/R/55123", issuedDate: addDays(todayIso, -30), expiryDate: oldExpiry }));
+blocked("the issue date cannot be in the future", () => D.renewLicence(licensed.id, { number: "MDCN/R/55123", issuedDate: addDays(todayIso, 5), expiryDate: addDays(oldExpiry, 365) }));
+const renewed = D.renewLicence(licensed.id, { number: "MDCN/R/55123", issuedDate: todayIso, expiryDate: addDays(oldExpiry > todayIso ? oldExpiry : todayIso, 365) });
+check("a renewed licence keeps the regulator from the role", renewed.licence?.regulator === "MDCN" && renewed.licence.number === "MDCN/R/55123");
+const cleaner = seed.practitioners.find((p) => p.role === "cleaner")!;
+blocked("a cleaner does not need a licence", () => D.renewLicence(cleaner.id, { number: "NONE1234", issuedDate: todayIso, expiryDate: addDays(todayIso, 365) }));
+
+// Staff record
+const nurseNow = D.getStaffProfile(hrNurse.id).practitioner;
+const profile = { title: nurseNow.title, phone: nurseNow.phone, email: nurseNow.email, departmentId: nurseNow.departmentId, twoFactorEnabled: true };
+blocked("clinical staff must keep two-factor sign-in on", () => D.updateStaffProfile(hrNurse.id, { ...profile, twoFactorEnabled: false }));
+blocked("a department at another facility is refused", () => D.updateStaffProfile(hrNurse.id, { ...profile, departmentId: D.getDepartments("fac-lag")[0].id }));
+blocked("saving with no change is refused", () => D.updateStaffProfile(hrNurse.id, profile));
+check("HR can change a job title", D.updateStaffProfile(hrNurse.id, { ...profile, title: "Senior nursing officer" }).title === "Senior nursing officer");
+blocked("HR cannot change their own employment status", () => D.setEmploymentStatus(hrOfficer.id, { status: "suspended", reason: "Testing the rule" }));
+blocked("a status change needs a reason", () => D.setEmploymentStatus(cleaner.id, { status: "suspended", reason: "" }));
+D.setEmploymentStatus(cleaner.id, { status: "exited", reason: "Resigned, moved to Abuja" });
+blocked("someone who has left cannot be suspended", () => D.setEmploymentStatus(cleaner.id, { status: "suspended", reason: "Testing the rule" }));
+D.setEmploymentStatus(cleaner.id, { status: "active", reason: "Re-employed on a new contract" });
+check("the staff record is kept and back to active", D.getStaffProfile(cleaner.id).practitioner.employmentStatus === "active");
+
+// Attendance: someone not yet in clocks in and out; HR corrects a day
+const notIn = D.getAttendanceBoard("fac-ilr").find((r) => r.status === "not-in" && r.practitioner.id !== hrOfficer.id && ["doctor", "nurse", "pharmacist", "lab-scientist", "front-desk", "cashier"].includes(r.practitioner.role));
+if (notIn) {
+  D.signInAs(notIn.practitioner.id);
+  const inRec = D.clockIn("fac-ilr");
+  blocked("you cannot clock in twice", () => D.clockIn("fac-ilr"));
+  D.clockOut();
+  blocked("you cannot clock out twice", () => D.clockOut());
+  check("clocking in and out is recorded", !!inRec.clockIn && !!D.getMyAttendanceToday()?.clockOut);
+  D.signInAs(hrOfficer.id);
+} else check("someone at Ilorin has not clocked in yet today", false);
+blocked("attendance cannot be recorded for a future day", () => D.correctAttendance(hrNurse.id, addDays(todayIso, 2), { status: "present", note: "Testing the rule" }));
+blocked("attendance cannot be marked on an approved leave day", () => D.correctAttendance(hrNurse.id, monday, { status: "absent", note: "Testing the rule" }));
+blocked("a correction needs a reason", () => D.correctAttendance(hrNurse.id, addDays(todayIso, -1), { status: "present", note: "" }));
+const fixed = D.correctAttendance(hrNurse.id, addDays(todayIso, -1), { status: "present", note: "Forgot to clock in, confirmed by ward manager" });
+check("a corrected day keeps the reason", fixed.attendanceStatus === "present" && !!fixed.correctionNote);
+
+signIn("group-super-admin");
+check("opening a staff record and HR changes are in the audit log", D.getAuditEvents().some((e) => e.resourceType === "Practitioner" && e.action === "read") && D.getAuditEvents().some((e) => e.resourceType === "AttendanceRecord" && !!e.reason));
+
 signIn("doctor"); // later sections expect a clinical user
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

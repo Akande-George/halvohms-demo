@@ -3,10 +3,9 @@
  */
 import type { FacilityScope, ID, Practitioner, RoleId } from "@/lib/types";
 import { daysUntil } from "@/lib/utils/time";
-import { assertCan, resolveScope } from "./access";
-import { logAudit } from "./audit";
+import { resolveScope } from "./access";
 import { NotFoundError } from "./errors";
-import { activeOnly, findRecord, listRecords, updateRecord } from "./records";
+import { activeOnly, findRecord, listRecords } from "./records";
 
 /** "Dr Kehinde Oyelaran" */
 export function staffName(p: Pick<Practitioner, "name">): string {
@@ -60,14 +59,4 @@ export function getLicenceAlerts(scope?: FacilityScope, withinDays = 90): Licenc
     })
     .filter((a) => a.daysLeft <= withinDays)
     .sort((a, b) => a.daysLeft - b.daysLeft);
-}
-
-export function updatePractitioner(
-  id: ID,
-  patch: Partial<Pick<Practitioner, "phone" | "email" | "title" | "facilityIds" | "departmentId" | "licence" | "twoFactorEnabled" | "employmentStatus" | "role">>,
-): Practitioner {
-  const user = assertCan("hr", "update");
-  const updated = updateRecord("practitioners", id, patch, user.id);
-  logAudit({ action: "update", resourceType: "Practitioner", resourceId: id, summary: `Updated staff record for ${staffName(updated)}` });
-  return updated;
 }

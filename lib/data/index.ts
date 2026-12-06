@@ -32,6 +32,8 @@ export * from "./theatre";
 export * from "./inventory";
 export * from "./procurement";
 export * from "./inventory-desk";
+export * from "./staff-admin";
+export * from "./hr-desk";
 export * from "./hr";
 export * from "./roster";
 export * from "./tasks";

@@ -4,7 +4,7 @@
  * licence alerts have something to show.
  */
 import type { Gender, ID, Practitioner, Regulator, RoleId } from "@/lib/types";
-import { requiresTwoFactor } from "@/lib/permissions";
+import { REGULATOR_BY_ROLE, requiresTwoFactor } from "@/lib/permissions";
 import { pad } from "@/lib/utils/ids";
 import { dateFromNow, nigerianPhone, stamp, type SeedContext } from "./context";
 import { emailDomain } from "./profile";
@@ -30,15 +30,6 @@ interface StaffPlan {
   onLeave?: boolean;
 }
 
-const REGULATOR_BY_ROLE: Partial<Record<RoleId, Regulator>> = {
-  doctor: "MDCN",
-  specialist: "MDCN",
-  nurse: "NMCN",
-  "theatre-coordinator": "NMCN",
-  pharmacist: "PCN",
-  "lab-scientist": "MLSCN",
-  radiographer: "RRBN",
-};
 
 const LICENCE_FORMAT: Record<Regulator, (n: number) => string> = {
   MDCN: (n) => `MDCN/R/${pad(n, 5)}`,
