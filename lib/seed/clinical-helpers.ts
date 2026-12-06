@@ -362,6 +362,18 @@ export interface PrescriptionInput {
   at: ISODateTime;
 }
 
+
+/**
+ * How many days a tablet or capsule course lasts: quantity ÷ doses a day
+ * (OD 1, BD 2, TDS 3, QDS 4). Liquids, packs and creams default to 5 days.
+ */
+function courseDays(form: string, frequency: string, quantity: number): number {
+  if (form !== "tablet" && form !== "capsule") return 5;
+  const f = frequency.toUpperCase();
+  const perDay = /\bQDS\b|6 HOURLY/.test(f) ? 4 : /\bTDS\b|8 HOURLY/.test(f) ? 3 : /\bBD\b|12 HOURLY/.test(f) ? 2 : /\bOD\b|DAILY|NOCTE/.test(f) ? 1 : 0;
+  if (!perDay) return 5;
+  return Math.max(1, Math.round(quantity / perDay));
+}
 export function addPrescription(ctx: SeedContext, encounter: Encounter, drugId: ID, input: PrescriptionInput): MedicationRequest {
   const drug = findDrug(drugId);
   if (!drug) throw new Error(`Unknown drug ${drugId}`);
@@ -379,7 +391,7 @@ export function addPrescription(ctx: SeedContext, encounter: Encounter, drugId: 
     route: drug.route,
     frequency: input.frequency ?? drug.defaultFrequency,
     dose: input.dose ?? `1 ${drug.form}`,
-    durationDays: input.durationDays ?? 5,
+    durationDays: input.durationDays ?? courseDays(drug.form, input.frequency ?? drug.defaultFrequency, input.quantity),
     quantity: input.quantity,
     instructions: input.instructions,
     requestStatus: input.dispensed && !input.longTerm ? "completed" : "active",

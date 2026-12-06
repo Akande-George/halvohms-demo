@@ -173,6 +173,23 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - Every lab and imaging step now checks the order is at one of the user's facilities.
 - New data checks cover the whole lab flow, the facility lock and the licence rule.
 
-## Next: phase 7
+## Phase 7: pharmacy (done, 2026-12-06)
 
-Pharmacy: prescription queue, dispensing by batch (earliest expiry first), stock by batch and expiry, low-stock alerts.
+**What you can try** (sign in as Pharmacist, open **Pharmacy**)
+
+- **Prescriptions** tab: each prescription shows the generic name, ATC code, dose, how often, how long and quantity; the patient; who prescribed it and how long it has waited; HMO or "Cash patient"; allergies; any warning the prescriber overrode (with their reason); and the stock on hand.
+- **Dispense**: shows which batches will be used (earliest expiry first) and asks you to confirm you counselled the patient. If stock is short, **Part dispense** gives what is there and keeps the rest on the queue. The drug goes onto the patient's invoice.
+- **Query prescriber**: puts a prescription on hold with your question. The doctor sees "On hold at pharmacy" and your question on their consultation screen. **Query answered** puts it back on the queue.
+- **Stock** tab: drugs with quantity against the reorder level, nearest expiry, and "Low stock", "Expires within 90 days" and "expired on shelf" flags. Search, "Only items needing action", and open a row to see its batches. Expired batches can be **written off**.
+- **Dispensed today** tab: every handover with time, batch and pharmacist.
+
+**Behind the scenes**
+
+- `getPharmacyQueue` and `getDispensedToday` in `lib/data/pharmacy-board.ts`; `previewDispense`, `holdPrescription`, `resumePrescription` and `writeOffExpired` in `lib/data/pharmacy.ts`. Dispensing now needs `{ counselled: true }`.
+- Dispensing, cancelling and stopping prescriptions check the prescription is at one of the user's facilities.
+- Seeded prescriptions now get a course length that matches their quantity (60 tablets twice daily = 30 days).
+- New data checks cover hold and resume, counselling, the batch order, part dispensing, the invoice, write-offs and the facility lock.
+
+## Next: phase 8
+
+Inpatient: ward and bed map, admission, nursing notes, medication administration record (MAR), discharge summary.

@@ -171,6 +171,17 @@ export const criticalCallSchema = z.object({
 });
 export type CriticalCallInput = z.input<typeof criticalCallSchema>;
 
+/** Dispensing: how many, and the counselling confirmation. The maximum is checked against what is left. */
+export const dispenseSchema = z.object({
+  quantity: z.coerce.number({ message: "Enter a number" }).int("Whole units only").min(1, "At least 1"),
+  counselled: z.literal(true, { message: "Confirm you counselled the patient" }),
+});
+
+/** A pharmacist's question to the prescriber, or the prescriber's answer. */
+export const pharmacyQuerySchema = z.object({
+  text: z.string().trim().min(5, "Write at least a short sentence").max(500),
+});
+
 export const breakGlassSchema = z.object({
   reason: z.string().trim().min(10, "Give a clear reason (at least 10 characters)").max(500),
 });

@@ -40,3 +40,4 @@ export * from "./patient-index";
 export * from "./front-office";
 export * from "./consultation";
 export * from "./laboratory";
+export * from "./pharmacy-board";

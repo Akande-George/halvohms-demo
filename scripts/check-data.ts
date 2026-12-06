@@ -90,7 +90,7 @@ check("authorised result leaves the queue", !D.getLabQueue().some((r) => r.id ==
 signIn("pharmacist");
 const stockBefore = D.availableQuantity("fac-ilr", "drug-al");
 check("prescription is in the pharmacy queue", D.getPrescriptionQueue().some((q) => q.request.id === prescription.id));
-D.dispense(prescription.id);
+D.dispense(prescription.id, { counselled: true });
 check("dispensing reduces stock", D.availableQuantity("fac-ilr", "drug-al") === stockBefore - 1);
 
 signIn("cashier");
@@ -285,6 +285,53 @@ blocked("a scientist with an expired licence cannot sign off", () => D.authorise
 signIn("group-super-admin");
 D.setActiveFacility("fac-ofa");
 blocked("a group admin with no lab licence cannot sign off", () => D.authoriseResult(offaTest.id));
+
+// ─── Pharmacy (phase 7) ─────────────────────────────────────────────────
+D.resetDemoData();
+signIn("front-desk");
+const rxDoc = D.getBookingOptions().doctors[0];
+const rxVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, practitionerId: rxDoc.id, departmentId: rxDoc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Cough and fever" });
+D.signInAs(rxDoc.id);
+D.startConsultation(rxVisit.encounter.id);
+const paraRx = D.prescribe(rxVisit.encounter.id, { drugId: "drug-pcm-500", dose: "1 g", frequency: "TDS", durationDays: 3, quantity: 18 });
+signIn("pharmacist");
+const rxItem = (id: string) => D.getPharmacyQueue().find((q) => q.request.id === id);
+check("the prescription is on the pharmacy queue with stock and payer", !!rxItem(paraRx.id) && rxItem(paraRx.id)!.inStock > 0);
+D.holdPrescription(paraRx.id, "Patient says paracetamol upsets him; confirm?");
+blocked("a prescription on hold cannot be dispensed", () => D.dispense(paraRx.id, { counselled: true }));
+D.signInAs(rxDoc.id);
+check("the doctor sees the pharmacist's question", D.getConsultation(rxVisit.encounter.id).prescriptions.some((p) => p.id === paraRx.id && p.requestStatus === "on-hold" && !!p.hold));
+signIn("pharmacist");
+D.resumePrescription(paraRx.id, "Confirmed by phone: continue");
+blocked("dispensing needs the counselling confirmation", () => D.dispense(paraRx.id, { counselled: false }));
+const plan = D.previewDispense(paraRx.id, 18);
+const batchesBefore = D.getPharmacyStock().find((l) => l.facilityId === "fac-ilr" && l.itemId === "drug-pcm-500")!;
+const earliest = batchesBefore.batches.filter((b) => b.quantity > 0 && (!b.expiryDate || b.expiryDate > new Date().toISOString().slice(0, 10)))[0];
+check("the batch plan starts with the batch that expires first", plan[0]?.batchNumber === earliest?.batchNumber, plan[0]?.batchNumber);
+D.dispense(paraRx.id, { quantity: 10, counselled: true });
+check("a part dispense leaves the rest on the queue", rxItem(paraRx.id)?.remaining === 8);
+D.dispense(paraRx.id, { counselled: true });
+check("fully dispensed prescriptions leave the queue", !rxItem(paraRx.id));
+check("today's handovers list both dispenses", D.getDispensedToday().filter((d) => d.dispense.medicationRequestId === paraRx.id).length >= 2);
+signIn("cashier");
+check("paracetamol is on the patient's invoice", D.getPatientChart(STORY_ID_TAJUDEEN).invoices.some((inv) => inv.lines.some((l) => l.code === "drug-pcm-500")));
+signIn("pharmacist");
+const expiredBatch = D.getPharmacyStock().flatMap((l) => l.batches).find((b) => b.facilityId === "fac-ilr" && b.expiryDate && b.expiryDate <= new Date().toISOString().slice(0, 10) && b.quantity > 0);
+if (expiredBatch) {
+  D.writeOffExpired(expiredBatch.id);
+  check("an expired batch can be written off", D.getPharmacyStock().flatMap((l) => l.batches).find((b) => b.id === expiredBatch.id)?.quantity === 0);
+} else check("the seed has an expired batch to write off", false);
+const freshBatch = D.getPharmacyStock().flatMap((l) => l.batches).find((b) => b.facilityId === "fac-ilr" && b.expiryDate && b.expiryDate > new Date().toISOString().slice(0, 10) && b.quantity > 0);
+if (!freshBatch) check("the seed has an in-date batch", false);
+else blocked("an in-date batch cannot be written off as expired", () => D.writeOffExpired(freshBatch.id));
+check("low-stock alerts exist in the seed", D.getPharmacyStock().some((l) => l.lowStock));
+signIn("group-super-admin");
+D.setActiveFacility("fac-lag");
+const lagPharmacist = D.getStaff({ scope: "fac-lag", role: "pharmacist" })[0];
+D.setActiveFacility("fac-ilr");
+const ilrRx = D.prescribe(rxVisit.encounter.id, { drugId: "drug-amlodipine", dose: "5 mg", frequency: "OD", durationDays: 30, quantity: 30, overrides: D.checkPrescriptionWarnings(STORY_ID_TAJUDEEN, "drug-amlodipine").map((w) => ({ warning: w.message, reason: "Dose change agreed" })) });
+D.signInAs(lagPharmacist.id);
+blocked("a Lagos pharmacist cannot dispense an Ilorin prescription", () => D.dispense(ilrRx.id, { counselled: true }));
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));

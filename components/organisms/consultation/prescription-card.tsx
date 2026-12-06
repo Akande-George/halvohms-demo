@@ -50,8 +50,15 @@ export function PrescriptionCard({ consultation }: { consultation: Consultation 
                     Warning overridden: {o.reason}
                   </p>
                 ))}
+                {m.requestStatus === "on-hold" && m.hold && (
+                  <p className="mt-1 rounded-md bg-warning-tint px-2 py-1 text-xs text-warning-foreground">Pharmacist&apos;s question: {m.hold.reason}</p>
+                )}
               </div>
-              <StatusBadge tone={DISPENSE[m.dispenseStatus].tone}>{DISPENSE[m.dispenseStatus].label}</StatusBadge>
+              {m.requestStatus === "on-hold" ? (
+                <StatusBadge tone="warn">On hold at pharmacy</StatusBadge>
+              ) : (
+                <StatusBadge tone={DISPENSE[m.dispenseStatus].tone}>{DISPENSE[m.dispenseStatus].label}</StatusBadge>
+              )}
               {consultation.canWrite && m.dispenseStatus === "pending" && (
                 <Button
                   size="sm"

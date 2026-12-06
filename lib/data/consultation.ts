@@ -58,7 +58,7 @@ export function getConsultation(encounterId: ID): Consultation {
   const { canSee } = recordVisibility(user, patient);
   const mine = <T extends { patientId: ID; facilityId: ID | null }>(rows: T[]) => rows.filter((r) => r.patientId === patient.id && canSee(r.facilityId));
   const conditions = can(user.role, "diagnoses", "view") ? mine(activeOnly(listRecords("conditions"))) : [];
-  const medicines = can(user.role, "prescriptions", "view") ? mine(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active") : [];
+  const medicines = can(user.role, "prescriptions", "view") ? mine(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active" || m.requestStatus === "on-hold") : [];
   const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === patient.id && c.coverageStatus === "active");
   const doctor = findRecord("practitioners", encounter.practitionerId);
 

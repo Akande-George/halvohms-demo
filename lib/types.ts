@@ -564,6 +564,8 @@ export interface MedicationRequest extends BaseRecord {
   authoredAt: ISODateTime;
   /** Warnings the prescriber chose to override, with their reason */
   overriddenWarnings?: { warning: string; reason: string }[];
+  /** Set when the pharmacist puts it on hold to query the prescriber */
+  hold?: { reason: string; by: ID; at: ISODateTime };
 }
 
 /** FHIR MedicationDispense */
@@ -578,6 +580,8 @@ export interface MedicationDispense extends BaseRecord {
   dispenserId: ID;
   handedOverAt: ISODateTime;
   invoiceId?: ID;
+  /** The pharmacist confirmed they explained how to take it */
+  counselled?: boolean;
 }
 
 /** FHIR MedicationAdministration: a dose given on the ward (the MAR). */
