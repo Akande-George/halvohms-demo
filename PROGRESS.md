@@ -130,6 +130,28 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - New parts: `PatientPicker` (search and pick a patient, reused in forms) and `QueueTicket` (one card on the board).
 - New data checks follow one patient through booking, the double-booking guard, walk-in, triage, consultation, referral and finishing the visit.
 
-## Next: phase 5
+## Phase 5: consultation (done, 2026-12-06)
 
-Consultation: SOAP notes, ICD-10 diagnoses, lab and imaging orders, and e-prescribing with allergy and duplicate-drug warnings (opened from "Call in" on the queue).
+**What you can try** (sign in as Doctor)
+
+- On the **Queue**, "Call in" (or "See now") opens the **consultation screen** for that visit. "Continue" reopens it.
+- **Consultation note** in SOAP format, saved with a time stamp.
+- **Diagnoses**: search ICD-10 by words or code ("malaria", "B50", "tonsil"), mark as confirmed or provisional, and confirm later. The list now has 88 common Nigerian diagnoses.
+- **Tests and scans**: lab tests by LOINC (shorthand works: "FBC", "LFT", "E/U/Cr", "sugar") and imaging by CPT, with routine, urgent or stat priority. Each order goes to the lab or imaging work list and onto the invoice. Imaging gets a PACS accession number.
+- **Prescription**: search generic or brand names ("Coartem", "Amoxil"). The patient's allergies and current medicines are checked first:
+  - allergy (red), duplicate drug, or same drug class (amber);
+  - each warning needs a reason before "Prescribe anyway" works, and the reason is saved on the prescription and in the audit log;
+  - try Oluwakemi Adebayo (penicillin allergy) with amoxicillin.
+- Right-hand panel: allergies, today's vital signs, ongoing problems and current medicines.
+- **Finish visit** (needs at least one diagnosis, so the visit can be billed and claimed) or **Refer** to another facility. A finished visit becomes read-only.
+
+**Behind the scenes**
+
+- New data view `getConsultation(encounterId)` in `lib/data/consultation.ts`. Opening it is audited.
+- New reusable `CodeSearch` molecule for ICD-10, LOINC, CPT and ATC lists.
+- The referral dialog now takes a small "visit to refer" object, so the queue and the consultation screen share it.
+- New data checks run a full consultation: note, diagnosis, lab and imaging orders, the allergy override, the duplicate warning, the pharmacy queue, and a read-only finished visit.
+
+## Next: phase 6
+
+Laboratory: work list, sample collection, result entry with LOINC units and reference ranges, abnormal and critical flags, and authorising results (which then show on the chart and the consultation).

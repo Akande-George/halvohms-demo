@@ -179,6 +179,38 @@ signIn("group-super-admin");
 const inbox = D.getReferralInbox("fac-lag");
 check("the referral waits in the Lagos inbox", inbox.some((r) => r.patient.id === visitor.id && r.referral.priority === "urgent"), `${inbox.length} waiting`);
 
+// ─── Consultation (phase 5) ─────────────────────────────────────────────
+D.resetDemoData();
+signIn("front-desk");
+const ilrDoctor = D.getBookingOptions().doctors[0];
+const visit = D.walkIn({ patientId: STORY.KEMI, practitionerId: ilrDoctor.id, departmentId: ilrDoctor.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Sore throat and fever" });
+D.signInAs(ilrDoctor.id);
+D.startConsultation(visit.encounter.id);
+D.saveSoapNote(visit.encounter.id, { subjective: "Sore throat 3 days", objective: "Inflamed tonsils with exudate", assessment: "Acute tonsillitis", plan: "Antibiotics, FBC" });
+D.addDiagnosis(visit.encounter.id, "J03.9");
+const throatTest = D.searchLabTests("malaria")[0];
+const throatOrder = D.orderLabTest(visit.encounter.id, throatTest.id, { priority: "urgent" });
+const scan = D.orderImaging(visit.encounter.id, "img-cxr");
+const consult = D.getConsultation(visit.encounter.id);
+check("consultation screen shows note, diagnosis and both orders", consult.encounter.soap?.assessment === "Acute tonsillitis" && consult.diagnoses.length === 1 && consult.orders.length === 2);
+check("the lab test is in the lab work list", D.getLabQueue().some((r) => r.id === throatOrder.id), throatTest.shortName);
+check("the scan has a PACS accession number", !!scan.imaging?.accessionNumber, scan.imaging?.accessionNumber);
+check("penicillin allergy is shown on the consultation", consult.allergies.some((a) => a.atcCode === "J01C"));
+const amoxWarnings = D.checkPrescriptionWarnings(STORY.KEMI, "drug-amox-500");
+check("amoxicillin raises an allergy warning", amoxWarnings.some((w) => w.kind === "allergy"));
+const rx = { drugId: "drug-amox-500", dose: "500 mg", frequency: "TDS", durationDays: 5, quantity: 15 };
+blocked("amoxicillin cannot be prescribed without a reason", () => D.prescribe(visit.encounter.id, rx));
+D.prescribe(visit.encounter.id, { ...rx, overrides: amoxWarnings.map((w) => ({ warning: w.message, reason: "Allergy history doubtful, test dose given under observation" })) });
+check("the override reason is kept on the prescription", D.getConsultation(visit.encounter.id).prescriptions[0]?.overriddenWarnings?.length === amoxWarnings.length);
+check("prescribing the same drug again warns of a duplicate", D.checkPrescriptionWarnings(STORY.KEMI, "drug-amox-500").some((w) => w.kind === "duplicate"));
+signIn("pharmacist");
+check("the prescription waits in the pharmacy queue", D.getPrescriptionQueue().some((q) => q.request.encounterId === visit.encounter.id));
+D.signInAs(ilrDoctor.id);
+D.finishEncounter(visit.encounter.id);
+check("a finished consultation is read-only", !D.getConsultation(visit.encounter.id).canWrite);
+signIn("nurse");
+blocked("a nurse cannot open the consultation to write", () => D.saveSoapNote(visit.encounter.id, { subjective: "", objective: "", assessment: "", plan: "" }));
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

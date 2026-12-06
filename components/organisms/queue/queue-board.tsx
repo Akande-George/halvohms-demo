@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { CalendarDays, HeartPulse, Stethoscope, UserPlus, Users } from "lucide-react";
-import { finishEncounter, getFacility, getQueueBoard, startConsultation, type QueueCard, type QueueStage } from "@/lib/data";
+import { getFacility, getQueueBoard, startConsultation, type QueueCard, type QueueStage } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -30,6 +31,7 @@ const COLUMNS: { stage: QueueStage; title: string; hint: string; icon: typeof Us
  * Each role sees only the buttons it may use.
  */
 export function QueueBoard() {
+  const router = useRouter();
   const { user, session } = useSession();
   const scope = session?.activeFacility ?? "all";
   const isClinician = user?.role === "doctor" || user?.role === "specialist";
@@ -46,11 +48,11 @@ export function QueueBoard() {
   const canTriage = can(user.role, "vitals", "create") && can(user.role, "encounters", "update");
   const canConsult = can(user.role, "clinical-notes", "update");
 
-  // Run a quick action and show any rule it breaks
-  const run = (action: () => unknown) => {
+  // Call the patient in, then open the consultation screen
+  const callIn = (id: string) => {
     try {
-      setActionError(null);
-      action();
+      startConsultation(id);
+      router.push(`/consultation/${id}`);
     } catch (e) {
       setActionError(e as Error);
     }
@@ -72,7 +74,7 @@ export function QueueBoard() {
             </Button>
           )}
           {canConsult && (
-            <Button size="sm" variant="outline" onClick={() => run(() => startConsultation(id))}>
+            <Button size="sm" variant="outline" onClick={() => callIn(id)}>
               See now
             </Button>
           )}
@@ -84,7 +86,7 @@ export function QueueBoard() {
       return (
         <>
           {canConsult && (
-            <Button size="sm" onClick={() => run(() => startConsultation(id))}>
+            <Button size="sm" onClick={() => callIn(id)}>
               Call in
             </Button>
           )}
@@ -96,8 +98,8 @@ export function QueueBoard() {
       <>
         {canConsult && (
           <>
-            <Button size="sm" onClick={() => run(() => finishEncounter(id))}>
-              Finish visit
+            <Button asChild size="sm">
+              <Link href={`/consultation/${id}`}>Continue</Link>
             </Button>
             <Button size="sm" variant="outline" onClick={() => setRefer(card)}>
               Refer
@@ -179,7 +181,10 @@ export function QueueBoard() {
       )}
 
       <TriageDialog card={triage} onClose={() => setTriage(null)} />
-      <ReferralDialog card={refer} onClose={() => setRefer(null)} />
+      <ReferralDialog
+        subject={refer && { encounterId: refer.encounter.id, facilityId: refer.appointment.facilityId, patientName: refer.patient.name, patientAge: refer.patient.age, complaint: refer.encounter.reason }}
+        onClose={() => setRefer(null)}
+      />
       {canAdd && <WalkInDialog open={walkIn} onClose={() => setWalkIn(false)} />}
     </>
   );

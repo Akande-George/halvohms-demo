@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { getReferralTargets, referPatient, staffName, type QueueCard } from "@/lib/data";
+import { getReferralTargets, referPatient, staffName } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import type { RequestPriority } from "@/lib/types";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
@@ -10,6 +10,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+
+/** The visit being referred. */
+export interface ReferralSubject {
+  encounterId: string;
+  facilityId: string;
+  patientName: string;
+  patientAge: number;
+  complaint: string;
+}
 
 const PRIORITIES = [
   { value: "routine", label: "Routine" },
@@ -22,9 +31,9 @@ const PRIORITIES = [
  * facility sees it in its referral inbox, the patient gets an MRN there
  * (same MPI id), and a referral letter is saved to their documents.
  */
-export function ReferralDialog({ card, onClose }: { card: QueueCard | null; onClose: () => void }) {
+export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject | null; onClose: () => void }) {
   const { user } = useSession();
-  const fromFacility = card?.appointment.facilityId ?? "";
+  const fromFacility = subject?.facilityId ?? "";
   const { data: targets = [] } = useData(() => (fromFacility ? getReferralTargets(fromFacility) : []), [fromFacility]);
   const [target, setTarget] = useState("");
   const [priority, setPriority] = useState<RequestPriority>("routine");
@@ -45,7 +54,7 @@ export function ReferralDialog({ card, onClose }: { card: QueueCard | null; onCl
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!card || !user) return;
+    if (!subject || !user) return;
     const next: Record<string, string> = {};
     if (!target) next.target = "Choose where to refer them";
     if (reason.trim().length < 5) next.reason = "Give the reason for referral";
@@ -54,9 +63,9 @@ export function ReferralDialog({ card, onClose }: { card: QueueCard | null; onCl
     // A short letter is written for the doctor if they leave it blank
     const body =
       letter.trim() ||
-      `Dear colleague, please see ${card.patient.name} (${card.patient.age} years). Reason: ${reason.trim()}. Presenting complaint: ${card.encounter.reason}. Thank you. ${staffName(user)}.`;
+      `Dear colleague, please see ${subject.patientName} (${subject.patientAge} years). Reason: ${reason.trim()}. Presenting complaint: ${subject.complaint}. Thank you. ${staffName(user)}.`;
     try {
-      referPatient(card.encounter.id, target, reason.trim(), body, priority);
+      referPatient(subject.encounterId, target, reason.trim(), body, priority);
       setSent(targets.find((t) => t.id === target)?.name);
     } catch (e) {
       setErrors({ form: (e as Error).message });
@@ -64,14 +73,14 @@ export function ReferralDialog({ card, onClose }: { card: QueueCard | null; onCl
   }
 
   return (
-    <Dialog open={card !== null} onOpenChange={(o) => !o && close()}>
+    <Dialog open={subject !== null} onOpenChange={(o) => !o && close()}>
       <DialogContent className="rounded-2xl sm:max-w-lg">
         {sent ? (
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle>Referral sent</DialogTitle>
               <DialogDescription>
-                {card?.patient.name} now appears in the referral inbox at {sent}. The letter is saved in their documents.
+                {subject?.patientName} now appears in the referral inbox at {sent}. The letter is saved in their documents.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -82,7 +91,7 @@ export function ReferralDialog({ card, onClose }: { card: QueueCard | null; onCl
           <form onSubmit={submit} noValidate className="space-y-4">
             <DialogHeader>
               <DialogTitle>Refer to another facility</DialogTitle>
-              <DialogDescription>{card?.patient.name} keeps one MPI id; the receiving facility gives them a record number.</DialogDescription>
+              <DialogDescription>{subject?.patientName} keeps one MPI id; the receiving facility gives them a record number.</DialogDescription>
             </DialogHeader>
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField id="refer-target" label="Refer to" error={errors.target}>
