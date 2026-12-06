@@ -30,8 +30,11 @@ export interface RosterCell {
   severity?: "block" | "warn";
 }
 
+/** Only what the grid needs: no phone, email, address or licence number (minimum access) */
+export type RosterPerson = Pick<Practitioner, "id" | "role" | "departmentId" | "facilityIds" | "employmentStatus">;
+
 export interface RosterRow {
-  practitioner: Practitioner;
+  practitioner: RosterPerson;
   name: string;
   roleLabel: string;
   departmentName: string;
@@ -73,11 +76,13 @@ export function getRosterWeek(scope: FacilityScope, monday: string): RosterWeek 
     (p) => p.facilityIds.some((f) => ids.includes(f)) && isRosterable(p) && (p.employmentStatus === "active" || p.employmentStatus === "on-leave" || rostered.has(p.id)),
   );
 
-  const rows: RosterRow[] = people.map((p) => {
+  // Surname order first; the stable sort below then groups by facility, department and role
+  const bySurname = [...people].sort((a, b) => a.name.family.localeCompare(b.name.family));
+  const rows: RosterRow[] = bySurname.map((p) => {
     const mine = shifts.filter((s) => s.practitionerId === p.id);
     const myConflicts = conflicts.filter((c) => c.practitionerId === p.id);
     return {
-      practitioner: p,
+      practitioner: { id: p.id, role: p.role, departmentId: p.departmentId, facilityIds: p.facilityIds, employmentStatus: p.employmentStatus },
       name: staffName(p),
       roleLabel: ROLE_LABELS[p.role],
       departmentName: departmentName(p.departmentId),
@@ -98,7 +103,7 @@ export function getRosterWeek(scope: FacilityScope, monday: string): RosterWeek 
     };
   });
   // Group by facility, then department, then role, then surname
-  rows.sort((a, b) => a.facilityName.localeCompare(b.facilityName) || a.departmentName.localeCompare(b.departmentName) || a.roleLabel.localeCompare(b.roleLabel) || a.practitioner.name.family.localeCompare(b.practitioner.name.family));
+  rows.sort((a, b) => a.facilityName.localeCompare(b.facilityName) || a.departmentName.localeCompare(b.departmentName) || a.roleLabel.localeCompare(b.roleLabel));
 
   const swaps = getSwapRequests(scope);
   return {

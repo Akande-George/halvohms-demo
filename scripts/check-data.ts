@@ -759,6 +759,7 @@ if (leave) {
   blocked("roster: approved leave blocks a shift", () => D.addShift({ practitionerId: onLeave.id, departmentId: onLeave.departmentId ?? "", date: leaveDay, shiftType: "afternoon", overrideReason: "Testing the leave rule" }, "fac-ilr"));
 }
 D.signInAs(rn.id);
+check("roster: staff phone, email and licence numbers are not sent to the grid", D.getRosterWeek("fac-ilr", monday).rows.every((r) => !("phone" in r.practitioner) && !("email" in r.practitioner) && !("licence" in r.practitioner)));
 blocked("roster: a nurse cannot add shifts", () => D.addShift({ ...nightInput, date: addDays(rosterDay, 1), shiftType: "afternoon" }, "fac-ilr"));
 
 // Swap: nurse asks, colleague accepts, manager approves, the shift moves
