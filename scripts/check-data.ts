@@ -717,6 +717,7 @@ if (notIn) {
 } else check("someone at Ilorin has not clocked in yet today", false);
 blocked("attendance cannot be recorded for a future day", () => D.correctAttendance(hrNurse.id, addDays(todayIso, 2), { status: "present", note: "Testing the rule" }));
 blocked("attendance cannot be marked on an approved leave day", () => D.correctAttendance(hrNurse.id, monday, { status: "absent", note: "Testing the rule" }));
+blocked("HR cannot correct their own attendance", () => D.correctAttendance(hrOfficer.id, addDays(todayIso, -1), { status: "present", note: "Testing the rule" }));
 blocked("a correction needs a reason", () => D.correctAttendance(hrNurse.id, addDays(todayIso, -1), { status: "present", note: "" }));
 const fixed = D.correctAttendance(hrNurse.id, addDays(todayIso, -1), { status: "present", note: "Forgot to clock in, confirmed by ward manager" });
 check("a corrected day keeps the reason", fixed.attendanceStatus === "present" && !!fixed.correctionNote);

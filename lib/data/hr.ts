@@ -237,6 +237,8 @@ export function correctAttendance(practitionerId: ID, date: string, input: Atten
   const { status, note } = attendanceCorrectionSchema.parse(input);
   const staff = findRecord("practitioners", practitionerId);
   if (!staff) throw new NotFoundError("Staff member", practitionerId);
+  // Like leave and employment status: nobody signs off their own record
+  if (practitionerId === user.id) throw new RuleError("You cannot correct your own attendance. Ask another HR officer.");
   assertFacilityAccess(user, staff.facilityIds[0], "That staff member");
   if (date > lagosDate()) throw new RuleError("You cannot record attendance for a future day.");
   if (leaveOn(practitionerId, date)) throw new RuleError(`${staffName(staff)} was on approved leave that day.`);

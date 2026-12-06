@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Clock } from "lucide-react";
 import { getAttendanceBoard, type AttendanceRow, type DayStatus } from "@/lib/data";
 import type { FacilityScope } from "@/lib/types";
-import { useData } from "@/lib/hooks/use-data";
+import { useData, useSession } from "@/lib/hooks/use-data";
 import { formatTime, lagosDate } from "@/lib/utils/time";
 import { cn } from "@/lib/utils/cn";
 import { StatusBadge } from "@/components/atoms/status-badge";
@@ -28,6 +28,7 @@ const ORDER: DayStatus[] = ["absent", "late", "not-in", "on-leave", "present"];
  * absences and leave. HR can correct a day (for example a forgotten clock-in).
  */
 export function AttendancePanel({ scope, canCorrect }: { scope: FacilityScope; canCorrect: boolean }) {
+  const { user } = useSession();
   const today = lagosDate();
   const [date, setDate] = useState(today);
   const [status, setStatus] = useState<DayStatus | "all">("all");
@@ -115,7 +116,7 @@ export function AttendancePanel({ scope, canCorrect }: { scope: FacilityScope; c
                   </TableCell>
                   {canCorrect && (
                     <TableCell className="pr-5 text-right">
-                      {r.status !== "on-leave" && (
+                      {r.status !== "on-leave" && r.practitioner.id !== user?.id && (
                         <Button size="sm" variant="outline" onClick={() => setCorrecting(r)} aria-label={`Correct attendance for ${r.name}`}>
                           Correct
                         </Button>
