@@ -11,7 +11,7 @@
 import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
-import { lagosDate } from "@/lib/utils/time";
+import { lagosDate, lagosToIso } from "@/lib/utils/time";
 
 const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
 
@@ -889,6 +889,66 @@ const csv = D.exportAuditCsv({ scope: "all", limit: 5 });
 check("audit: CSV export has a header and rows", csv.split("\n").length >= 2 && csv.startsWith('"'));
 check("audit: the export itself is logged", D.getAuditEvents().some((e) => e.action === "export" && e.resourceType === "AuditEvent"));
 D.setActiveFacility("fac-ilr");
+
+// ─── Phase 15: imaging and theatre ──────────────────────────────────────
+signIn("front-desk");
+const imgDoctor = D.getBookingOptions().doctors[0];
+const imgVisit = D.walkIn({ patientId: STORY.KEMI, practitionerId: imgDoctor.id, departmentId: imgDoctor.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Cough for two weeks" });
+D.signInAs(imgDoctor.id);
+D.startConsultation(imgVisit.encounter.id);
+const scan2 = D.orderImaging(imgVisit.encounter.id, "img-cxr", { note: "Cough for two weeks, rule out pneumonia" });
+signIn("radiographer");
+check("imaging: the chest X-ray waits in 'To scan'", D.getImagingWorklist().find((i) => i.request.id === scan2.id)?.step === "scan");
+D.acquireImagingStudy(scan2.id);
+blocked("imaging: a study cannot be scanned twice", () => D.acquireImagingStudy(scan2.id));
+const acquired = D.getImagingWorklist().find((i) => i.request.id === scan2.id)!;
+check("imaging: the scanned study gets a DICOM UID", acquired.step === "report" && /^2\.25\.\d+$/.test(acquired.request.imaging?.studyInstanceUid ?? ""), acquired.request.imaging?.studyInstanceUid);
+const imgReport = D.recordImagingReport(scan2.id, "Findings: Lungs clear. Heart size normal.\nImpression: Normal chest X-ray.");
+check("imaging: the report keeps the same study UID", imgReport.imaging?.studyInstanceUid === acquired.request.imaging?.studyInstanceUid);
+const radBlock = D.signOffBlockReason(D.getPractitioner(D.getSession()!.practitionerId), "imaging");
+if (!radBlock) {
+  D.authoriseResult(scan2.id);
+  check("imaging: a signed-off report is final and listed as done today", D.getImagingWorklist().find((i) => i.request.id === scan2.id)?.step === "done");
+} else check("imaging: the demo radiographer can sign off", false, radBlock);
+signIn("nurse");
+blocked("imaging: a nurse cannot scan", () => D.acquireImagingStudy(scan2.id));
+
+signIn("theatre-coordinator");
+const opDay = addDays(todayIso, 1);
+const teamOpts = D.getTheatreTeamOptions("fac-ilr");
+const surgeonOpt = teamOpts.find((o) => o.roles.includes("surgeon"))!;
+const anaesOpt = teamOpts.find((o) => o.roles.includes("anaesthetist"));
+const scrubOpt = teamOpts.find((o) => o.roles.includes("scrub-nurse"))!;
+check("theatre: team options include a surgeon, an anaesthetist and a scrub nurse", !!surgeonOpt && !!anaesOpt && !!scrubOpt);
+check("theatre: team options carry no phone or licence", teamOpts.every((o) => !("phone" in o) && !("licence" in o)));
+const opTeam = [
+  { practitionerId: surgeonOpt.id, role: "surgeon" as const },
+  { practitionerId: anaesOpt!.id, role: "anaesthetist" as const },
+  { practitionerId: scrubOpt.id, role: "scrub-nurse" as const },
+];
+const opStart = lagosToIso(opDay, "07:00");
+blocked("theatre: a major operation needs an anaesthetist", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: opStart, team: opTeam.filter((t) => t.role !== "anaesthetist") }, "fac-ilr"));
+blocked("theatre: an operation cannot be booked in the past", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: lagosToIso(addDays(todayIso, -1), "07:00"), team: opTeam }, "fac-ilr"));
+const op = D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: opStart, team: opTeam }, "fac-ilr");
+check("theatre: the booking shows on tomorrow's list", D.getTheatreDesk("fac-ilr", opDay).rows.some((r) => r.booking.id === op.id));
+blocked("theatre: the same theatre cannot be double-booked", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-i-and-d", theatreName: "Theatre 1 (general)", scheduledStart: lagosToIso(opDay, "07:30"), team: [opTeam[0], opTeam[2]] }, "fac-ilr"));
+blocked("theatre: the patient cannot go in before the pre-op checklist is done", () => D.startOperation(op.id));
+op.preOpChecklist.forEach((_, i) => D.setChecklistItem(op.id, "pre", i, true));
+D.startOperation(op.id);
+blocked("theatre: completing needs the theatre notes", () => D.completeOperation(op.id, ""));
+op.postOpChecklist.forEach((_, i) => D.setChecklistItem(op.id, "post", i, true));
+signIn("cashier");
+const billBefore = D.getInvoices({ patientId: STORY.KEMI }).flatMap((i) => i.lines).filter((l) => l.sourceId === op.id).length;
+signIn("theatre-coordinator");
+D.completeOperation(op.id, "Right inguinal hernia repaired with mesh. No complications. Blood loss 30 mL. Home tomorrow.");
+signIn("cashier");
+const billAfter = D.getInvoices({ patientId: STORY.KEMI }).flatMap((i) => i.lines).filter((l) => l.sourceId === op.id).length;
+check("theatre: a completed operation puts the fee on the bill", billBefore === 0 && billAfter === 1);
+signIn("theatre-coordinator");
+blocked("theatre: cancelling needs a reason", () => D.cancelOperation(D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-i-and-d", theatreName: "Minor procedures room", scheduledStart: lagosToIso(opDay, "12:00"), team: [opTeam[0], opTeam[2]] }, "fac-ilr").id, ""));
+signIn("nurse");
+blocked("theatre: a nurse cannot book an operation", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-i-and-d", theatreName: "Minor procedures room", scheduledStart: lagosToIso(opDay, "15:00"), team: [opTeam[0], opTeam[2]] }, "fac-ilr"));
+check("theatre: a nurse can see the list", D.getTheatreDesk("fac-ilr", opDay).rows.length > 0);
 signIn("doctor"); // later sections expect a clinical user
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

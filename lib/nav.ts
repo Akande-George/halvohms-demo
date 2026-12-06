@@ -59,10 +59,10 @@ export const NAV: NavGroup[] = [
       { label: "Queue", href: "/queue", resource: "queue", icon: CalendarClock, ready: true },
       { label: "Appointments", href: "/appointments", resource: "appointments", icon: CalendarDays, ready: true },
       { label: "Laboratory", href: "/lab", resource: "lab-orders", icon: FlaskConical, ready: true },
-      { label: "Imaging", href: "/imaging", resource: "imaging", icon: ScanLine, ready: false },
+      { label: "Imaging", href: "/imaging", resource: "imaging", icon: ScanLine, ready: true },
       { label: "Pharmacy", href: "/pharmacy", resource: "dispensing", icon: Pill, ready: true },
       { label: "Wards and beds", href: "/wards", resource: "inpatient", icon: BedDouble, ready: true },
-      { label: "Theatre", href: "/theatre", resource: "theatre", icon: Scissors, ready: false },
+      { label: "Theatre", href: "/theatre", resource: "theatre", icon: Scissors, ready: true },
     ],
   },
   {

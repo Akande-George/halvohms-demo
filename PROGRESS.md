@@ -345,6 +345,18 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 2. Users and roles: change a nurse's facilities to include the new hospital (try saving without a reason first). Open "Roles and permissions" and pick a role.
 3. Reports: switch between 7, 30 and 90 days, download a CSV. Audit log: turn on "Break-glass only", then off, and find your own changes at the top.
 
-## Next: phase 15
+## Phase 15: theatre and imaging (done, 2026-12-07)
 
-Theatre schedule with team and checklists, and the imaging work list for radiographers.
+- **Theatre** (`/theatre`): a day list grouped by theatre, with day arrows. Book an operation (patient, procedure with its CPT code, theatre, time, surgeon, assistant, anaesthetist, scrub and circulating nurse); a busy theatre blocks the booking, and a team member in another operation is a warning. The patient cannot go in until the pre-op checklist is ticked; completing needs the post-op checklist and theatre notes, and puts the procedure fee on the bill. Move or cancel always asks why.
+- **Imaging** (`/imaging`): radiographer work list in four steps: to scan → to report → to sign off → signed off today. "Scan done" gives the study a DICOM Study Instance UID next to its accession number, ready for a PACS later. Reports have findings and an impression; sign-off needs a current RRBN or MDCN licence, and the report then shows on the chart.
+- **Security fixes** from the automated review: group-wide audit entries (sign-ins, access changes) are only shown to group admins or to colleagues at the same facility, and only a group admin can grant or change the facility admin role. Admin roles must keep two-factor sign-in.
+
+**Test by hand**
+
+1. Theatre coordinator: open Theatre, open today's appendicectomy, try "Patient in theatre" (blocked), tick the rest of the pre-op list, start, tick post-op, write theatre notes and complete. Book a new operation for tomorrow and try the same theatre at the same time.
+2. Radiographer: open Imaging, press "Scan done", write the report (try without an impression first), then review and sign off.
+3. Cashier: find the operation fee on Abdulrahman Saliu's bill.
+
+## Next: phase 16
+
+Guided journey page: one patient through registration, consultation, lab, pharmacy, billing and an HMO claim, with links into each step.

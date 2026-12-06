@@ -10,6 +10,7 @@
 import type { DiagnosticReport, FacilityScope, ID, ImagingStudyRef, Observation, OrderStage, Practitioner, Regulator, RequestPriority, ServiceRequest } from "@/lib/types";
 import { findLabTest, interpret, labCoding } from "@/lib/codes/loinc";
 import { findImagingTest, imagingCoding } from "@/lib/codes/procedures";
+import { newStudyInstanceUid } from "./imaging";
 import { pad } from "@/lib/utils/ids";
 import { lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
@@ -250,8 +251,8 @@ export function recordImagingReport(id: ID, conclusion: string): DiagnosticRepor
   assertFacilityAccess(user, request.facilityId, "This order");
   if (request.category !== "imaging" || (request.stage !== "ordered" && request.stage !== "in-progress")) throw new RuleError("This imaging order is not waiting for a report.");
   if (conclusion.trim().length < 10) throw new RuleError("Write the findings and conclusion.");
-  const random = () => Math.floor(Math.random() * 900_000_000 + 100_000_000);
-  const imaging: ImagingStudyRef = { ...request.imaging!, studyInstanceUid: `2.25.${random()}${random()}` };
+  // Keep the UID given when the study was acquired; make one if it was reported straight away
+  const imaging: ImagingStudyRef = { ...request.imaging!, studyInstanceUid: request.imaging?.studyInstanceUid ?? newStudyInstanceUid() };
   const report = insertRecord(
     "diagnosticReports",
     {

@@ -10,6 +10,7 @@ import { logAudit } from "./audit";
 import { postCharge } from "./billing";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
+import { staffName } from "./staff";
 
 export const THEATRES = ["Theatre 1 (general)", "Theatre 2 (obstetric)", "Minor procedures room"];
 
@@ -42,7 +43,7 @@ export function findTheatreClashes(input: { facilityId: ID; theatreName: string;
   for (const member of input.team) {
     if (overlapping.some((b) => b.team.some((t) => t.practitionerId === member.practitionerId))) {
       const p = findRecord("practitioners", member.practitionerId);
-      messages.push(`${p ? `${p.name.given} ${p.name.family}` : "A team member"} is in another operation at that time.`);
+      messages.push(`${p ? staffName(p) : "A team member"} is in another operation at that time.`);
     }
   }
   return messages;
@@ -56,6 +57,7 @@ export function bookTheatre(
   const facility = requireFacility(facilityId);
   const procedure = findProcedure(input.procedureId);
   if (!procedure) throw new NotFoundError("Procedure", input.procedureId);
+  if (input.scheduledStart <= nowIso()) throw new RuleError("Choose a time in the future.");
   if (!input.team.some((t) => t.role === "surgeon")) throw new RuleError("Add a surgeon to the team.");
   if (procedure.category !== "minor" && !input.team.some((t) => t.role === "anaesthetist")) throw new RuleError("Add an anaesthetist for this procedure.");
   const clashes = findTheatreClashes({ ...input, facilityId: facility, durationMinutes: procedure.durationMinutes });
@@ -130,8 +132,10 @@ export function completeOperation(id: ID, operationNote: string): TheatreBooking
 
 export function postponeOperation(id: ID, newStart: string, reason: string): TheatreBooking {
   const user = assertCan("theatre", "update");
+  if (reason.trim().length < 5) throw new RuleError("Say why (at least 5 characters).");
   const booking = loadBooking(id);
   if (booking.bookingStatus !== "scheduled") throw new RuleError("Only scheduled operations can be moved.");
+  if (newStart <= nowIso()) throw new RuleError("Choose a time in the future.");
   const clashes = findTheatreClashes({ ...booking, scheduledStart: newStart }, id);
   if (clashes.some((c) => c.includes("already booked"))) throw new RuleError(clashes.join(" "));
   logAudit({ action: "update", resourceType: "Appointment", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, reason, summary: "Operation rescheduled" });
@@ -140,6 +144,7 @@ export function postponeOperation(id: ID, newStart: string, reason: string): The
 
 export function cancelOperation(id: ID, reason: string): TheatreBooking {
   const user = assertCan("theatre", "update");
+  if (reason.trim().length < 5) throw new RuleError("Say why (at least 5 characters).");
   const booking = loadBooking(id);
   if (!isLive(booking)) throw new RuleError("This operation is already closed.");
   logAudit({ action: "status-change", resourceType: "Appointment", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, reason, summary: "Operation cancelled" });

@@ -1,0 +1,120 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { authoriseResult, imagingReportSchema, recordImagingReport, type ImagingWorkItem } from "@/lib/data";
+import { FormField } from "@/components/molecules/form-field";
+import { InfoList } from "@/components/molecules/info-list";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+
+/** Write the report for a study that has been scanned. It goes to "To sign off". */
+export function ReportDialog({ item, onClose }: { item: ImagingWorkItem | null; onClose: () => void }) {
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-lg">{item && <ReportForm item={item} onClose={onClose} />}</DialogContent>
+    </Dialog>
+  );
+}
+
+function ReportForm({ item, onClose }: { item: ImagingWorkItem; onClose: () => void }) {
+  const [findings, setFindings] = useState("");
+  const [impression, setImpression] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const parsed = imagingReportSchema.safeParse({ findings, impression });
+    if (!parsed.success) {
+      const next: Record<string, string> = {};
+      for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
+      return setErrors(next);
+    }
+    try {
+      recordImagingReport(item.request.id, `Findings: ${parsed.data.findings}\nImpression: ${parsed.data.impression}`);
+      onClose();
+    } catch (e) {
+      setErrors({ form: (e as Error).message });
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <DialogHeader>
+        <DialogTitle>Report: {item.test.name}</DialogTitle>
+        <DialogDescription>
+          {item.patient.name}, {item.patient.age} y. Ordered by {item.orderedBy}
+          {item.request.clinicalNote ? ` for: ${item.request.clinicalNote}` : "."}
+        </DialogDescription>
+      </DialogHeader>
+      <FormField id="ir-findings" label="Findings" error={errors.findings}>
+        <Textarea id="ir-findings" rows={5} value={findings} onChange={(e) => setFindings(e.target.value)} placeholder="For example: Lungs clear. Heart size normal. No pleural effusion." aria-invalid={!!errors.findings || undefined} />
+      </FormField>
+      <FormField id="ir-impression" label="Impression" hint="The answer for the doctor, in one line" error={errors.impression}>
+        <Textarea id="ir-impression" rows={2} value={impression} onChange={(e) => setImpression(e.target.value)} placeholder="For example: Normal chest X-ray." aria-invalid={!!errors.impression || undefined} />
+      </FormField>
+      {errors.form && (
+        <p role="alert" className="text-sm font-medium text-destructive-foreground">
+          {errors.form}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit">Save report</Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Read the report and sign it off. Needs a current RRBN or MDCN licence (checked in the data layer). */
+export function ImagingSignOffDialog({ item, onClose }: { item: ImagingWorkItem | null; onClose: () => void }) {
+  const [error, setError] = useState("");
+  const close = () => {
+    setError("");
+    onClose();
+  };
+  function sign() {
+    if (!item) return;
+    try {
+      authoriseResult(item.request.id);
+      close();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Sign off: {item?.test.name}</DialogTitle>
+          <DialogDescription>Once signed off, the report is final and shows on the patient&apos;s chart.</DialogDescription>
+        </DialogHeader>
+        {item && (
+          <div className="space-y-3 rounded-xl border p-4">
+            <InfoList
+              items={[
+                { label: "Patient", value: `${item.patient.name}, ${item.patient.age} y` },
+                { label: "Accession", value: item.request.imaging?.accessionNumber ?? "" },
+                { label: "Reported by", value: item.reportedBy ?? "" },
+              ]}
+            />
+            <p className="text-sm whitespace-pre-line">{item.report?.conclusion}</p>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm font-medium text-destructive-foreground">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={close}>
+            Not yet
+          </Button>
+          <Button onClick={sign}>Sign off report</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

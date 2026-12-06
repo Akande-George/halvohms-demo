@@ -55,3 +55,5 @@ export * from "./facility-desk";
 export * from "./user-admin";
 export * from "./group-reports";
 export * from "./audit-desk";
+export * from "./imaging";
+export * from "./theatre-desk";

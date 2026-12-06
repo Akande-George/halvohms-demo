@@ -427,3 +427,37 @@ export const userAccessSchema = z.object({
   reason: z.string().max(300).transform(oneLine).pipe(z.string().min(5, "Say why access is changing (at least 5 characters)")),
 });
 export type UserAccessInput = z.input<typeof userAccessSchema>;
+
+/** A radiology report: what was seen, and what it means. */
+export const imagingReportSchema = z.object({
+  findings: requiredText("Findings", 2000).refine((v) => v.length >= 10, "Describe what you saw (at least 10 characters)"),
+  impression: requiredText("Impression", 500),
+});
+export type ImagingReportInput = z.input<typeof imagingReportSchema>;
+
+/** Moving an operation to a new time. */
+export const postponeSchema = z.object({
+  date: isoDate,
+  time: z.string().regex(/^\d{2}:\d{2}$/, "Choose a time"),
+  reason: requiredText("Reason", 300).refine((v) => v.length >= 5, "Say why (at least 5 characters)"),
+});
+
+/** Booking an operation: patient, procedure, theatre, time and team. */
+export const theatreBookingSchema = z
+  .object({
+    patientId: requiredText("Patient"),
+    procedureId: requiredText("Procedure"),
+    theatreName: requiredText("Theatre"),
+    date: isoDate,
+    time: z.string().regex(/^\d{2}:\d{2}$/, "Choose a time"),
+    surgeonId: requiredText("Surgeon"),
+    assistantId: z.string().optional(),
+    anaesthetistId: z.string().optional(),
+    scrubNurseId: requiredText("Scrub nurse"),
+    circulatingNurseId: z.string().optional(),
+  })
+  .refine((v) => new Set([v.surgeonId, v.assistantId, v.anaesthetistId, v.scrubNurseId, v.circulatingNurseId].filter(Boolean)).size === [v.surgeonId, v.assistantId, v.anaesthetistId, v.scrubNurseId, v.circulatingNurseId].filter(Boolean).length, {
+    message: "One person cannot fill two places on the team",
+    path: ["assistantId"],
+  });
+export type TheatreBookingInput = z.input<typeof theatreBookingSchema>;
