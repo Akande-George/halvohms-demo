@@ -321,6 +321,18 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 2. HR officer: on Staff and HR → Leave, approve it. Reject another request and check that an empty reason is refused.
 3. HR officer: on Licences, renew Maryam Sulaiman's expired licence (an expiry date in the past is refused). On Attendance, correct the absent doctor to present.
 
-## Next: phase 13
+## Phase 13: roster and on-call (done, 2026-12-06)
 
-Roster and on-call: weekly shift grid, on-call schedule, swap requests, conflict warnings (leave, double shifts, expired licences).
+- **Roster page** (`/roster`): a weekly shift grid (morning, afternoon, night) with week arrows, search and a department filter; an on-call list for every night with gaps highlighted; swap requests; and "My shifts" for each staff member. HR officers and facility admins build the roster; everyone else sees it and manages their own swaps.
+- **Conflict rules**: red problems stop a shift (approved leave, expired licence, suspended or exited, the same shift twice, a past day). Amber warnings need a reason to save anyway (two shifts on one day, a morning straight after a night, more than 5 shifts a week, a night shift while on call). Swaps go colleague first, then the roster manager; approving moves the shift. Nothing is deleted, and every change goes to the audit log.
+- **Links to other modules**: uses HR leave, licences and employment status from phase 12; the grid shows on-call next to shifts, and swap cards show what the change would mean for the colleague.
+
+**Test by hand**
+
+1. HR officer: open Roster and on-call, go to next week and press + on an empty day. Pick a night shift for someone with 5 shifts, see the warning, and save it with a reason. Try Maryam Sulaiman (expired licence) and see the shift is blocked.
+2. HR officer: on Swaps, approve or reject (a reason is needed) Dr Abdullahi's swap. On On-call, fill the Sunday gap.
+3. Nurse: on Swaps, accept Maryam's request. On My shifts, ask a colleague to take one of your shifts.
+
+## Next: phase 14
+
+Group admin: facility management (add a sub hospital), cross-facility reports, user and role management, audit log viewer.

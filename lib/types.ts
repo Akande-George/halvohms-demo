@@ -1006,7 +1006,13 @@ export interface Shift extends BaseRecord {
   departmentId: ID;
   date: ISODate;
   shiftType: ShiftType;
+  /** Why it was saved despite a warning (e.g. a second shift that day) */
+  overrideReason?: string;
+  /** Set when the shift moved to a colleague through a swap */
+  swapId?: ID;
 }
+
+export type OnCallCover = "night" | "24h";
 
 export interface OnCallSlot extends BaseRecord {
   facilityId: ID;
@@ -1014,7 +1020,15 @@ export interface OnCallSlot extends BaseRecord {
   specialty: string;
   start: ISODateTime;
   end: ISODateTime;
+  overrideReason?: string;
 }
+
+/**
+ * A swap goes: pending (waiting for the colleague) → accepted (waiting for
+ * the roster manager) → approved or rejected. The colleague can decline and
+ * the requester can cancel before the manager decides.
+ */
+export type SwapStatus = "pending" | "accepted" | "declined" | "approved" | "rejected" | "cancelled";
 
 export interface ShiftSwapRequest extends BaseRecord {
   facilityId: ID;
@@ -1022,7 +1036,11 @@ export interface ShiftSwapRequest extends BaseRecord {
   fromPractitionerId: ID;
   toPractitionerId: ID;
   reason: string;
-  swapStatus: "pending" | "approved" | "rejected";
+  swapStatus: SwapStatus;
+  respondedAt?: ISODateTime;
+  decidedBy?: ID;
+  decidedAt?: ISODateTime;
+  decisionNote?: string;
 }
 
 // ─── Task view (cleaners and porters) ───────────────────────────────────

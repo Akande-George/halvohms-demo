@@ -280,35 +280,51 @@ function seedRoster(ctx: SeedContext): void {
     shiftType: "night",
   });
 
-  // Swap requests
-  const ilrNurses = staffList(ctx, FAC.ILR, "nurse");
-  const swap = (fromId: ID, toId: ID, status: "pending" | "approved" | "rejected", reason: string) => {
-    const shift = ctx.db.shifts.find((s) => s.practitionerId === fromId && s.date > dateFromNow(ctx, 0));
+  // Swap requests: pending (colleague to answer), accepted (manager to decide), approved
+  const hr = ctx.db.practitioners.find((p) => p.role === "hr-officer")!;
+  const swap = (fromId: ID, toId: ID, status: "pending" | "accepted" | "approved", reason: string) => {
+    // A future shift on a day the colleague is free. Everyone works 5 shifts a
+    // week, so taking it gives the colleague a 6th: the manager sees that warning.
+    const shift = ctx.db.shifts.find((s) => s.practitionerId === fromId && s.date > dateFromNow(ctx, 1) && !ctx.db.shifts.some((o) => o.practitionerId === toId && o.date === s.date));
     if (!shift) return;
+    const id = nextId(ctx, "swp");
     ctx.db.swapRequests.push({
-      id: nextId(ctx, "swp"),
+      id,
       ...stamp(shift.facilityId, daysAgo(ctx, 1, "15:00"), fromId),
       shiftId: shift.id,
       fromPractitionerId: fromId,
       toPractitionerId: toId,
       reason,
       swapStatus: status,
+      respondedAt: status === "pending" ? undefined : daysAgo(ctx, 1, "18:10"),
+      decidedBy: status === "approved" ? hr.id : undefined,
+      decidedAt: status === "approved" ? daysAgo(ctx, 0, "08:40") : undefined,
     });
+    // An approved swap has already moved the shift
+    if (status === "approved") Object.assign(shift, { practitionerId: toId, swapId: id });
   };
-  if (ilrNurses.length >= 2) swap(ilrNurses[1].id, ilrNurses[0].id, "pending", "Child's school event");
+  const ilrNurses = staffList(ctx, FAC.ILR, "nurse");
+  if (ilrNurses.length >= 2) swap(ilrNurses[1].id, ilrNurses[0].id, "pending", "Child's school end-of-year event");
+  const ilrDoctors = staffList(ctx, FAC.ILR, "doctor");
+  if (ilrDoctors.length >= 2) swap(ilrDoctors[1].id, ilrDoctors[0].id, "accepted", "Writing a part 2 exam in Ibadan");
   const lagNurses = staffList(ctx, FAC.LAG, "nurse");
   if (lagNurses.length >= 2) swap(lagNurses[0].id, lagNurses[1].id, "approved", "Hospital appointment");
 
-  // On-call: one doctor or specialist per facility per night for the next 7 days
+  // On-call: one doctor or specialist per facility per night, Monday this week
+  // to Saturday next week. Next Sunday is left open so there is a gap to fill.
   for (const facility of ctx.db.facilities) {
     const pool = [...staffList(ctx, facility.id, "specialist"), ...staffList(ctx, facility.id, "doctor")];
     if (pool.length === 0) continue;
-    for (let day = 0; day < 7; day++) {
-      const date = dateFromNow(ctx, day);
-      const person = pool[day % pool.length];
+    for (let day = 0; day < 13; day++) {
+      const date = addDaysIso(lagosToIso(monday, "12:00"), day).slice(0, 10);
+      // Pick someone not working the night shift that day and not on leave
+      const person = [...pool.slice(day % pool.length), ...pool.slice(0, day % pool.length)].find(
+        (p) => !onLeave(p.id, date) && !ctx.db.shifts.some((s) => s.practitionerId === p.id && s.date === date && s.shiftType === "night"),
+      );
+      if (!person) continue;
       ctx.db.onCallSlots.push({
         id: nextId(ctx, "onc"),
-        ...stamp(facility.id, daysAgo(ctx, 7, "09:00"), "system"),
+        ...stamp(facility.id, daysAgo(ctx, 10, "09:00"), "system"),
         practitionerId: person.id,
         specialty: person.specialty ?? "General medical cover",
         start: lagosToIso(date, "17:00"),

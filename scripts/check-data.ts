@@ -725,6 +725,92 @@ check("a corrected day keeps the reason", fixed.attendanceStatus === "present" &
 signIn("group-super-admin");
 check("opening a staff record and HR changes are in the audit log", D.getAuditEvents().some((e) => e.resourceType === "Practitioner" && e.action === "read") && D.getAuditEvents().some((e) => e.resourceType === "AttendanceRecord" && !!e.reason));
 
+// ─── Roster and on-call ─────────────────────────────────────────────────
+D.signInAs(hrOfficer.id);
+const ilrNurses = seed.practitioners.filter((p) => p.role === "nurse" && p.facilityIds[0] === "fac-ilr" && p.id !== hrNurse.id && p.employmentStatus === "active" && !!p.licence && p.licence.expiryDate > addDays(todayIso, 30));
+const shiftWard = (p: (typeof seed.practitioners)[number]) => p.departmentId ?? "";
+// Find a nurse and a day (2 to 13 days ahead) with no shift and nothing blocking
+let rn = ilrNurses[0];
+let rosterDay = "";
+for (const p of ilrNurses) {
+  for (let i = 2; i < 14 && !rosterDay; i++) {
+    const d = addDays(todayIso, i);
+    const has = D.getShifts({ practitionerId: p.id, from: d, to: d }).length > 0;
+    if (!has && !D.checkShift({ practitionerId: p.id, date: d, shiftType: "night" }).some((c) => c.severity === "block")) rosterDay = d;
+  }
+  if (rosterDay) { rn = p; break; }
+}
+check("roster: found a free day to test with", !!rosterDay, `${rn?.id} ${rosterDay}`);
+const nightInput = { practitionerId: rn.id, departmentId: shiftWard(rn), date: rosterDay, shiftType: "night" as const };
+const nightWarnings = D.checkShift(nightInput);
+if (nightWarnings.length) blocked("roster: a shift with a warning needs a reason", () => D.addShift(nightInput, "fac-ilr"));
+const added = D.addShift({ ...nightInput, overrideReason: nightWarnings.length ? "Short of night staff this week" : undefined }, "fac-ilr");
+check("roster: a manager can add a shift", added.shift.practitionerId === rn.id && (!nightWarnings.length || !!added.shift.overrideReason));
+blocked("roster: the same shift twice is refused", () => D.addShift({ ...nightInput, overrideReason: "Trying to add it again" }, "fac-ilr"));
+check("roster: a morning after a night is flagged as no rest", D.checkShift({ practitionerId: rn.id, date: addDays(rosterDay, 1), shiftType: "morning" }).some((c) => c.kind === "no-rest"));
+blocked("roster: past days cannot change", () => D.addShift({ ...nightInput, date: addDays(todayIso, -1), shiftType: "morning", overrideReason: "Back-dating a shift" }, "fac-ilr"));
+const lapsed = seed.practitioners.find((p) => D.isRosterable(p) && p.facilityIds.includes("fac-ilr") && p.licence && p.licence.expiryDate < addDays(todayIso, 3));
+if (lapsed) blocked("roster: an expired licence blocks a shift", () => D.addShift({ practitionerId: lapsed.id, departmentId: lapsed.departmentId ?? "", date: addDays(todayIso, 3), shiftType: "morning", overrideReason: "Testing the licence rule" }, "fac-ilr"));
+check("roster: there is someone with a lapsed licence to test", !!lapsed);
+const leave = D.getLeaveRequests({ status: "approved" }).find((l) => l.endDate > todayIso && seed.practitioners.some((p) => p.id === l.practitionerId && p.facilityIds.includes("fac-ilr") && D.isRosterable(p)));
+if (leave) {
+  const onLeave = seed.practitioners.find((p) => p.id === leave.practitionerId)!;
+  const leaveDay = leave.startDate > todayIso ? leave.startDate : addDays(todayIso, 1);
+  blocked("roster: approved leave blocks a shift", () => D.addShift({ practitionerId: onLeave.id, departmentId: onLeave.departmentId ?? "", date: leaveDay, shiftType: "afternoon", overrideReason: "Testing the leave rule" }, "fac-ilr"));
+}
+D.signInAs(rn.id);
+blocked("roster: a nurse cannot add shifts", () => D.addShift({ ...nightInput, date: addDays(rosterDay, 1), shiftType: "afternoon" }, "fac-ilr"));
+
+// Swap: nurse asks, colleague accepts, manager approves, the shift moves
+const mine = D.getMyRoster().shifts.find((m) => m.canSwap && m.shift.date > addDays(todayIso, 1));
+check("roster: a nurse sees their own shifts to swap", !!mine);
+if (mine) {
+  const mate = D.swapColleagues(mine.shift.id).find((c) => !c.conflicts.some((x) => x.severity === "block"));
+  const doctor = seed.practitioners.find((p) => p.role === "doctor" && p.facilityIds.includes("fac-ilr"))!;
+  blocked("roster: a swap must go to the same role", () => D.requestSwap({ shiftId: mine.shift.id, toPractitionerId: doctor.id, reason: "Family wedding in Offa" }));
+  check("roster: a colleague is free to swap with", !!mate);
+  if (mate) {
+    const swap = D.requestSwap({ shiftId: mine.shift.id, toPractitionerId: mate.id, reason: "Family wedding in Offa" });
+    blocked("roster: only one open swap per shift", () => D.requestSwap({ shiftId: mine.shift.id, toPractitionerId: mate.id, reason: "Asking twice by mistake" }));
+    D.signInAs(hrOfficer.id);
+    blocked("roster: the manager waits for the colleague to accept", () => D.decideSwap(swap.id, { approve: true }));
+    D.signInAs(mate.id);
+    D.respondToSwap(swap.id, true);
+    blocked("roster: a colleague cannot approve the swap", () => D.decideSwap(swap.id, { approve: true }));
+    D.signInAs(hrOfficer.id);
+    const done = D.decideSwap(swap.id, { approve: true });
+    const moved = D.getShifts({ practitionerId: mate.id, from: mine.shift.date, to: mine.shift.date }).find((s) => s.id === mine.shift.id);
+    check("roster: an approved swap moves the shift", done.swapStatus === "approved" && moved?.swapId === swap.id);
+  }
+}
+D.signInAs(hrOfficer.id);
+const waiting = D.getSwapRequests().find((s) => s.swapStatus === "accepted");
+if (waiting) blocked("roster: rejecting a swap needs a reason", () => D.decideSwap(waiting.id, { approve: false, note: "" }));
+const removed = D.removeShift(added.shift.id);
+check("roster: a removed shift is archived, not deleted", removed.recordStatus === "archived" && !D.getShifts({ practitionerId: rn.id, from: rosterDay, to: rosterDay }).some((s) => s.id === added.shift.id));
+
+// On-call: fill a gap night, refuse a double booking
+const ocWeek = D.getOnCallWeek("fac-ilr", monday);
+const gapNight = ocWeek.nights.find((n) => n.gap && n.date >= todayIso);
+check("on-call: next week has a night with no cover", !!gapNight);
+if (gapNight) {
+  const doc = ocWeek.candidates.find((c) => c.facilityIds.includes("fac-ilr") && !D.checkOnCall({ practitionerId: c.id, date: gapNight.date, cover: "night", specialty: "General medical cover" }, "fac-ilr").some((x) => x.severity === "block"));
+  check("on-call: someone can cover the gap", !!doc);
+  if (doc) {
+    const ocInput = { practitionerId: doc.id, date: gapNight.date, cover: "night" as const, specialty: "General medical cover" };
+    const ocWarn = D.checkOnCall(ocInput, "fac-ilr");
+    const slot = D.addOnCall({ ...ocInput, overrideReason: ocWarn.length ? "Only cover available that night" : undefined }, "fac-ilr");
+    check("on-call: the gap is filled", !D.getOnCallWeek("fac-ilr", monday).nights.find((n) => n.date === gapNight.date)!.gap);
+    blocked("on-call: the same person twice is refused", () => D.addOnCall({ ...ocInput, specialty: "Paediatrics", overrideReason: "Testing the duplicate rule" }, "fac-ilr"));
+    check("on-call: removing cover archives it", D.removeOnCall(slot.id).recordStatus === "archived");
+  }
+}
+if (lapsed && D.canBeOnCall(lapsed)) blocked("on-call: an expired licence blocks on-call", () => D.addOnCall({ practitionerId: lapsed.id, date: addDays(todayIso, 3), cover: "night", specialty: "General medical cover", overrideReason: "Testing the licence rule" }, "fac-ilr"));
+
+signIn("group-super-admin");
+const rosterAudit = D.getAuditEvents();
+check("roster, swap and on-call changes are in the audit log", ["Shift", "ShiftSwapRequest", "OnCallSlot"].every((t) => rosterAudit.some((e) => e.resourceType === t)));
+
 signIn("doctor"); // later sections expect a clinical user
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

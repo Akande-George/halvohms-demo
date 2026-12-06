@@ -77,7 +77,7 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "Inventory", href: "/inventory", resource: "inventory", icon: Boxes, ready: true },
       { label: "Staff and HR", href: "/hr", resource: "hr", icon: IdCard, ready: true },
-      { label: "Roster and on-call", href: "/roster", resource: "roster", icon: CalendarRange, ready: false },
+      { label: "Roster and on-call", href: "/roster", resource: "roster", icon: CalendarRange, ready: true },
     ],
   },
   {

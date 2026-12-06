@@ -368,3 +368,45 @@ export const breakGlassSchema = z.object({
 
 /** Used by role management screens to validate custom permission edits later. */
 export const resourceSchema = z.enum(RESOURCES);
+
+// ─── Roster and on-call (phase 13) ──────────────────────────────────────
+
+/** Optional "save anyway" reason; when given it must say something. */
+const overrideReason = z
+  .string()
+  .trim()
+  .max(300)
+  .optional()
+  .transform((v) => (v ? oneLine(v) : undefined))
+  .refine((v) => !v || v.length >= 5, { message: "Give a reason (at least 5 characters)" });
+
+export const shiftSchema = z.object({
+  practitionerId: z.string().min(1, "Choose a staff member"),
+  departmentId: z.string().min(1, "Choose a department"),
+  date: isoDate,
+  shiftType: z.enum(["morning", "afternoon", "night"], { message: "Choose a shift" }),
+  overrideReason,
+});
+export type ShiftInput = z.input<typeof shiftSchema>;
+
+export const swapRequestSchema = z.object({
+  shiftId: z.string().min(1, "Choose one of your shifts"),
+  toPractitionerId: z.string().min(1, "Choose a colleague"),
+  reason: z.string().trim().max(300).transform(oneLine).pipe(z.string().min(5, "Give a reason (at least 5 characters)")),
+});
+export type SwapRequestInput = z.input<typeof swapRequestSchema>;
+
+/** The roster manager's decision. Rejecting always says why. */
+export const swapDecisionSchema = z
+  .object({ approve: z.boolean(), note: z.string().trim().max(300).optional().transform((v) => (v ? oneLine(v) : undefined)) })
+  .refine((v) => v.approve || (v.note ?? "").length >= 5, { message: "Say why the swap is rejected (at least 5 characters)", path: ["note"] });
+export type SwapDecisionInput = z.input<typeof swapDecisionSchema>;
+
+export const onCallSchema = z.object({
+  practitionerId: z.string().min(1, "Choose who is on call"),
+  date: isoDate,
+  cover: z.enum(["night", "24h"]),
+  specialty: z.string().trim().max(80).transform(oneLine).pipe(z.string().min(3, "Say what they cover, e.g. Obstetrics")),
+  overrideReason,
+});
+export type OnCallInput = z.input<typeof onCallSchema>;

@@ -32,6 +32,22 @@ export function lagosToIso(date: ISODate, time = "00:00"): ISODateTime {
   return new Date(`${date}T${time}:00+01:00`).toISOString();
 }
 
+/** A plain date moved by whole days: addDays("2026-12-31", 1) is "2027-01-01". */
+export function addDays(date: ISODate, days: number): ISODate {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The Monday of the week that contains this date. */
+export function mondayOf(date: ISODate): ISODate {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+  return addDays(date, weekday === 0 ? -6 : 1 - weekday);
+}
+
+/** "Mon 7 Dec" for a plain date. */
+export function formatDayShort(date: ISODate): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${date}T00:00:00Z`));
+}
+
 /** "6 Dec 2026, 10:30" in Lagos time. */
 export function formatDateTime(value: string | undefined): string {
   if (!value) return "";
