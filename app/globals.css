@@ -3,6 +3,13 @@
 @import "shadcn/tailwind.css";
 
 /*
+ * MEDhub has one (light) theme. Without this line, shadcn's "dark:" styles
+ * would switch on whenever the visitor's computer is in dark mode, giving
+ * grey inputs on a light page. Dark styles now only apply inside class="dark".
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
  * Theme for MEDhub: a calm, modern clinical workspace.
  * Cool grey canvas, white rounded cards, indigo for actions, and soft
  * pastel tints for statuses. shadcn/ui components read these colour names

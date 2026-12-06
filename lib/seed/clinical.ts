@@ -30,6 +30,7 @@ import {
 import { FAC } from "./organisation";
 import { STORY } from "./patients";
 import { seedStories } from "./stories";
+import { seedWardCensus } from "./census";
 
 interface Scenario {
   reason: string;
@@ -228,6 +229,7 @@ export function seedClinical(ctx: SeedContext): void {
 
   seedToday(ctx, take, at, adult);
   seedExtraAdmissions(ctx, take, at, adult, child);
+  seedWardCensus(ctx);
   settleInvoices(ctx);
 }
 

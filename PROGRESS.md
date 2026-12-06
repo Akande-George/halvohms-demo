@@ -94,6 +94,24 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - The data schema version went up to 2, so browsers holding phase 2 data rebuild it once automatically.
 - The demo banner stays fixed at the top. The sidebar and the page scroll separately, so the account card is always visible.
 
-## Next: phase 3
+## Phase 3: patients (done, 2026-12-06)
 
-Patients: registration with the MPI duplicate check, patient search, and the patient chart (vitals, conditions, encounters, orders, results, prescriptions, invoices, documents, consent), with break-glass access and the audit trail. Also raise seeded bed occupancy (it is about 8% now) so the ward screens look busy.
+**What you can try**
+
+- **Patients** (menu or ⌘K): search by name, MPI id, MRN, phone or NIN. Badges show who is admitted or has allergies.
+- **Found at other facilities**: type 3+ letters of a name registered only at another branch. Front desk can "Register at" this facility (same MPI id, new MRN). Doctors and nurses see an "Emergency access" link.
+- **Register patient**: zod-checked form with consent (NDPA 2023). Type a name and date of birth close to an existing patient (try Yetunde Ogunleyi, 25 Dec 1985) to see the duplicate warning. Registering anyway needs a reason.
+- **Patient chart**: banner (MRNs, allergies, insurance, admitted ward) plus tabs: Summary, Visits, Results, Medicines, Billing, Documents, Privacy and consent. Each role only sees the tabs it is allowed (a cashier gets no clinical notes; an HMO rep gets Summary and Claims only).
+- **Break glass**: as a doctor, open a Lagos-only patient from Ilorin. You must give a reason; the chart then shows a red "Emergency access" strip and the access log flags it.
+- **Privacy tab**: consent by purpose (withdraw or record new), who has opened the record, and a patient access report.
+
+**Behind the scenes**
+
+- Wards are now realistically busy: 42 of 62 beds (about 68%), filled with patients who suit each ward (only women on maternity, children on paediatrics). There are 81 patients in total.
+- New data functions: `getPatientList`, `searchGroupIndex`, `getRecordAccessHistory`, `registrationFacilities`, `canUseBreakGlass`.
+- The app now ignores the computer's dark mode setting (it has one light theme), so form fields always look right.
+- New data checks cover occupancy, the group index, registering at a second facility, break glass and cashier minimum access.
+
+## Next: phase 4
+
+Appointments and queue: booking, check-in, triage (vitals), consultation hand-off and referral to another facility.

@@ -36,8 +36,8 @@ export interface QuickAction {
 }
 
 const A = {
-  register: { label: "Register patient", description: "With the duplicate check", href: "/patients/new", icon: UserPlus, tone: "brand", ready: false },
-  findPatient: { label: "Find a patient", description: "Search across the group", href: "/patients", icon: Search, tone: "info", ready: false },
+  register: { label: "Register patient", description: "With the duplicate check", href: "/patients/new", icon: UserPlus, tone: "brand", ready: true },
+  findPatient: { label: "Find a patient", description: "Search across the group", href: "/patients", icon: Search, tone: "info", ready: true },
   book: { label: "Book appointment", description: "Or check someone in", href: "/queue", icon: CalendarPlus, tone: "violet", ready: false },
   nextPatient: { label: "See next patient", description: "From today's queue", href: "/queue", icon: HeartPulse, tone: "brand", ready: false },
   triage: { label: "Triage", description: "Record vitals", href: "/queue", icon: ClipboardCheck, tone: "ok", ready: false },

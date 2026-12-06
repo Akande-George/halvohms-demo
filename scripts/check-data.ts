@@ -10,7 +10,9 @@
  */
 import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
-import { buildSeed } from "@/lib/seed";
+import { buildSeed, STORY } from "@/lib/seed";
+
+const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
 
 let failures = 0;
 function check(label: string, passed: boolean, detail = ""): void {
@@ -110,8 +112,40 @@ check("group roll-up covers 3 facilities", D.getFacilityComparison().length === 
 check("audit log recorded the journey", D.getAuditEvents().some((e) => e.patientId === patient.id && e.action === "create"));
 
 D.resetDemoData();
-check("reset removes demo changes", D.getPatients({ search: "Adaeze" }).length === 0);
+check("reset removes demo changes", D.getPatients({ search: "0809 555 1234" }).length === 0);
 check("stored data fits in the browser", storageKb() < 4_000, `${storageKb()} KB`);
+
+// ─── 4. Patients module (phase 3) ───────────────────────────────────────
+D.resetDemoData();
+const fresh = buildSeed();
+const beds = fresh.beds.length;
+const occupied = fresh.beds.filter((b) => b.bedStatus === "occupied").length;
+check("wards are realistically busy (50–80% of beds)", occupied / beds >= 0.5 && occupied / beds <= 0.8, `${occupied} of ${beds}`);
+check("every occupied bed has an admitted patient", fresh.beds.filter((b) => b.bedStatus === "occupied").every((b) => fresh.encounters.some((e) => e.id === b.encounterId && e.class === "IMP" && e.encounterStatus === "in-progress")));
+check("maternity beds hold only women", fresh.beds.filter((b) => b.wardId.endsWith("-mat") && b.patientId).every((b) => fresh.patients.find((p) => p.id === b.patientId)?.gender === "female"));
+
+signIn("front-desk");
+const ilorinList = D.getPatientList();
+check("patient list shows only this facility's patients", ilorinList.length > 0 && ilorinList.every((r) => r.patient.mrns.some((m) => m.facilityId === "fac-ilr")), `${ilorinList.length} rows`);
+check("patient list knows who is admitted", ilorinList.some((r) => r.admitted));
+const lagosOnly = fresh.patients.find((p) => p.mrns.every((m) => m.facilityId === "fac-lag"))!;
+const found = D.searchGroupIndex(lagosOnly.name.family);
+check("group index finds a Lagos patient from Ilorin", found.some((m) => m.patientId === lagosOnly.id), `${found.length} found`);
+D.addPatientToFacility(lagosOnly.id, "fac-ilr");
+const sameMpi = D.getPatient(lagosOnly.id);
+check("registering here keeps one MPI id and adds an Ilorin MRN", sameMpi.mpiId === lagosOnly.mpiId && sameMpi.mrns.some((m) => m.facilityId === "fac-ilr" && m.mrn.startsWith("ILR-")));
+
+signIn("doctor");
+const lagosPatient = fresh.patients.find((p) => p.mrns.every((m) => m.facilityId === "fac-lag") && p.id !== lagosOnly.id)!;
+blocked("doctor cannot open a Lagos-only chart", () => D.getPatientChart(lagosPatient.id));
+D.breakGlass(lagosPatient.id, "Brought in unconscious, need allergy history");
+const emergencyChart = D.getPatientChart(lagosPatient.id);
+check("break-glass opens the whole chart, marked as emergency", emergencyChart.emergencyAccess && emergencyChart.encounters.length > 0, `${emergencyChart.encounters.length} visits`);
+check("break-glass is flagged in the audit trail", D.getRecordAccessHistory(lagosPatient.id).some((r) => r.event.breakGlass));
+
+signIn("cashier");
+const cashierChart = D.getPatientChart(STORY_ID_TAJUDEEN);
+check("cashier's chart has no clinical notes", cashierChart.encounters.length === 0 && cashierChart.conditions.length === 0 && cashierChart.invoices.length > 0, `${cashierChart.encounters.length} visits, ${cashierChart.conditions.length} diagnoses, ${cashierChart.invoices.length} invoices, facilities ${D.getCurrentUser()!.facilityIds}`);
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));

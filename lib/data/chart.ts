@@ -26,7 +26,7 @@ import type {
   ServiceRequest,
 } from "@/lib/types";
 import { can } from "@/lib/permissions";
-import { allowedFacilityIds, payerRestriction } from "./access";
+import { allowedFacilityIds, hasActiveBreakGlass, payerRestriction } from "./access";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { getPatient } from "./patients";
 import { requireUser } from "./session";
@@ -64,6 +64,20 @@ export interface PatientChart {
   hiddenRecordCount: number;
   /** True for HMO reps, who only get cover and claims */
   limitedView: boolean;
+  /** Display names for ids the chart refers to (staff, wards, facilities, payers) */
+  names: Record<ID, string>;
+  /** True if the user is in this record through break-glass emergency access */
+  emergencyAccess: boolean;
+}
+
+/** Names for every staff member, ward, facility and payer, so the chart can show "Dr Kehinde Oyelaran" instead of an id. */
+function lookupNames(): Record<ID, string> {
+  const names: Record<ID, string> = {};
+  for (const p of listRecords("practitioners")) names[p.id] = [p.name.prefix, p.name.given, p.name.family].filter(Boolean).join(" ");
+  for (const w of listRecords("wards")) names[w.id] = w.name;
+  for (const f of listRecords("facilities")) names[f.id] = f.name;
+  for (const p of listRecords("payers")) names[p.id] = p.name;
+  return names;
 }
 
 const newestFirst = <T>(key: (row: T) => string) => (a: T, b: T) => key(b).localeCompare(key(a));
@@ -71,6 +85,9 @@ const newestFirst = <T>(key: (row: T) => string) => (a: T, b: T) => key(b).local
 export function getPatientChart(patientId: ID): PatientChart {
   const patient = getPatient(patientId); // access check + audit entry
   const user = requireUser();
+  const names = lookupNames();
+  // In through break-glass if the patient is not registered at any of the user's facilities
+  const emergencyAccess = !payerRestriction(user) && !patient.mrns.some((m) => allowedFacilityIds(user).includes(m.facilityId)) && hasActiveBreakGlass(user.id, patientId);
   const role = user.role;
   const payerId = payerRestriction(user);
 
@@ -83,7 +100,8 @@ export function getPatientChart(patientId: ID): PatientChart {
   const visible = <T extends { facilityId: ID | null; patientId: ID; recordStatus: string }>(rows: T[]): T[] =>
     rows.filter((r) => {
       if (r.patientId !== patientId || r.recordStatus !== "active") return false;
-      const ok = shared || payerId !== null || r.facilityId === null || myFacilities.includes(r.facilityId);
+      // Break-glass shows the whole record: that is the point of emergency access
+      const ok = shared || emergencyAccess || payerId !== null || r.facilityId === null || myFacilities.includes(r.facilityId);
       if (!ok) hidden += 1;
       return ok;
     });
@@ -99,7 +117,7 @@ export function getPatientChart(patientId: ID): PatientChart {
       patient, coverages, claims,
       consents: [], appointments: [], encounters: [], vitals: [], conditions: [], orders: [], results: [],
       prescriptions: [], dispenses: [], invoices: [], documents: [],
-      sharedAcrossFacilities: shared, hiddenRecordCount: 0, limitedView: true,
+      sharedAcrossFacilities: shared, hiddenRecordCount: 0, limitedView: true, names, emergencyAccess: false,
     };
   }
 
@@ -132,5 +150,7 @@ export function getPatientChart(patientId: ID): PatientChart {
     sharedAcrossFacilities: shared,
     hiddenRecordCount: hidden,
     limitedView: false,
+    names,
+    emergencyAccess,
   };
 }

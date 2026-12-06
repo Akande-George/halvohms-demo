@@ -36,3 +36,4 @@ export * from "./tasks";
 export * from "./reports";
 export * from "./reset";
 export * from "./demo-setup";
+export * from "./patient-index";

@@ -52,7 +52,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Patient care",
     items: [
-      { label: "Patients", href: "/patients", resource: "patients", icon: Users, ready: false },
+      { label: "Patients", href: "/patients", resource: "patients", icon: Users, ready: true },
       { label: "Appointments and queue", href: "/queue", resource: "queue", icon: CalendarClock, ready: false },
       { label: "Laboratory", href: "/lab", resource: "lab-orders", icon: FlaskConical, ready: false },
       { label: "Imaging", href: "/imaging", resource: "imaging", icon: ScanLine, ready: false },
