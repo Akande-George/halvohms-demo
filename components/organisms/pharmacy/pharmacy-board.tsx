@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
 import { PageHeader } from "@/components/molecules/page-header";
+import { BOARD_TAB, TabCount } from "@/components/molecules/tab-count";
 import { PrescriptionTicket } from "@/components/molecules/prescription-ticket";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,10 +21,6 @@ import { DispenseDialog } from "./dispense-dialog";
 import { QueryDialog } from "./query-dialog";
 import { StockTable } from "./stock-table";
 
-const TAB = "h-9 gap-2 rounded-lg px-3.5 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none";
-const Count = ({ n, alert }: { n: number; alert?: boolean }) => (
-  <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${alert ? "bg-destructive text-white" : "bg-muted"}`}>{n}</span>
-);
 
 /**
  * The pharmacy: prescriptions waiting, drug stock by batch and expiry,
@@ -98,14 +95,14 @@ export function PharmacyBoard() {
         <Tabs defaultValue="queue" className="gap-4">
           <div className="-m-1 overflow-x-auto overflow-y-hidden p-1">
             <TabsList className="h-11 rounded-xl bg-card p-1 shadow-soft ring-1 ring-border">
-              <TabsTrigger value="queue" className={TAB}>
-                Prescriptions <Count n={data.queue.length} />
+              <TabsTrigger value="queue" className={BOARD_TAB}>
+                Prescriptions <TabCount n={data.queue.length} />
               </TabsTrigger>
-              <TabsTrigger value="stock" className={TAB}>
-                Stock <Count n={low} alert={low > 0} />
+              <TabsTrigger value="stock" className={BOARD_TAB}>
+                Stock <TabCount n={low} alert={low > 0} />
               </TabsTrigger>
-              <TabsTrigger value="today" className={TAB}>
-                Dispensed today <Count n={data.today.length} />
+              <TabsTrigger value="today" className={BOARD_TAB}>
+                Dispensed today <TabCount n={data.today.length} />
               </TabsTrigger>
             </TabsList>
           </div>

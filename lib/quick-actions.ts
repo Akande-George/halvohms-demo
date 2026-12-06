@@ -46,7 +46,7 @@ const A = {
   dispense: { label: "Dispense", description: "Prescriptions waiting", href: "/pharmacy", icon: Pill, tone: "ok", ready: true },
   wards: { label: "Wards and beds", description: "Admit, transfer, discharge", href: "/wards", icon: BedDouble, tone: "violet", ready: true },
   theatre: { label: "Theatre list", description: "Checklists and team", href: "/theatre", icon: Scissors, tone: "danger", ready: false },
-  payment: { label: "Take a payment", description: "Full or part payment", href: "/billing", icon: Banknote, tone: "ok", ready: false },
+  payment: { label: "Take a payment", description: "Full or part payment", href: "/billing", icon: Banknote, tone: "ok", ready: true },
   claim: { label: "Prepare a claim", description: "For an HMO or NHIA", href: "/insurance", icon: FilePlus2, tone: "info", ready: false },
   reviewClaims: { label: "Review claims", description: "Approve, query or reject", href: "/insurance", icon: ShieldCheck, tone: "brand", ready: false },
   preAuth: { label: "Pre-authorisations", description: "Decide on requests", href: "/insurance", icon: FileClock, tone: "warn", ready: false },

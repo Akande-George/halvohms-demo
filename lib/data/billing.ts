@@ -19,19 +19,20 @@ import type {
 import { newId, pad } from "@/lib/utils/ids";
 import { formatNaira, sumKobo } from "@/lib/utils/money";
 import { nowIso } from "@/lib/utils/time";
-import { assertCan, inFacilities, resolveScope } from "./access";
+import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { balanceDue, computeInvoiceTotals, linePayer } from "./billing-math";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
-import { paymentSchema, type PaymentInput } from "./schemas";
+import { invoiceItemSchema, paymentSchema, voidReasonSchema, type PaymentInput } from "./schemas";
 
 export { balanceDue };
 
 // ─── Price list ─────────────────────────────────────────────────────────
 
 export function getPriceList(facilityId: ID, filter: { category?: ChargeCategory; search?: string } = {}): PriceListItem[] {
-  assertCan("price-list", "view");
+  const user = assertCan("price-list", "view");
+  assertFacilityAccess(user, facilityId, "That price list");
   const q = filter.search?.trim().toLowerCase();
   return activeOnly(listRecords("priceList"))
     .filter((p) => p.facilityId === facilityId)
@@ -48,6 +49,9 @@ export function priceFor(facilityId: ID, code: string): PriceListItem | undefine
 export function updatePrice(priceId: ID, priceKobo: Kobo): PriceListItem {
   const user = assertCan("price-list", "update");
   if (!Number.isInteger(priceKobo) || priceKobo < 0) throw new RuleError("Price must be a whole number of kobo, zero or more.");
+  const item = findRecord("priceList", priceId);
+  if (!item) throw new NotFoundError("Price", priceId);
+  assertFacilityAccess(user, item.facilityId, "That price");
   const updated = updateRecord("priceList", priceId, { priceKobo }, user.id);
   logAudit({ action: "update", resourceType: "ChargeItemDefinition", resourceId: priceId, facilityId: updated.facilityId, summary: `Changed price of ${updated.name} to ${formatNaira(priceKobo)}` });
   return updated;
@@ -180,21 +184,55 @@ export function getInvoices(filter: InvoiceFilter = {}): Invoice[] {
 }
 
 export function getInvoice(id: ID): Invoice {
-  assertCan("billing", "view");
+  const user = assertCan("billing", "view");
   const invoice = findRecord("invoices", id);
   if (!invoice) throw new NotFoundError("Invoice", id);
+  assertFacilityAccess(user, invoice.facilityId, "This bill");
   logAudit({ action: "read", resourceType: "Invoice", resourceId: id, patientId: invoice.patientId, facilityId: invoice.facilityId, summary: `Viewed invoice ${invoice.invoiceNumber}` });
   return invoice;
 }
 
 export function voidInvoice(id: ID, reason: string): Invoice {
   const user = assertCan("billing", "update");
+  ({ reason } = voidReasonSchema.parse({ reason }));
   const invoice = findRecord("invoices", id);
   if (!invoice) throw new NotFoundError("Invoice", id);
+  assertFacilityAccess(user, invoice.facilityId, "This bill");
+  if (invoice.invoiceStatus === "void") throw new RuleError("This bill is already void.");
   if (invoice.paidKobo > 0) throw new RuleError("This invoice has payments. Refund them before voiding.");
   const updated = updateRecord("invoices", id, { invoiceStatus: "void" }, user.id);
   logAudit({ action: "status-change", resourceType: "Invoice", resourceId: id, patientId: invoice.patientId, facilityId: invoice.facilityId, reason, summary: `Voided invoice ${invoice.invoiceNumber}` });
   return updated;
+}
+
+/**
+ * Cashier adds a price-list item to an existing bill (e.g. medical report fee).
+ * The HMO/patient split is worked out like any other line.
+ */
+export function addInvoiceItem(invoiceId: ID, input: { priceItemId: ID; quantity: number | string }): Invoice {
+  const user = assertCan("billing", "update");
+  const data = invoiceItemSchema.parse(input);
+  const invoice = findRecord("invoices", invoiceId);
+  if (!invoice) throw new NotFoundError("Invoice", invoiceId);
+  assertFacilityAccess(user, invoice.facilityId, "This bill");
+  if (invoice.invoiceStatus === "void") throw new RuleError("This bill has been voided.");
+  const item = findRecord("priceList", data.priceItemId);
+  if (!item || item.facilityId !== invoice.facilityId) throw new RuleError("Choose an item from this facility's price list.");
+  const { coverage, plan } = planFor(invoice);
+  const line: InvoiceLine = {
+    id: newId("line"),
+    category: item.category,
+    code: item.code,
+    description: item.name,
+    quantity: data.quantity,
+    unitPriceKobo: item.priceKobo,
+    totalKobo: item.priceKobo * data.quantity,
+    payer: linePayer(item.category, coverage, plan),
+    addedAt: nowIso(),
+  };
+  const saved = updateRecord("invoices", invoiceId, computeInvoiceTotals({ ...invoice, lines: [...invoice.lines, line] }, plan), user.id);
+  logAudit({ action: "update", resourceType: "Invoice", resourceId: invoiceId, patientId: invoice.patientId, facilityId: invoice.facilityId, summary: `Added ${item.name} × ${data.quantity} to ${invoice.invoiceNumber}` });
+  return saved;
 }
 
 // ─── Payments ───────────────────────────────────────────────────────────
@@ -205,8 +243,10 @@ export function recordPayment(invoiceId: ID, input: PaymentInput): Payment {
   const data = paymentSchema.parse(input);
   const invoice = findRecord("invoices", invoiceId);
   if (!invoice) throw new NotFoundError("Invoice", invoiceId);
+  assertFacilityAccess(user, invoice.facilityId, "This bill");
   if (invoice.invoiceStatus === "void") throw new RuleError("This invoice has been voided.");
   const due = balanceDue(invoice);
+  if (due === 0) throw new RuleError("Nothing is left to pay on this bill.");
   if (data.amountKobo > due) throw new RuleError(`The balance is only ${formatNaira(due)}.`);
 
   const facility = findRecord("facilities", invoice.facilityId)!;

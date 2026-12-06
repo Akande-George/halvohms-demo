@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Receipt, ShieldCheck } from "lucide-react";
 import { balanceDue, type PatientChart } from "@/lib/data";
 import { formatDate } from "@/lib/utils/time";
@@ -33,7 +34,9 @@ export function BillingTab({ chart }: { chart: PatientChart }) {
                 {chart.invoices.map((inv) => (
                   <TableRow key={inv.id}>
                     <TableCell className="pl-5">
-                      <CodeChip>{inv.invoiceNumber}</CodeChip>
+                      <Link href={`/billing/${inv.id}`} className="rounded hover:underline" aria-label={`Open bill ${inv.invoiceNumber}`}>
+                        <CodeChip>{inv.invoiceNumber}</CodeChip>
+                      </Link>
                       <span className="mt-0.5 block text-xs text-muted-foreground">
                         {formatDate(inv.createdAt)} · {inv.lines.length} {inv.lines.length === 1 ? "item" : "items"}
                       </span>

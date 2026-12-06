@@ -186,3 +186,20 @@
     animation: none;
   }
 }
+
+/* Printing a receipt: hide everything except the receipt itself */
+@media print {
+  body.print-receipt * {
+    visibility: hidden;
+  }
+  body.print-receipt .receipt-print,
+  body.print-receipt .receipt-print * {
+    visibility: visible;
+  }
+  body.print-receipt .receipt-print {
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: 80mm;
+    border: none;
+  }
+}

@@ -107,10 +107,26 @@ export const bookAppointmentSchema = z.object({
 });
 export type BookAppointmentInput = z.input<typeof bookAppointmentSchema>;
 
-export const paymentSchema = z.object({
-  amountKobo: z.number().int().positive("Amount must be more than zero"),
-  method: z.enum(["cash", "pos", "bank-transfer", "insurance"]),
-  reference: z.string().trim().max(60).optional(),
+/**
+ * A payment at the till. HMOs and NHIA pay through claims, not here.
+ * POS and bank transfers need the terminal or transfer reference so they can be reconciled.
+ */
+export const paymentSchema = z
+  .object({
+    amountKobo: z.number().int("Whole kobo only").positive("Amount must be more than zero"),
+    method: z.enum(["cash", "pos", "bank-transfer"], { message: "Choose how the patient paid" }),
+    reference: z.string().trim().max(60).optional(),
+  })
+  .refine((p) => p.method === "cash" || (p.reference ?? "").length >= 4, { path: ["reference"], message: "Enter the POS or transfer reference" });
+
+/** Cashier adds a price-list item to a bill (e.g. a medical report or a card replacement). */
+export const invoiceItemSchema = z.object({
+  priceItemId: z.string().min(1, "Choose an item from the price list"),
+  quantity: z.coerce.number().int("Whole numbers only").min(1, "At least 1").max(100),
+});
+
+export const voidReasonSchema = z.object({
+  reason: z.string().trim().min(5, "Give the reason for voiding this bill").max(300),
 });
 export type PaymentInput = z.input<typeof paymentSchema>;
 

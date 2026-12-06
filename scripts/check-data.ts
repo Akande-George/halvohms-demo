@@ -97,7 +97,7 @@ signIn("cashier");
 const invoice = D.getInvoices({ patientId: patient.id }).find((i) => i.encounterId === encounter.id)!;
 const codes = invoice.lines.map((l) => l.code);
 check("invoice has consultation, lab test and drug", codes.includes("CONS-GP") && codes.includes(malariaTest.loinc) && codes.includes("drug-al"), invoice.lines.map((l) => l.description).join(", "));
-D.recordPayment(invoice.id, { amountKobo: Math.floor(D.balanceDue(invoice) / 2), method: "pos" });
+D.recordPayment(invoice.id, { amountKobo: Math.floor(D.balanceDue(invoice) / 2), method: "pos", reference: "POS-448812" });
 check("part payment makes it part-paid", D.getInvoices({ patientId: patient.id }).find((i) => i.id === invoice.id)?.invoiceStatus === "part-paid");
 
 // ─── 3. Access rules ────────────────────────────────────────────────────
@@ -392,6 +392,58 @@ check("doses still due are stopped at discharge", done.doses.filter((d) => d.dos
 check("the discharge summary is in the patient's documents", D.getPatientChart(taj.id).documents.some((d) => d.kind === "discharge-summary" && d.encounterId === stayEnc.id));
 signIn("cashier");
 check("bed-days are on the invoice", D.getPatientChart(taj.id).invoices.some((inv) => inv.lines.some((l) => l.category === "bed")));
+
+// ─── Billing (phase 9) ──────────────────────────────────────────────────
+D.resetDemoData();
+signIn("cashier");
+const desk = D.getBillingDesk();
+check("the billing desk lists bills with a balance, biggest first", desk.bills.length > 0 && desk.bills.every((b, i) => i === 0 || desk.bills[i - 1].balanceKobo >= b.balanceKobo));
+check("seeded payments today fill the till", desk.takings.length > 0 && desk.totals.collectedTodayKobo === desk.takings.reduce((t, r) => t + r.payment.amountKobo, 0));
+const selfPay = desk.bills.find((b) => !b.payerName && b.balanceKobo >= 200_000)!;
+check("there is a self-pay bill to collect", !!selfPay);
+const bill = D.getBillView(selfPay.invoice.id);
+blocked("a POS payment needs the slip reference", () => D.recordPayment(bill.invoice.id, { amountKobo: 100_000, method: "pos" }));
+blocked("HMOs are not paid at the till", () => D.recordPayment(bill.invoice.id, { amountKobo: 100_000, method: "insurance" as "cash" }));
+blocked("a payment cannot be more than the balance", () => D.recordPayment(bill.invoice.id, { amountKobo: bill.balanceKobo + 1, method: "cash" }));
+const part = D.recordPayment(bill.invoice.id, { amountKobo: 100_000, method: "cash" });
+const afterPart = D.getBillView(bill.invoice.id);
+check("a part payment leaves the rest and marks it part paid", afterPart.balanceKobo === bill.balanceKobo - 100_000 && afterPart.invoice.invoiceStatus === "part-paid");
+const receipt = D.getReceipt(part.id);
+check("the receipt shows the hospital, receipt number and balance left", receipt.hospitalName.length > 0 && receipt.payment.receiptNumber.includes("-RCT-") && receipt.balanceAfterKobo === afterPart.balanceKobo);
+blocked("a bill with payments cannot be voided", () => D.voidInvoice(bill.invoice.id, "Raised on the wrong patient"));
+D.recordPayment(bill.invoice.id, { amountKobo: afterPart.balanceKobo, method: "bank-transfer", reference: "TRF-20261206-77" });
+const paid = D.getBillView(bill.invoice.id);
+check("paying the rest marks the bill paid and it leaves the desk", paid.invoice.invoiceStatus === "paid" && paid.balanceKobo === 0 && !D.getBillingDesk().bills.some((b) => b.invoice.id === bill.invoice.id));
+blocked("a paid bill takes no more money", () => D.recordPayment(bill.invoice.id, { amountKobo: 100, method: "cash" }));
+check("the till splits takings by method", D.getBillingDesk().totals.byMethod["bank-transfer"] >= afterPart.balanceKobo);
+const report = D.getPriceList(paid.invoice.facilityId, { search: "report" })[0] ?? D.getPriceList(paid.invoice.facilityId)[0];
+const withItem = D.addInvoiceItem(paid.invoice.id, { priceItemId: report.id, quantity: 1 });
+check("adding an item reopens the balance", withItem.invoiceStatus !== "paid" && D.balanceDue(withItem) > 0);
+const unpaid = D.getBillingDesk().bills.find((b) => b.invoice.paidKobo === 0)!;
+blocked("voiding needs a reason", () => D.voidInvoice(unpaid.invoice.id, "no"));
+D.voidInvoice(unpaid.invoice.id, "Raised on the wrong patient");
+check("a voided bill is kept but owes nothing", D.getBillView(unpaid.invoice.id).invoice.invoiceStatus === "void" && D.getBillView(unpaid.invoice.id).balanceKobo === 0);
+const covered = D.getInvoices().find((i) => i.insuranceShareKobo > 0 && i.lines.some((l) => l.payer === "insurance"));
+check("HMO bills split the HMO share from the patient's co-pay", !!covered && covered.totalKobo === covered.insuranceShareKobo + covered.patientShareKobo);
+blocked("a cashier cannot change prices", () => D.updatePrice(report.id, 500_000));
+signIn("group-super-admin");
+D.setActiveFacility("fac-lag");
+const lagCashier = D.getStaff({ scope: "fac-lag", role: "cashier" })[0];
+const ilrBill = D.getInvoices({ scope: "fac-ilr", outstandingOnly: true })[0];
+D.setActiveFacility("fac-ilr");
+D.updatePrice(report.id, report.priceKobo + 50_000);
+check("an admin can change a price", D.getPriceList(report.facilityId, { search: report.name })[0].priceKobo === report.priceKobo + 50_000);
+const lagPrice = D.getPriceList("fac-lag")[0];
+signIn("cashier");
+blocked("a price from another facility cannot go on this bill", () => D.addInvoiceItem(ilrBill.id, { priceItemId: lagPrice.id, quantity: 1 }));
+if (lagCashier) {
+  D.signInAs(lagCashier.id);
+  blocked("a Lagos cashier cannot open an Ilorin bill", () => D.getBillView(ilrBill.id));
+  blocked("a Lagos cashier cannot take payment on an Ilorin bill", () => D.recordPayment(ilrBill.id, { amountKobo: 100, method: "cash" }));
+  blocked("a Lagos cashier cannot read the Ilorin price list", () => D.getPriceList("fac-ilr"));
+} else check("the seed has a Lagos cashier", false);
+signIn("doctor");
+blocked("a doctor cannot take payments", () => D.recordPayment(ilrBill.id, { amountKobo: 100, method: "cash" }));
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));

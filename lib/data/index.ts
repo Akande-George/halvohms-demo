@@ -42,3 +42,4 @@ export * from "./consultation";
 export * from "./laboratory";
 export * from "./pharmacy-board";
 export * from "./wards";
+export * from "./cashier";

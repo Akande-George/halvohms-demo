@@ -211,6 +211,27 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - Seed: `lib/seed/ward-medicines.ts` charts usual medicines per condition, skipping any the patient is allergic to.
 - New data checks cover the ward rules, double admission, charting, giving and refusing doses, notes, the nurse limits, the facility lock, moving bed and discharge.
 
-## Next: phase 9
+## Phase 9: billing (done, 2026-12-06)
 
-Billing: price list, invoice, part payment, receipts, outstanding balances.
+**What you can try** (sign in as Cashier, open **Billing**)
+
+- **Top tiles**: money collected today (split into cash, POS and transfer), what patients still owe, how many bills have a balance, and the HMO share on today's bills.
+- **Bills to collect**: every bill with something left to pay, biggest first. Search by patient name, MRN or bill number. Each shows how old it is, whether the visit or admission is still open, and who pays (an HMO or "Self-pay").
+- **Open a bill**: charges grouped by department (consultation, lab, drugs, bed and ward ...). Lines the HMO covers are tagged "HMO". Totals show the bill total, the HMO share (collected through claims), what the patient pays, what they have paid, and the balance.
+  - **Take payment**: the amount starts at the full balance; type less for a **part payment**. POS and bank transfers need the reference from the slip. You cannot take more than the balance.
+  - A **receipt** appears straight away, with the hospital, receipt number, method, amount and balance left. **Print** prints only the receipt.
+  - **Add item**: search the price list and add something to the bill (e.g. an ECG). The HMO split is worked out automatically.
+  - **Void bill**: only for bills with no payments, and needs a reason. The bill is kept, marked void.
+- **Today's payments**: the till for today, with a receipt for each payment.
+- **Price list**: the facility's prices by category. Admins can change a price (new bills use it; issued bills keep theirs).
+- On the patient chart, bill numbers now open the bill.
+
+**Behind the scenes**
+
+- `getBillingDesk`, `getBillView` and `getReceipt` in `lib/data/cashier.ts`; `addInvoiceItem` added to `lib/data/billing.ts`.
+- Opening a bill, taking payment, voiding, adding items and reading or changing prices all check the facility. The till no longer accepts "insurance" as a payment method (HMOs pay through claims).
+- New data checks cover part and full payment, receipts, overpaying, references, voiding rules, adding items, price changes and the facility lock.
+
+## Next: phase 10
+
+Insurance: eligibility check, pre-authorisation, claim creation and submission, HMO review (approve, query, reject), reconciliation view.
