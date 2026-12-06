@@ -476,6 +476,8 @@ export interface ServiceRequest extends BaseRecord {
   requestedAt: ISODateTime;
   clinicalNote?: string;
   specimen?: SpecimenInfo;
+  /** Samples the lab turned down (e.g. haemolysed); a new sample is then needed */
+  sampleRejections?: { reason: string; at: ISODateTime; by: ID }[];
   imaging?: ImagingStudyRef;
   /** For referrals: the facility the patient is sent to */
   targetFacilityId?: ID;
@@ -498,6 +500,8 @@ export interface DiagnosticReport extends BaseRecord {
   authorisedBy?: ID;
   authorisedAt?: ISODateTime;
   imaging?: ImagingStudyRef;
+  /** Critical values must be phoned to the clinician before sign-off */
+  criticalCall?: { calledTo: string; note: string; at: ISODateTime; by: ID };
 }
 
 // ─── Medicines ──────────────────────────────────────────────────────────

@@ -58,6 +58,11 @@ export function requireFacility(facilityId?: ID): ID {
   return chosen;
 }
 
+/** Throw unless the record belongs to one of this user's facilities. */
+export function assertFacilityAccess(user: Practitioner, facilityId: ID, what = "This record"): void {
+  if (!allowedFacilityIds(user).includes(facilityId)) throw new PermissionError(`${what} is at a facility you are not assigned to.`);
+}
+
 /** True if the record's facility is inside the list. */
 export function inFacilities(facilityId: ID | null, facilityIds: ID[]): boolean {
   return facilityId !== null && facilityIds.includes(facilityId);

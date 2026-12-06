@@ -41,7 +41,7 @@ const A = {
   book: { label: "Book appointment", description: "Or check someone in", href: "/appointments", icon: CalendarPlus, tone: "violet", ready: true },
   nextPatient: { label: "See next patient", description: "From today's queue", href: "/queue", icon: HeartPulse, tone: "brand", ready: true },
   triage: { label: "Triage", description: "Record vitals", href: "/queue", icon: ClipboardCheck, tone: "ok", ready: true },
-  labQueue: { label: "Lab work list", description: "Collect and enter results", href: "/lab", icon: FlaskConical, tone: "info", ready: false },
+  labQueue: { label: "Lab work list", description: "Collect, enter and sign off", href: "/lab", icon: FlaskConical, tone: "info", ready: true },
   imagingQueue: { label: "Imaging work list", description: "Report studies", href: "/imaging", icon: ScanLine, tone: "violet", ready: false },
   dispense: { label: "Dispense", description: "Prescriptions waiting", href: "/pharmacy", icon: Pill, tone: "ok", ready: false },
   wards: { label: "Ward and beds", description: "Admit, transfer, discharge", href: "/wards", icon: BedDouble, tone: "violet", ready: false },

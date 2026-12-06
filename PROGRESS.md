@@ -152,6 +152,27 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - The referral dialog now takes a small "visit to refer" object, so the queue and the consultation screen share it.
 - New data checks run a full consultation: note, diagnosis, lab and imaging orders, the allergy override, the duplicate warning, the pharmacy queue, and a read-only finished visit.
 
-## Next: phase 6
+## Phase 5 follow-up: privacy fix (2026-12-06)
 
-Laboratory: work list, sample collection, result entry with LOINC units and reference ranges, abnormal and critical flags, and authorising results (which then show on the chart and the consultation).
+- The consultation screen now follows the same "other branches' records" rule as the chart (`lib/data/visibility.ts`), and a visit at another branch cannot be opened by its link.
+
+## Phase 6: laboratory (done, 2026-12-06)
+
+**What you can try** (sign in as Lab scientist, open **Laboratory**)
+
+- Work list in four tabs: **To collect**, **To test**, **To sign off**, **Signed off today**, each with a count. Stat and urgent tests come first; tests past their turnaround time are marked.
+- **Collect sample** labels it with a barcode. **Reject sample** (haemolysed, clotted, too little…) sends it back to "To collect" with the reason shown.
+- **Enter result**: number with its UCUM unit and normal range, or pick from options (e.g. malaria parasite: Not seen, Seen +…). The flag (high, low, critical, abnormal) shows as you type.
+- **Review and sign off**: a critical value (e.g. haemoglobin 5.8 g/dL) cannot be signed off until you record who you phoned and what was said.
+- A scientist whose licence has expired (the Offa scientist in the demo) can still collect and enter, but not sign off.
+- Results appear on the doctor's consultation screen next to each order (marked "not yet signed off" until final) and on the patient chart, with the critical call shown.
+
+**Behind the scenes**
+
+- `getLabWorklist` in `lib/data/laboratory.ts`; `rejectSample` and the sign-off rules in `lib/data/orders.ts`.
+- Every lab and imaging step now checks the order is at one of the user's facilities.
+- New data checks cover the whole lab flow, the facility lock and the licence rule.
+
+## Next: phase 7
+
+Pharmacy: prescription queue, dispensing by batch (earliest expiry first), stock by batch and expiry, low-stock alerts.

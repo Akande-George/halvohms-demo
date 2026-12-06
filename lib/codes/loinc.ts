@@ -177,6 +177,16 @@ export function interpret(test: LabTest, value: number | string): Interpretation
   return "N";
 }
 
+/** A reference range as text: "3.5 – 5.1", "< 200", "> 60", or the range's own wording. */
+export function rangeLabel(range: ReferenceRange | undefined): string {
+  if (!range) return "";
+  if (range.text) return range.text;
+  if (range.low !== undefined && range.high !== undefined) return `${range.low} – ${range.high}`;
+  if (range.high !== undefined) return `< ${range.high}`;
+  if (range.low !== undefined) return `> ${range.low}`;
+  return "";
+}
+
 /** Same idea for vital signs. */
 export function interpretVital(key: VitalSignKey, value: number): Interpretation | undefined {
   const range: ReferenceRange = VITAL_SIGNS[key].range;

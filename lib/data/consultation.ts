@@ -30,6 +30,8 @@ export interface Consultation {
   vitals: Observation[];
   diagnoses: Condition[];
   orders: ServiceRequest[];
+  /** Lab results for this visit's orders (preliminary or final), keyed by order id */
+  results: Record<ID, Observation>;
   prescriptions: MedicationRequest[];
   /** Active diagnoses from earlier visits */
   history: Condition[];
@@ -73,6 +75,14 @@ export function getConsultation(encounterId: ID): Consultation {
       .sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt)),
     diagnoses: thisVisit(conditions),
     orders: thisVisit(activeOnly(listRecords("serviceRequests"))).filter((r) => r.category === "laboratory" || r.category === "imaging"),
+    // Results only for roles that may see them (doctors and specialists can)
+    results: can(user.role, "lab-results", "view")
+      ? Object.fromEntries(
+          thisVisit(activeOnly(listRecords("observations")))
+            .filter((o) => o.category === "laboratory" && o.serviceRequestId)
+            .map((o) => [o.serviceRequestId!, o]),
+        )
+      : {},
     prescriptions: thisVisit(medicines),
     history: conditions.filter((c) => c.encounterId !== encounterId && c.clinicalStatus === "active"),
     // Still being taken: not yet dispensed, or the course has not ended

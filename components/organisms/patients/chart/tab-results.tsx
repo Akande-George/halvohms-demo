@@ -67,6 +67,7 @@ export function ResultsTab({ chart }: { chart: PatientChart }) {
               <StatusBadge tone={report.reportStatus === "final" ? "ok" : "warn"}>{report.reportStatus === "final" ? "Final" : report.reportStatus === "amended" ? "Amended" : "Preliminary"}</StatusBadge>
               {abnormal && <StatusBadge tone="warn">Has abnormal values</StatusBadge>}
               {report.authorisedBy && <span>Signed off by {chart.names[report.authorisedBy]}</span>}
+              {report.criticalCall && <StatusBadge tone="danger">Critical value phoned to {report.criticalCall.calledTo}</StatusBadge>}
               {report.imaging && <span>Accession <CodeChip>{report.imaging.accessionNumber}</CodeChip></span>}
             </div>
             {observations.length > 0 && (

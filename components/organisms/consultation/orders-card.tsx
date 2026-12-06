@@ -5,9 +5,11 @@ import { FlaskConical } from "lucide-react";
 import { IMAGING_TESTS, cancelOrder, orderImaging, orderLabTest, searchLabTests, type Consultation } from "@/lib/data";
 import { useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
-import type { RequestPriority } from "@/lib/types";
+import { unitLabel } from "@/lib/codes/loinc";
+import type { Observation, RequestPriority } from "@/lib/types";
 import { formatNairaWhole } from "@/lib/utils/money";
 import { CodeChip } from "@/components/atoms/code-chip";
+import { ResultFlag } from "@/components/atoms/result-flag";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { CodeSearch } from "@/components/molecules/code-search";
@@ -22,6 +24,18 @@ const PRIORITIES = [
   { value: "urgent", label: "Urgent" },
   { value: "stat", label: "Immediately (stat)" },
 ];
+
+/** The result next to its order, e.g. "6.2 g/dL  Low  (preliminary)". */
+function ResultValue({ observation: o }: { observation: Observation }) {
+  const value = o.valueQuantity ? `${o.valueQuantity.value} ${unitLabel(o.valueQuantity.unit)}` : o.valueString;
+  return (
+    <span className="flex items-center gap-2">
+      <span className="font-mono text-sm font-semibold tabular-nums">{value}</span>
+      <ResultFlag flag={o.interpretation} />
+      {o.observationStatus !== "final" && <span className="text-xs text-muted-foreground">(not yet signed off)</span>}
+    </span>
+  );
+}
 
 /**
  * Lab tests (LOINC) and imaging (CPT, with an accession number for PACS).
@@ -64,6 +78,7 @@ export function OrdersCard({ consultation }: { consultation: Consultation }) {
                   {o.category === "imaging" ? `Imaging${o.imaging ? ` · accession ${o.imaging.accessionNumber}` : ""}` : "Laboratory"}
                 </span>
               </span>
+              {consultation.results[o.id] && <ResultValue observation={consultation.results[o.id]} />}
               {o.priority !== "routine" && <StatusBadge tone="danger">{o.priority === "stat" ? "Stat" : "Urgent"}</StatusBadge>}
               <StatusBadge tone={ORDER_STAGE[o.stage].tone}>{ORDER_STAGE[o.stage].label}</StatusBadge>
               {consultation.canWrite && o.stage === "ordered" && (

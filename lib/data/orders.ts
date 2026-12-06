@@ -11,8 +11,8 @@ import type { DiagnosticReport, FacilityScope, ID, ImagingStudyRef, Observation,
 import { findLabTest, interpret, labCoding } from "@/lib/codes/loinc";
 import { findImagingTest, imagingCoding } from "@/lib/codes/procedures";
 import { pad } from "@/lib/utils/ids";
-import { nowIso } from "@/lib/utils/time";
-import { assertCan, inFacilities, resolveScope } from "./access";
+import { lagosDate, nowIso } from "@/lib/utils/time";
+import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { postCharge, reverseCharge } from "./billing";
 import { loadEncounter } from "./encounters";
@@ -106,6 +106,7 @@ function loadRequest(id: ID): ServiceRequest {
 export function cancelOrder(id: ID, reason: string): ServiceRequest {
   const request = loadRequest(id);
   const user = assertCan(request.category === "imaging" ? "imaging" : "lab-orders", "create");
+  assertFacilityAccess(user, request.facilityId, "This order");
   if (request.stage !== "ordered") throw new RuleError("Only orders that have not been started can be cancelled.");
   reverseCharge("ServiceRequest", id, user.id, "order cancelled");
   logAudit({ action: "status-change", resourceType: "ServiceRequest", resourceId: id, patientId: request.patientId, facilityId: request.facilityId, reason, summary: `Cancelled ${request.code.display}` });
@@ -141,6 +142,7 @@ export function getImagingQueue(filter: { scope?: FacilityScope; stages?: OrderS
 export function collectSample(id: ID): ServiceRequest {
   const user = assertCan("lab-orders", "update");
   const request = loadRequest(id);
+  assertFacilityAccess(user, request.facilityId, "This order");
   if (request.category !== "laboratory" || request.stage !== "ordered") throw new RuleError("A sample can only be collected for a new lab order.");
   const test = findLabTest(request.code.code)!;
   const count = listRecords("serviceRequests").filter((r) => r.specimen).length;
@@ -155,6 +157,27 @@ export function collectSample(id: ID): ServiceRequest {
 }
 
 /**
+ * The sample cannot be used (haemolysed, clotted, wrong tube, unlabelled).
+ * The order goes back to "ordered" so a new sample is taken; the reason is kept.
+ */
+export function rejectSample(id: ID, reason: string): ServiceRequest {
+  const user = assertCan("lab-orders", "update");
+  const request = loadRequest(id);
+  assertFacilityAccess(user, request.facilityId, "This order");
+  if (request.category !== "laboratory" || (request.stage !== "sample-collected" && request.stage !== "in-progress")) throw new RuleError("Only a collected sample can be rejected.");
+  if (reason.trim().length < 3) throw new RuleError("Say why the sample was rejected.");
+  const rejection = { reason: reason.trim(), at: nowIso(), by: user.id };
+  const updated = updateRecord(
+    "serviceRequests",
+    id,
+    { stage: "ordered", specimen: undefined, sampleRejections: [...(request.sampleRejections ?? []), rejection] },
+    user.id,
+  );
+  logAudit({ action: "status-change", resourceType: "ServiceRequest", resourceId: id, patientId: request.patientId, facilityId: request.facilityId, reason, summary: `Sample rejected for ${request.code.display}` });
+  return updated;
+}
+
+/**
  * Enter a result. It is "preliminary" until someone authorises it, so the
  * doctor sees it is not final. The abnormal flag is worked out from the
  * LOINC test's reference range.
@@ -162,10 +185,12 @@ export function collectSample(id: ID): ServiceRequest {
 export function enterLabResult(id: ID, value: number | string, comment?: string): { observation: Observation; report: DiagnosticReport } {
   const user = assertCan("lab-results", "create");
   const request = loadRequest(id);
+  assertFacilityAccess(user, request.facilityId, "This order");
   if (request.category !== "laboratory") throw new RuleError("This is not a lab order.");
   if (request.stage !== "sample-collected" && request.stage !== "in-progress") throw new RuleError("Collect the sample before entering a result.");
   const test = findLabTest(request.code.code)!;
-  if (test.resultType === "numeric" && Number.isNaN(Number(value))) throw new RuleError("Enter a number.");
+  if (test.resultType === "numeric" && (String(value).trim() === "" || Number.isNaN(Number(value)))) throw new RuleError("Enter a number.");
+  if (test.resultType === "numeric" && Number(value) < 0) throw new RuleError("A result cannot be negative.");
   if (test.resultType === "coded" && !test.options?.includes(String(value))) throw new RuleError(`Choose one of: ${test.options?.join(", ")}`);
 
   const observation = insertRecord(
@@ -222,6 +247,7 @@ export function enterLabResult(id: ID, value: number | string, comment?: string)
 export function recordImagingReport(id: ID, conclusion: string): DiagnosticReport {
   const user = assertCan("imaging", "update");
   const request = loadRequest(id);
+  assertFacilityAccess(user, request.facilityId, "This order");
   if (request.category !== "imaging" || (request.stage !== "ordered" && request.stage !== "in-progress")) throw new RuleError("This imaging order is not waiting for a report.");
   if (conclusion.trim().length < 10) throw new RuleError("Write the findings and conclusion.");
   const random = () => Math.floor(Math.random() * 900_000_000 + 100_000_000);
@@ -251,25 +277,57 @@ export function recordImagingReport(id: ID, conclusion: string): DiagnosticRepor
 
 // ─── Sign-off (both) ────────────────────────────────────────────────────
 
-/** Sign off a result: report and observations become "final" and the doctor can act on it. */
-export function authoriseResult(id: ID): DiagnosticReport {
+/** Values the lab must phone through to the clinician before signing off. */
+export const CRITICAL_FLAGS = ["LL", "HH"] as const;
+
+export interface AuthoriseOptions {
+  /** Required when a value is critical: who was phoned, and what was said */
+  criticalCall?: { calledTo: string; note: string };
+}
+
+/**
+ * Sign off a result: report and observations become "final" and the doctor
+ * can act on it. Two safety rules:
+ *  - the person signing must hold a current professional licence;
+ *  - a critical value must first be phoned to the clinician, and that call recorded.
+ */
+export function authoriseResult(id: ID, options: AuthoriseOptions = {}): DiagnosticReport {
   const request = loadRequest(id);
   const user = assertCan(request.category === "imaging" ? "imaging" : "lab-results", "approve");
+  assertFacilityAccess(user, request.facilityId, "This order");
   if (request.stage !== "resulted") throw new RuleError("Only entered results can be authorised.");
+  if (user.licence && user.licence.expiryDate < lagosDate()) {
+    throw new RuleError(`Your ${user.licence.regulator} licence expired on ${user.licence.expiryDate}. Renew it before signing off results.`);
+  }
   const report = activeOnly(listRecords("diagnosticReports")).find((r) => r.serviceRequestId === id);
   if (!report) throw new NotFoundError("Report for order", id);
+  const observations = report.resultObservationIds.map((o) => findRecord("observations", o)).filter((o): o is Observation => !!o);
+  const critical = observations.some((o) => o.interpretation === "LL" || o.interpretation === "HH");
+  const call = options.criticalCall;
+  if (critical && (!call || call.calledTo.trim().length < 3 || call.note.trim().length < 5)) {
+    throw new RuleError("This result is critical. Phone the doctor, then record who you spoke to and what was said.");
+  }
   const at = nowIso();
-  for (const obsId of report.resultObservationIds) updateRecord("observations", obsId, { observationStatus: "final" }, user.id);
-  const updated = updateRecord("diagnosticReports", report.id, { reportStatus: "final", authorisedBy: user.id, authorisedAt: at }, user.id);
+  for (const obs of observations) updateRecord("observations", obs.id, { observationStatus: "final" }, user.id);
+  const updated = updateRecord(
+    "diagnosticReports",
+    report.id,
+    { reportStatus: "final", authorisedBy: user.id, authorisedAt: at, criticalCall: critical && call ? { calledTo: call.calledTo.trim(), note: call.note.trim(), at, by: user.id } : undefined },
+    user.id,
+  );
   updateRecord("serviceRequests", id, { stage: "authorised" }, user.id);
-  logAudit({ action: "status-change", resourceType: "DiagnosticReport", resourceId: report.id, patientId: request.patientId, facilityId: request.facilityId, summary: `Authorised ${request.code.display}` });
+  logAudit({
+    action: "status-change", resourceType: "DiagnosticReport", resourceId: report.id, patientId: request.patientId, facilityId: request.facilityId,
+    summary: `Authorised ${request.code.display}${critical ? " (critical value phoned to " + call!.calledTo.trim() + ")" : ""}`,
+  });
   return updated;
 }
 
 /** Results and report for one order (for the result entry and review screens). */
 export function getOrderDetail(id: ID): { request: ServiceRequest; report?: DiagnosticReport; observations: Observation[] } {
   const request = loadRequest(id);
-  assertCan(request.category === "imaging" ? "imaging" : "lab-orders", "view");
+  const user = assertCan(request.category === "imaging" ? "imaging" : "lab-orders", "view");
+  assertFacilityAccess(user, request.facilityId, "This order");
   const report = activeOnly(listRecords("diagnosticReports")).find((r) => r.serviceRequestId === id);
   const observations = report ? report.resultObservationIds.map((o) => findRecord("observations", o)!).filter(Boolean) : [];
   return { request, report, observations };

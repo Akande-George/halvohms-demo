@@ -233,6 +233,56 @@ D.withdrawConsent(share.id);
 D.signInAs(ilrDoctor.id);
 check("after sharing is withdrawn, the Lagos diagnosis is hidden", !lagosProblem(D.getConsultation(visit.encounter.id)));
 
+// ─── Laboratory (phase 6) ───────────────────────────────────────────────
+D.resetDemoData();
+signIn("front-desk");
+const labDoc = D.getBookingOptions().doctors[0];
+const labVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, practitionerId: labDoc.id, departmentId: labDoc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Tiredness and dizziness" });
+D.signInAs(labDoc.id);
+D.startConsultation(labVisit.encounter.id);
+const hb = D.orderLabTest(labVisit.encounter.id, "718-7", { priority: "stat" });
+const mp = D.orderLabTest(labVisit.encounter.id, "32700-7");
+signIn("lab-scientist");
+const labItem = (id: string) => D.getLabWorklist().find((i) => i.request.id === id);
+check("a stat test is first on the collection list", D.getLabWorklist().filter((i) => i.step === "collect")[0]?.request.priority === "stat");
+blocked("a result cannot be entered before the sample is collected", () => D.enterLabResult(hb.id, 6));
+D.collectSample(hb.id);
+check("a collected sample gets a barcode", !!labItem(hb.id)?.request.specimen?.barcode, labItem(hb.id)?.request.specimen?.barcode);
+D.rejectSample(hb.id, "Haemolysed");
+check("a rejected sample goes back to collection, with the reason", labItem(hb.id)?.step === "collect" && labItem(hb.id)?.request.sampleRejections?.[0]?.reason === "Haemolysed");
+D.collectSample(hb.id);
+blocked("a result that is not a number is refused", () => D.enterLabResult(hb.id, "abc"));
+D.enterLabResult(hb.id, 5.8);
+check("haemoglobin 5.8 g/dL is flagged critical low", labItem(hb.id)?.observation?.interpretation === "LL" && labItem(hb.id)?.step === "authorise");
+blocked("a critical result cannot be signed off without recording the call", () => D.authoriseResult(hb.id));
+D.authoriseResult(hb.id, { criticalCall: { calledTo: "Dr on duty", note: "Value read back and confirmed; transfusion being arranged" } });
+check("the signed-off result keeps the call record", labItem(hb.id)?.step === "done" && !!labItem(hb.id)?.report?.criticalCall);
+D.collectSample(mp.id);
+D.enterLabResult(mp.id, "Seen ++");
+check("malaria parasites seen is flagged abnormal", labItem(mp.id)?.observation?.interpretation === "A");
+D.signInAs(labDoc.id);
+const labConsult = D.getConsultation(labVisit.encounter.id);
+check("the doctor sees the signed-off Hb as final", labConsult.results[hb.id]?.observationStatus === "final");
+check("the doctor sees the malaria result marked not yet signed off", labConsult.results[mp.id]?.observationStatus === "preliminary");
+check("the chart shows the Hb result with the call", D.getPatientChart(STORY_ID_TAJUDEEN).results.some((r) => r.report.serviceRequestId === hb.id && !!r.report.criticalCall));
+// Facility lock and licence rule
+signIn("group-super-admin");
+const lagosScientist = D.getStaff({ scope: "fac-lag", role: "lab-scientist" })[0];
+const offaScientist = D.getStaff({ scope: "fac-ofa", role: "lab-scientist" })[0];
+D.signInAs(lagosScientist.id);
+blocked("a Lagos lab scientist cannot work on an Ilorin sample", () => D.collectSample(mp.id));
+signIn("group-super-admin");
+D.setActiveFacility("fac-ofa");
+const offaDoc = D.getBookingOptions("fac-ofa").doctors[0];
+const offaVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, practitionerId: offaDoc.id, departmentId: offaDoc.departmentId ?? D.getBookingOptions("fac-ofa").departments[0].id, reason: "Fever" });
+D.signInAs(offaDoc.id);
+D.startConsultation(offaVisit.encounter.id);
+const offaTest = D.orderLabTest(offaVisit.encounter.id, "2345-7");
+D.signInAs(offaScientist.id);
+D.collectSample(offaTest.id);
+D.enterLabResult(offaTest.id, 6.1);
+blocked("a scientist with an expired licence cannot sign off", () => D.authoriseResult(offaTest.id));
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

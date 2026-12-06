@@ -24,7 +24,7 @@ export interface PatientBrief {
   hasAllergies: boolean;
 }
 
-function brief(patient: Patient, facilityId: ID): PatientBrief {
+export function patientBrief(patient: Patient, facilityId: ID): PatientBrief {
   return {
     id: patient.id,
     name: patientName(patient),
@@ -60,7 +60,7 @@ export function getAppointmentBook(filter: { date?: string; scope?: FacilityScop
     return [
       {
         appointment,
-        patient: brief(patient, appointment.facilityId),
+        patient: patientBrief(patient, appointment.facilityId),
         doctorName: nameOfStaff(appointment.practitionerId),
         departmentName: nameOfDepartment(appointment.departmentId),
         facilityName: nameOfFacility(appointment.facilityId),
@@ -112,7 +112,7 @@ export function getQueueBoard(filter: { scope?: FacilityScope; practitionerId?: 
     return {
       appointment,
       encounter,
-      patient: brief(patient, appointment.facilityId),
+      patient: patientBrief(patient, appointment.facilityId),
       stage: stageOf(encounter),
       waitingMinutes,
       doctorName: nameOfStaff(encounter.practitionerId),
@@ -140,7 +140,7 @@ export function getReferralInbox(scope?: FacilityScope): ReferralRow[] {
     return [
       {
         referral,
-        patient: brief(patient, referral.targetFacilityId ?? referral.facilityId),
+        patient: patientBrief(patient, referral.targetFacilityId ?? referral.facilityId),
         fromFacility: nameOfFacility(referral.facilityId),
         referredBy: nameOfStaff(referral.requesterId),
       },

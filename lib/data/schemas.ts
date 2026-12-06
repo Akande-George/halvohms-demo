@@ -153,6 +153,24 @@ export const leaveRequestSchema = z
   .refine((v) => v.endDate >= v.startDate, { message: "End date must be on or after the start date", path: ["endDate"] });
 export type LeaveRequestInput = z.input<typeof leaveRequestSchema>;
 
+/** Lab result entry. The data layer also checks the value against the test (number or one of its options). */
+export const labResultSchema = z.object({
+  value: z.string().trim().min(1, "Enter the result"),
+  comment: z.string().trim().max(500, "Keep the comment under 500 characters").optional(),
+});
+export type LabResultInput = z.input<typeof labResultSchema>;
+
+export const sampleRejectionSchema = z.object({
+  reason: requiredText("Reason", 200),
+});
+
+/** Critical values: the call to the clinician must be recorded before sign-off. */
+export const criticalCallSchema = z.object({
+  calledTo: z.string().trim().min(3, "Who did you speak to?"),
+  note: z.string().trim().min(5, "Say what was agreed, e.g. value read back and confirmed"),
+});
+export type CriticalCallInput = z.input<typeof criticalCallSchema>;
+
 export const breakGlassSchema = z.object({
   reason: z.string().trim().min(10, "Give a clear reason (at least 10 characters)").max(500),
 });
