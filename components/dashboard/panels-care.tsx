@@ -1,0 +1,122 @@
+"use client";
+
+/** Dashboard lists for clinical and diagnostic roles. Each reads only what the role may see. */
+import type { FacilityScope } from "@/lib/types";
+import { getImagingQueue, getInpatients, getLabQueue, getPatientLabel, getPrescriptionQueue, getQueue, getTheatreSchedule, mrnAt, patientName } from "@/lib/data";
+import { findProcedure } from "@/lib/codes/procedures";
+import { useData } from "@/lib/hooks/use-data";
+import { formatDateTime, lagosDate } from "@/lib/utils/time";
+import { Badge, Code, type Tone } from "@/components/ui/badge";
+import { ListPanel } from "./list-panel";
+
+const LIMIT = 6;
+
+const QUEUE_STATUS: Record<string, { label: string; tone: Tone }> = {
+  arrived: { label: "Waiting for triage", tone: "warn" },
+  triaged: { label: "Ready for doctor", tone: "brand" },
+  "in-progress": { label: "With doctor", tone: "ok" },
+  planned: { label: "Planned", tone: "neutral" },
+};
+
+export function QueuePanel({ scope }: { scope: FacilityScope }) {
+  const { data, error } = useData(() => getQueue({ scope }), [scope]);
+  const rows = data?.slice(0, LIMIT).map(({ appointment, encounter, patient, waitingMinutes }) => ({
+    id: appointment.id,
+    primary: (
+      <span className="flex items-center gap-2">
+        <span className="font-mono text-xs text-ink-faint">#{appointment.queueNumber}</span>
+        <span className="font-medium">{patientName(patient)}</span>
+        {encounter.class === "EMER" && <Badge tone="danger">Emergency</Badge>}
+      </span>
+    ),
+    secondary: (
+      <>
+        <Code>{mrnAt(patient, encounter.facilityId)}</Code> {encounter.reason} · waiting {waitingMinutes} min
+      </>
+    ),
+    aside: <Badge tone={QUEUE_STATUS[encounter.encounterStatus]?.tone ?? "neutral"}>{QUEUE_STATUS[encounter.encounterStatus]?.label ?? encounter.encounterStatus}</Badge>,
+  }));
+  return <ListPanel title="Today's queue" description="Emergencies first, then by queue number" rows={rows} error={error} empty="Nobody is waiting" more={(data?.length ?? 0) - LIMIT} />;
+}
+
+const PRIORITY_TONE: Record<string, Tone> = { stat: "danger", urgent: "warn", routine: "neutral" };
+
+export function OrdersPanel({ scope, category }: { scope: FacilityScope; category: "laboratory" | "imaging" }) {
+  const { data, error } = useData(() => (category === "laboratory" ? getLabQueue({ scope }) : getImagingQueue({ scope })), [scope, category]);
+  const rows = data?.slice(0, LIMIT).map((r) => {
+    const p = getPatientLabel(r.patientId, r.facilityId);
+    return {
+      id: r.id,
+      primary: <span className="font-medium">{r.code.display}</span>,
+      secondary: (
+        <>
+          {p.name} <Code>{p.mrn}</Code> · ordered {formatDateTime(r.requestedAt)}
+        </>
+      ),
+      aside: (
+        <span className="flex gap-1.5">
+          {r.priority !== "routine" && <Badge tone={PRIORITY_TONE[r.priority]}>{r.priority === "stat" ? "STAT" : "Urgent"}</Badge>}
+          <Badge>{r.stage.replace("-", " ")}</Badge>
+        </span>
+      ),
+    };
+  });
+  return (
+    <ListPanel
+      title={category === "laboratory" ? "Lab work list" : "Imaging work list"}
+      description="Most urgent first"
+      rows={rows}
+      error={error}
+      empty="Nothing waiting"
+      more={(data?.length ?? 0) - LIMIT}
+    />
+  );
+}
+
+export function PrescriptionsPanel({ scope }: { scope: FacilityScope }) {
+  const { data, error } = useData(() => getPrescriptionQueue(scope), [scope]);
+  const rows = data?.slice(0, LIMIT).map(({ request, remaining, inStock }) => {
+    const p = getPatientLabel(request.patientId, request.facilityId);
+    return {
+      id: request.id,
+      primary: (
+        <span className="font-medium">
+          {request.genericName} {request.strength}
+        </span>
+      ),
+      secondary: `${p.name} · ${request.dose} ${request.frequency} for ${request.durationDays} days`,
+      aside: inStock < remaining ? <Badge tone="danger">Short: {inStock} in stock</Badge> : <Badge tone="brand">{remaining} to give</Badge>,
+    };
+  });
+  return <ListPanel title="Prescriptions waiting" description="Oldest first" rows={rows} error={error} empty="All prescriptions dispensed" more={(data?.length ?? 0) - LIMIT} />;
+}
+
+export function InpatientsPanel({ scope }: { scope: FacilityScope }) {
+  const { data, error } = useData(() => getInpatients(scope), [scope]);
+  const rows = data?.slice(0, LIMIT).map((e) => {
+    const p = getPatientLabel(e.patientId, e.facilityId);
+    return {
+      id: e.id,
+      primary: <span className="font-medium">{p.name}</span>,
+      secondary: e.hospitalisation?.admissionReason,
+      aside: <span className="text-xs text-ink-soft">since {formatDateTime(e.hospitalisation?.admittedAt)}</span>,
+    };
+  });
+  return <ListPanel title="Admitted patients" rows={rows} error={error} empty="No patients admitted" more={(data?.length ?? 0) - LIMIT} />;
+}
+
+export function TheatrePanel({ scope }: { scope: FacilityScope }) {
+  const today = lagosDate();
+  const { data, error } = useData(() => getTheatreSchedule({ scope }).filter((b) => b.scheduledStart.slice(0, 10) >= today && b.bookingStatus !== "cancelled"), [scope, today]);
+  const rows = data?.slice(0, LIMIT).map((b) => {
+    const p = getPatientLabel(b.patientId, b.facilityId);
+    const open = b.preOpChecklist.filter((i) => !i.done).length;
+    return {
+      id: b.id,
+      primary: <span className="font-medium">{findProcedure(b.procedureId)?.name}</span>,
+      secondary: `${p.name} · ${b.theatreName} · ${formatDateTime(b.scheduledStart)}`,
+      aside: open > 0 ? <Badge tone="warn">{open} pre-op checks open</Badge> : <Badge tone="ok">Ready</Badge>,
+    };
+  });
+  return <ListPanel title="Theatre list" description="Today and coming up" rows={rows} error={error} empty="No operations booked" />;
+}

@@ -1,0 +1,88 @@
+/**
+ * Sidebar menu. Each item names the permission resource it needs, so the
+ * sidebar only shows what the signed-in role may open.
+ * `ready: false` items are modules coming in a later phase: shown greyed out.
+ */
+import type { LucideIcon } from "lucide-react";
+import {
+  BedDouble,
+  Boxes,
+  Building2,
+  CalendarClock,
+  CalendarRange,
+  ChartColumn,
+  ClipboardList,
+  FlaskConical,
+  IdCard,
+  LayoutDashboard,
+  Pill,
+  Receipt,
+  Route,
+  ScanLine,
+  Scissors,
+  ScrollText,
+  ShieldCheck,
+  UserCog,
+  Users,
+} from "lucide-react";
+import type { Resource } from "@/lib/permissions";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  resource: Resource;
+  icon: LucideIcon;
+  ready: boolean;
+}
+
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+export const NAV: NavGroup[] = [
+  {
+    label: "Overview",
+    items: [
+      { label: "Dashboard", href: "/dashboard", resource: "dashboard", icon: LayoutDashboard, ready: true },
+      { label: "Guided journey", href: "/journey", resource: "dashboard", icon: Route, ready: false },
+      { label: "My tasks", href: "/tasks", resource: "tasks", icon: ClipboardList, ready: true },
+    ],
+  },
+  {
+    label: "Patient care",
+    items: [
+      { label: "Patients", href: "/patients", resource: "patients", icon: Users, ready: false },
+      { label: "Appointments and queue", href: "/queue", resource: "queue", icon: CalendarClock, ready: false },
+      { label: "Laboratory", href: "/lab", resource: "lab-orders", icon: FlaskConical, ready: false },
+      { label: "Imaging", href: "/imaging", resource: "imaging", icon: ScanLine, ready: false },
+      { label: "Pharmacy", href: "/pharmacy", resource: "dispensing", icon: Pill, ready: false },
+      { label: "Wards and beds", href: "/wards", resource: "inpatient", icon: BedDouble, ready: false },
+      { label: "Theatre", href: "/theatre", resource: "theatre", icon: Scissors, ready: false },
+    ],
+  },
+  {
+    label: "Finance",
+    items: [
+      { label: "Billing", href: "/billing", resource: "billing", icon: Receipt, ready: false },
+      { label: "Insurance and claims", href: "/insurance", resource: "claims", icon: ShieldCheck, ready: false },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { label: "Inventory", href: "/inventory", resource: "inventory", icon: Boxes, ready: false },
+      { label: "Staff and HR", href: "/hr", resource: "hr", icon: IdCard, ready: false },
+      { label: "Roster and on-call", href: "/roster", resource: "roster", icon: CalendarRange, ready: false },
+    ],
+  },
+  {
+    label: "Group admin",
+    items: [
+      { label: "Facilities", href: "/admin/facilities", resource: "facilities", icon: Building2, ready: false },
+      { label: "Users and roles", href: "/admin/users", resource: "users", icon: UserCog, ready: false },
+      { label: "Reports", href: "/reports", resource: "reports", icon: ChartColumn, ready: false },
+      { label: "Audit log", href: "/admin/audit", resource: "audit-log", icon: ScrollText, ready: false },
+    ],
+  },
+];

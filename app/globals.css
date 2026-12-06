@@ -1,26 +1,75 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Theme: a calm "chart paper" look.
+ * Warm off-white background, deep teal for actions, amber only for the
+ * demo banner and warnings. All text colours pass WCAG AA on their backgrounds.
+ */
+@theme {
+  --color-paper: #f6f4ef;
+  --color-surface: #ffffff;
+  --color-sunken: #efece5;
+  --color-line: #dcd8cf;
+  --color-line-strong: #c4bfb3;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-ink: #12201f;
+  --color-ink-soft: #46524f;
+  --color-ink-faint: #6b7572;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-brand: #0b6b5d;
+  --color-brand-strong: #084f45;
+  --color-brand-tint: #e2efeb;
+
+  --color-amber: #f0b429;
+  --color-amber-tint: #fdf3dc;
+  --color-amber-ink: #7a4d00;
+
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+  --color-ok: #1e7a3c;
+  --color-ok-tint: #e5f4e9;
+
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-display: var(--font-fraunces), Georgia, serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1; /* numbers line up in tables and tiles */
+}
+
+/* Faint chart-paper grid, used on the landing page */
+.chart-paper {
+  background-image:
+    linear-gradient(to right, rgb(18 32 31 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(18 32 31 / 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Gentle staggered entrance for cards */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.35s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }

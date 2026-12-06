@@ -75,3 +75,13 @@ export function daysUntil(date: ISODate | ISODateTime, from: Date = new Date()):
   const target = date.length === 10 ? new Date(`${date}T00:00:00+01:00`) : new Date(date);
   return Math.floor((target.getTime() - from.getTime()) / 86_400_000);
 }
+
+/** Hour of the day (0–23) in Lagos. */
+export function lagosHour(value: Date = new Date()): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, hour: "2-digit", hour12: false }).format(value)) % 24;
+}
+
+/** "Sunday 6 December 2026" in Lagos time. */
+export function formatLongDate(value: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(value);
+}

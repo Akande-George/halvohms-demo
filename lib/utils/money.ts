@@ -34,3 +34,10 @@ export function sumKobo(amounts: Kobo[]): Kobo {
 export function percentOf(kobo: Kobo, percent: number): Kobo {
   return Math.round((kobo * percent) / 100);
 }
+
+const wholeNairaFormat = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
+
+/** 250000 → "₦2,500" (for dashboard tiles, where kobo is noise) */
+export function formatNairaWhole(kobo: Kobo): string {
+  return wholeNairaFormat.format(Math.round(kobo / 100));
+}

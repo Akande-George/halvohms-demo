@@ -293,3 +293,36 @@ export function mergePatientInto(duplicateId: ID, keepId: ID, reason: string): P
   logAudit({ action: "status-change", resourceType: "Patient", resourceId: duplicateId, patientId: duplicateId, reason, summary: `Merged duplicate record into ${keep.mpiId}` });
   return archived;
 }
+
+// ─── Short labels for lists ─────────────────────────────────────────────
+
+export interface PatientLabel {
+  id: ID;
+  name: string;
+  mpiId: string;
+  /** MRN at the facility asked for (or the first one) */
+  mrn?: string;
+  gender: Patient["gender"];
+  birthDate: string;
+  /** False when the user may not see this patient: the name is hidden */
+  visible: boolean;
+}
+
+/**
+ * Just enough to show a patient in a work list (lab queue, claims, beds).
+ * Not audited per row: opening the record with getPatient() is.
+ */
+export function getPatientLabel(patientId: ID, facilityId?: ID): PatientLabel {
+  const patient = findRecord("patients", patientId);
+  if (!patient) return { id: patientId, name: "Unknown patient", mpiId: "", gender: "unknown", birthDate: "", visible: false };
+  const visible = canAccessPatient(requireUser(), patient);
+  return {
+    id: patient.id,
+    name: visible ? patientName(patient) : "Restricted patient",
+    mpiId: patient.mpiId,
+    mrn: (facilityId ? mrnAt(patient, facilityId) : undefined) ?? patient.mrns[0]?.mrn,
+    gender: patient.gender,
+    birthDate: visible ? patient.birthDate : "",
+    visible,
+  };
+}

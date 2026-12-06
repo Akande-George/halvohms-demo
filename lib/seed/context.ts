@@ -104,7 +104,28 @@ export function dateFromNow(ctx: SeedContext, days: number): ISODate {
 
 /** A UTC timestamp for a Lagos clock time, some days ago. daysAgo(ctx, 0, "10:30") is today at 10:30 Lagos time. */
 export function daysAgo(ctx: SeedContext, days: number, time = "09:00"): ISODateTime {
+  if (days === 0) return todayAt(ctx, time);
   return lagosToIso(dateFromNow(ctx, -days), time);
+}
+
+/** The seed's story for "today" is written as if it is 10:30 on a clinic morning. */
+const STORY_NOW_MINUTES = 10 * 60 + 30;
+/** Squeeze today's story so it fits around the real time without spilling into other days. */
+const STORY_SQUEEZE = 0.6;
+
+/**
+ * Place a "today" story time around the real time the demo is opened, so the
+ * queue always looks fresh: 08:00 in the story becomes about 1.5 hours ago,
+ * 14:00 becomes about 2 hours from now. Always stays on today's Lagos date.
+ */
+function todayAt(ctx: SeedContext, time: string): ISODateTime {
+  const [h, m] = time.split(":").map(Number);
+  const offsetMinutes = (h * 60 + m - STORY_NOW_MINUTES) * STORY_SQUEEZE;
+  const target = ctx.now.getTime() + Math.round(offsetMinutes) * 60_000;
+  const today = dateFromNow(ctx, 0);
+  const dayStart = Date.parse(lagosToIso(today, "00:01"));
+  const dayEnd = Date.parse(lagosToIso(today, "23:58"));
+  return new Date(Math.min(dayEnd, Math.max(dayStart, target))).toISOString();
 }
 
 /** "HH:MM" from hour and minute numbers. */
