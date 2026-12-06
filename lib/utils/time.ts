@@ -85,3 +85,18 @@ export function lagosHour(value: Date = new Date()): number {
 export function formatLongDate(value: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(value);
 }
+
+/** "Sunday" in Lagos time. */
+export function formatWeekday(value: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, weekday: "long" }).format(value);
+}
+
+/** "6 December 2026" in Lagos time. */
+export function formatDayMonthYear(value: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(value);
+}
+
+/** "09:40" in Lagos time (24-hour clock). */
+export function formatTime(value: string): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
+}

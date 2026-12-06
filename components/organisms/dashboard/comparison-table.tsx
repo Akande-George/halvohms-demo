@@ -14,7 +14,7 @@ const COLUMNS = ["Facility", "Patients", "Visits (30 days)", "Admitted", "Occupa
 export function ComparisonTable() {
   const { data, error } = useData(() => getFacilityComparison());
   return (
-    <PanelCard title="Facilities side by side" description="Last 30 days, and right now" className="lg:col-span-2">
+    <PanelCard title="Facilities side by side" description="Last 30 days, and right now" >
       {error ? (
         <div className="p-4">
           <ErrorState error={error} />

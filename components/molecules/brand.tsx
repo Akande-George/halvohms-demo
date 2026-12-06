@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/atoms/brand-mark";
+import { cn } from "@/lib/utils/cn";
 
-/** Logo mark plus the group name, linking home. */
-export function Brand({ href = "/" }: { href?: string }) {
+/** MEDhub mark with a title and a small second line, linking home. */
+export function Brand({ href = "/", title = "MEDhub", subtitle = "Hospital management", className }: { href?: string; title?: string; subtitle?: string; className?: string }) {
   return (
-    <Link href={href} className="flex items-center gap-2.5 rounded-md">
+    <Link href={href} className={cn("flex min-w-0 items-center gap-2.5 rounded-lg", className)}>
       <BrandMark />
-      <span className="leading-tight">
-        <span className="block text-sm font-semibold text-foreground">Al-Iradat Health</span>
-        <span className="block text-[11px] text-faint-foreground">Hospital management system</span>
+      <span className="min-w-0 leading-tight">
+        <span className="block truncate text-sm font-semibold text-foreground">{title}</span>
+        <span className="block truncate text-xs text-faint-foreground">{subtitle}</span>
       </span>
     </Link>
   );

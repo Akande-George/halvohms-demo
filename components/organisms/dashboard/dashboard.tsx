@@ -5,13 +5,14 @@ import { getDashboardStats, getFacility } from "@/lib/data";
 import { ROLE_TRY } from "@/lib/demo-roles";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import type { FacilityScope, RoleId } from "@/lib/types";
-import { formatLongDate, lagosHour } from "@/lib/utils/time";
+import { formatDayMonthYear, formatWeekday, lagosHour } from "@/lib/utils/time";
 import { ErrorState } from "@/components/molecules/error-state";
-import { PageHeader } from "@/components/molecules/page-header";
+import { GreetingHeader } from "@/components/molecules/greeting-header";
 import { StatTile } from "@/components/molecules/stat-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tilesFor } from "@/lib/dashboard-tiles";
 import { ComparisonTable } from "./comparison-table";
+import { QuickActionsPanel } from "./quick-actions-panel";
 import { BalancesPanel, ClaimsPanel, LeavePanel, LicencePanel, LowStockPanel, PreAuthPanel } from "./panels-office";
 import { InpatientsPanel, OrdersPanel, PrescriptionsPanel, QueuePanel, TheatrePanel } from "./panels-care";
 
@@ -61,6 +62,20 @@ function greeting(): string {
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
+function TilesSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: 4 }, (_, i) => (
+        <Skeleton key={i} className="h-[104px] rounded-xl" />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The home page for every role: greeting, headline numbers, then the main
+ * work list beside quick actions, then the other lists.
+ */
 export function Dashboard() {
   const { user, session } = useSession();
   const scope = session?.activeFacility ?? "all";
@@ -69,22 +84,34 @@ export function Dashboard() {
 
   const where = scope === "all" ? "All facilities" : getFacility(scope).name;
   const name = user.role === "doctor" || user.role === "specialist" ? `Dr ${user.name.family}` : user.name.given;
+  const [main, ...rest] = panelsFor(user.role, scope);
 
   return (
     <>
-      <PageHeader eyebrow={`${where} · ${formatLongDate()}`} title={`${greeting()}, ${name}`} description={ROLE_TRY[user.role]} />
+      <GreetingHeader
+        greeting={greeting()}
+        name={name}
+        subtitle={ROLE_TRY[user.role]}
+        weekday={formatWeekday()}
+        date={formatDayMonthYear()}
+        extra={<p className="mt-1 text-xs text-muted-foreground">{where}</p>}
+      />
       {error ? (
         <ErrorState error={error} />
       ) : !stats ? (
-        <Skeleton className="h-28" />
+        <TilesSkeleton />
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">
           {tilesFor(user.role, stats).map((tile, i) => (
             <StatTile key={tile.label} {...tile} index={i} />
           ))}
         </div>
       )}
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">{panelsFor(user.role, scope)}</div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        {main && <div className="grid lg:col-span-2">{main}</div>}
+        <QuickActionsPanel role={user.role} />
+      </div>
+      {rest.length > 0 && <div className="mt-4 grid gap-4 lg:grid-cols-2">{rest}</div>}
     </>
   );
 }

@@ -2,7 +2,7 @@
  * Shared helpers for building seed data.
  * Every seed file receives a SeedContext and pushes records into ctx.db.
  */
-import type { BaseRecord, Database, ID, ISODate, ISODateTime } from "@/lib/types";
+import type { BaseRecord, Database, HospitalProfile, ID, ISODate, ISODateTime } from "@/lib/types";
 import { createRng, type Rng } from "@/lib/utils/random";
 import { lagosDate, lagosToIso } from "@/lib/utils/time";
 import { pad } from "@/lib/utils/ids";
@@ -16,6 +16,8 @@ const RANDOM_SEED = 20261206;
 export interface SeedContext {
   /** The moment the seed is built. All dates are relative to this, so the demo always looks current. */
   now: Date;
+  /** The hospital this demo is for (names and codes come from here) */
+  profile: HospitalProfile;
   rng: Rng;
   db: Database;
   counters: Record<string, number>;
@@ -70,8 +72,8 @@ export function emptyDatabase(): Database {
   };
 }
 
-export function createContext(now: Date): SeedContext {
-  return { now, rng: createRng(RANDOM_SEED), db: emptyDatabase(), counters: {} };
+export function createContext(now: Date, profile: HospitalProfile): SeedContext {
+  return { now, profile, rng: createRng(RANDOM_SEED), db: emptyDatabase(), counters: {} };
 }
 
 /** Readable sequential ids: nextId(ctx, "enc") → "enc-0001", "enc-0002" ... */

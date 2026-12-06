@@ -9,7 +9,7 @@ No pages yet. This phase builds everything the pages will stand on.
 - `lib/types.ts`: every record type, shaped like HL7 FHIR R4 (Patient, Practitioner, Encounter, Observation, Condition, MedicationRequest, Claim and the rest), plus the facility tree Organisation > Facility > Department > Ward > Room > Bed.
 - `lib/codes/`: ICD-10 (32), LOINC lab tests with units and ranges (51), WHO ATC drugs (72), procedures and imaging (CPT), stock items.
 - `lib/permissions.ts`: what each of the 16 roles may view, create, update, approve or export.
-- `lib/seed/`: the Al-Iradat Health Group demo data. It has 3 facilities (Ilorin main hospital, Lekki sub hospital, Offa clinic), 40 staff, 44 patients, 6 HMOs and schemes, claims in every status, today's queues, admissions, theatre lists, stock, roster and audit history. Ten "story" patients are set up for the guided journey.
+- `lib/seed/`: the demo data (first built for "Al-Iradat Health Group"; since phase 2b it is named after the visitor's hospital). It has 3 facilities (Ilorin main hospital, Lekki sub hospital, Offa clinic), 40 staff, 44 patients, 6 HMOs and schemes, claims in every status, today's queues, admissions, theatre lists, stock, roster and audit history. Ten "story" patients are set up for the guided journey.
 - `lib/data/`: the data layer. Pages call functions such as `getPatients()`, `registerPatient()`, `orderLabTest()`, `dispense()` and `recordPayment()`, and never touch localStorage. Every function checks the role's permission and facility scope, and writes the audit log.
 - `resetDemoData()` in `lib/data/reset.ts` reloads the starting data.
 - `scripts/verify.sh`: lint, type check, data checks (`scripts/check-data.ts`) and the production build.
@@ -49,7 +49,7 @@ You can now open the demo, pick a role and see that role's home page.
 **How the components are built**
 
 - **shadcn/ui** (Radix base) supplies the basic parts: Button, Card, Badge, Select, Sheet, Table, Alert, Avatar, Skeleton, Empty. They live in `components/ui/`.
-- `app/globals.css` points shadcn's colour names at our clinical palette: teal primary, warm paper background, amber warnings.
+- `app/globals.css` points shadcn's colour names at our palette (restyled in phase 2b, see below).
 - Everything else follows **atomic design**: `atoms/` → `molecules/` → `organisms/` → `templates/` → pages in `app/`. Each level only uses the levels below it. See `components/README.md`.
 - Molecules only take props; only organisms read demo data.
 
@@ -58,6 +58,41 @@ You can now open the demo, pick a role and see that role's home page.
 - Demo data lives in the browser, so the server sends a skeleton first and the browser draws the real page (`BrowserOnly` + `Suspense`).
 - Today's seeded queue is placed around the time you open the demo, so waiting times always look real (`lib/seed/context.ts`).
 - Buttons are a little larger than shadcn's defaults so they are easy to tap on a tablet.
+
+## Phase 2b: MEDhub brand, "your hospital" setup and new look (done, 2026-12-06)
+
+The product is now called **MEDhub**, and the demo is built around the visitor's own hospital.
+
+**What exists**
+
+- **Start page** (`/`):
+  - On a first visit it asks "Which hospital is this demo for?" and suggests a short code from the name, which the visitor can edit. It shows a live preview of the three facilities.
+  - "Use MEDhub Hospital" skips this step.
+  - After setup it shows **"Where to?"**, one row per role, grouped as before.
+- **Change hospital** (`/setup`, also in the account menu) rebuilds the demo with a new name.
+- The name and code flow through everything:
+  - group and facility names (for example "Lagoon Hospitals, Ilorin")
+  - facility codes (`LAG-ILR`), staff numbers, MPI ids and staff emails
+  - "Reset demo data" keeps the hospital name.
+- **New look**, based on the reference screens:
+  - primary colour `#4A45A8` (the client's indigo) on a cool grey canvas with white rounded cards
+  - Plus Jakarta Sans font
+  - pastel status pills with a dot, and stat tiles with coloured icon squares
+- **Sidebar**:
+  - the hospital name at the top
+  - collapsible sections and live counts (for example open tasks)
+  - an account card at the bottom whose menu holds switch role, change hospital name, reset demo data and sign out
+- **Search palette**: press ⌘K / Ctrl K, or click the search box, to jump to pages, switch facility or run demo actions.
+- **Dashboard**:
+  - a friendly greeting with the date
+  - icon stat tiles
+  - the main work list, with times, next to a **Quick actions** card per role (actions for later phases show "Soon")
+
+**Decisions to know about**
+
+- The hospital profile is saved separately from the demo data (`lib/data/demo-setup.ts`), so a reset never forgets it. The setup form is checked with zod (name 2–60 characters, code 2–4 letters).
+- The data schema version went up to 2, so browsers holding phase 2 data rebuild it once automatically.
+- The demo banner stays fixed at the top. The sidebar and the page scroll separately, so the account card is always visible.
 
 ## Next: phase 3
 

@@ -9,6 +9,7 @@ import { icd10 } from "@/lib/codes/icd10";
 import { findProcedure, procedureCoding } from "@/lib/codes/procedures";
 import { addMinutesIso } from "@/lib/utils/time";
 import { daysAgo, nextId, stamp, type SeedContext } from "./context";
+import { facilityNames } from "./profile";
 import { priceOf } from "./charges";
 import {
   addAppointment,
@@ -279,7 +280,7 @@ function ibrahim(ctx: SeedContext): void {
       subjective: "Fever for 4 days, poor appetite, very weak since yesterday. Mother says he looks pale.",
       objective: "Temp 39.2 °C, HR 130, marked pallor, no jaundice. Alert.",
       assessment: "Severe malaria with severe anaemia.",
-      plan: "IV artesunate started. Refer urgently to Al-Iradat Ilorin paediatrics for transfusion and monitoring.",
+      plan: `IV artesunate started. Refer urgently to ${facilityNames(ctx.profile).main} paediatrics for transfusion and monitoring.`,
     },
   });
   addVitals(ctx, encounter, { temperature: 39.2, heartRate: 130, respiratoryRate: 30, spo2: 95, weight: 18 }, daysAgo(ctx, 2, "10:20"), nurse.id);
@@ -311,7 +312,7 @@ function ibrahim(ctx: SeedContext): void {
     ...stamp(FAC.OFA, daysAgo(ctx, 2, "12:25"), doctor.id),
     patientId: STORY.IBRAHIM,
     encounterId: encounter.id,
-    title: "Referral letter to Al-Iradat Specialist Hospital, Ilorin",
+    title: `Referral letter to ${facilityNames(ctx.profile).main}`,
     kind: "referral-letter",
     body: "Dear colleague, please see this 8-year-old boy with severe falciparum malaria (MP +++) and severe anaemia (Hb 6.8 g/dL). He received IV artesunate 43 mg at 11:00. Genotype AS. Weight 18 kg. Thank you. Dr A. Raji, Medical officer in charge, Offa clinic.",
   });

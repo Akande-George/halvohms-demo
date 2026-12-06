@@ -1,0 +1,93 @@
+/**
+ * The "Quick actions" card on each role's dashboard: the two to four things
+ * that role does most. Links to modules from later phases are marked
+ * `ready: false` and shown as "Soon" until those pages exist.
+ */
+import type { LucideIcon } from "lucide-react";
+import {
+  Banknote,
+  BedDouble,
+  Building2,
+  CalendarPlus,
+  ClipboardCheck,
+  FilePlus2,
+  FlaskConical,
+  HeartPulse,
+  PackagePlus,
+  Pill,
+  ScanLine,
+  Scissors,
+  ScrollText,
+  Search,
+  ShieldCheck,
+  UserPlus,
+  CalendarRange,
+  FileClock,
+} from "lucide-react";
+import type { RoleId } from "@/lib/types";
+
+export interface QuickAction {
+  label: string;
+  description: string;
+  href: string;
+  icon: LucideIcon;
+  tone: "brand" | "ok" | "warn" | "danger" | "info" | "violet";
+  ready: boolean;
+}
+
+const A = {
+  register: { label: "Register patient", description: "With the duplicate check", href: "/patients/new", icon: UserPlus, tone: "brand", ready: false },
+  findPatient: { label: "Find a patient", description: "Search across the group", href: "/patients", icon: Search, tone: "info", ready: false },
+  book: { label: "Book appointment", description: "Or check someone in", href: "/queue", icon: CalendarPlus, tone: "violet", ready: false },
+  nextPatient: { label: "See next patient", description: "From today's queue", href: "/queue", icon: HeartPulse, tone: "brand", ready: false },
+  triage: { label: "Triage", description: "Record vitals", href: "/queue", icon: ClipboardCheck, tone: "ok", ready: false },
+  labQueue: { label: "Lab work list", description: "Collect and enter results", href: "/lab", icon: FlaskConical, tone: "info", ready: false },
+  imagingQueue: { label: "Imaging work list", description: "Report studies", href: "/imaging", icon: ScanLine, tone: "violet", ready: false },
+  dispense: { label: "Dispense", description: "Prescriptions waiting", href: "/pharmacy", icon: Pill, tone: "ok", ready: false },
+  wards: { label: "Ward and beds", description: "Admit, transfer, discharge", href: "/wards", icon: BedDouble, tone: "violet", ready: false },
+  theatre: { label: "Theatre list", description: "Checklists and team", href: "/theatre", icon: Scissors, tone: "danger", ready: false },
+  payment: { label: "Take a payment", description: "Full or part payment", href: "/billing", icon: Banknote, tone: "ok", ready: false },
+  claim: { label: "Prepare a claim", description: "For an HMO or NHIA", href: "/insurance", icon: FilePlus2, tone: "info", ready: false },
+  reviewClaims: { label: "Review claims", description: "Approve, query or reject", href: "/insurance", icon: ShieldCheck, tone: "brand", ready: false },
+  preAuth: { label: "Pre-authorisations", description: "Decide on requests", href: "/insurance", icon: FileClock, tone: "warn", ready: false },
+  stock: { label: "Receive stock", description: "Or raise a purchase order", href: "/inventory", icon: PackagePlus, tone: "warn", ready: false },
+  leave: { label: "Leave requests", description: "Approve or decline", href: "/staff", icon: FileClock, tone: "warn", ready: false },
+  roster: { label: "Roster", description: "Shifts and on-call", href: "/roster", icon: CalendarRange, tone: "violet", ready: false },
+  facility: { label: "Add a facility", description: "A sub hospital or clinic", href: "/admin/facilities", icon: Building2, tone: "brand", ready: false },
+  audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: false },
+} satisfies Record<string, QuickAction>;
+
+export function quickActionsFor(role: RoleId): QuickAction[] {
+  switch (role) {
+    case "group-super-admin":
+      return [A.facility, A.audit, A.reviewClaims, A.roster];
+    case "facility-admin":
+      return [A.findPatient, A.wards, A.stock, A.roster];
+    case "doctor":
+      return [A.nextPatient, A.findPatient, A.labQueue, A.wards];
+    case "specialist":
+      return [A.nextPatient, A.theatre, A.findPatient, A.labQueue];
+    case "nurse":
+      return [A.triage, A.wards, A.findPatient, A.roster];
+    case "pharmacist":
+      return [A.dispense, A.stock];
+    case "lab-scientist":
+      return [A.labQueue, A.findPatient];
+    case "radiographer":
+      return [A.imagingQueue, A.findPatient];
+    case "front-desk":
+      return [A.register, A.book, A.findPatient];
+    case "cashier":
+      return [A.payment, A.claim, A.findPatient];
+    case "hr-officer":
+      return [A.leave, A.roster];
+    case "hmo-rep":
+      return [A.reviewClaims, A.preAuth];
+    case "store-officer":
+      return [A.stock];
+    case "theatre-coordinator":
+      return [A.theatre, A.wards];
+    default:
+      return [];
+  }
+}

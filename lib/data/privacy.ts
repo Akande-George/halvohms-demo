@@ -15,7 +15,7 @@ import type { Patient } from "@/lib/types";
 export const CONSENT_PURPOSE_LABELS: Record<ConsentPurpose, string> = {
   treatment: "Treatment and care",
   "share-with-hmo": "Share bills and diagnoses with my HMO or NHIA",
-  "share-across-facilities": "Share my records between Al-Iradat facilities",
+  "share-across-facilities": "Share my records between our facilities",
   "sms-reminders": "Appointment and medication reminders by SMS",
   research: "Use of anonymised data for research",
 };

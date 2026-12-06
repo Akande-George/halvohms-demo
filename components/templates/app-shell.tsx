@@ -5,14 +5,21 @@ import { useState, type ReactNode } from "react";
 import { DoorOpen } from "lucide-react";
 import { useSession } from "@/lib/hooks/use-data";
 import { EmptyState } from "@/components/molecules/empty-state";
+import { CommandPalette } from "@/components/organisms/command-palette";
+import { ResetDialog } from "@/components/organisms/reset-dialog";
 import { Sidebar } from "@/components/organisms/sidebar";
 import { TopBar } from "@/components/organisms/top-bar";
 import { Button } from "@/components/ui/button";
 
-/** Sidebar + top bar around every signed-in page. Asks you to pick a role if nobody is signed in. */
+/**
+ * Frame around every signed-in page: sidebar, top bar, search palette and
+ * the reset dialog. Asks you to pick a role if nobody is signed in.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const { session, user } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
 
   if (!session || !user) {
     return (
@@ -29,15 +36,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
+  const openReset = () => setResetOpen(true);
   return (
-    <div className="flex flex-1">
-      <Sidebar role={user.role} open={menuOpen} onOpenChange={setMenuOpen} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar user={user} session={session} onMenu={() => setMenuOpen(true)} />
-        <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8">
+    <div className="flex min-h-0 flex-1">
+      <Sidebar user={user} scope={session.activeFacility} open={menuOpen} onOpenChange={setMenuOpen} onReset={openReset} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+        <TopBar user={user} session={session} onMenu={() => setMenuOpen(true)} onSearch={() => setSearchOpen(true)} onReset={openReset} />
+        <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-10 md:px-8">
           {children}
         </main>
       </div>
+      <CommandPalette role={user.role} open={searchOpen} onOpenChange={setSearchOpen} onReset={openReset} />
+      <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
     </div>
   );
 }

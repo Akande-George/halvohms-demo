@@ -146,7 +146,9 @@ export function findDuplicatePatients(input: { given: string; family: string; bi
 
 function nextMpiId(): string {
   const highest = listRecords("patients").reduce((max, p) => Math.max(max, Number(p.mpiId.replace(/\D/g, "")) || 0), 100_000);
-  return `AIH-${pad(highest + 7, 7)}`;
+  // MPI ids start with the hospital's short code, e.g. "MDH-0100047"
+  const code = listRecords("organisations")[0]?.code ?? "MPI";
+  return `${code}-${pad(highest + 7, 7)}`;
 }
 
 function nextMrn(facilityId: ID): string {

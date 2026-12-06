@@ -9,13 +9,13 @@
  * no localStorage. There we fall back to an in-memory copy of the seed data,
  * so nothing crashes. Pages should show real data only after they mount.
  */
-import type { CollectionName, Database } from "@/lib/types";
-import { buildSeed } from "@/lib/seed";
+import type { CollectionName, Database, HospitalProfile } from "@/lib/types";
+import { buildSeed, DEFAULT_HOSPITAL } from "@/lib/seed";
 
 const PREFIX = "hms-demo:v1:";
 const META_KEY = `${PREFIX}meta`;
 /** Bump this when the shape of stored data changes; old data is then re-seeded. */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 interface StoreMeta {
   schemaVersion: number;
@@ -72,6 +72,20 @@ function writeKey(key: string, value: unknown): void {
   }
 }
 
+/** Where the visitor's hospital name is kept. It survives "Reset demo data". */
+const HOSPITAL_KEY = `${PREFIX}setting:hospital`;
+
+/** The hospital the demo is set up for, or null if the visitor has not chosen yet. */
+export function readHospitalProfile(): HospitalProfile | null {
+  if (!isBrowser()) return null;
+  return readKey<HospitalProfile>(HOSPITAL_KEY);
+}
+
+/** Build a fresh seed for the saved hospital (MEDhub Hospital if none is saved). */
+function freshSeed(): Database {
+  return buildSeed(new Date(), readHospitalProfile() ?? DEFAULT_HOSPITAL);
+}
+
 /** Write a full seed into storage and memory. */
 function writeSeed(seed: Database): void {
   memory = {};
@@ -88,7 +102,7 @@ function ensureSeeded(): void {
   if (checkedMeta) return;
   checkedMeta = true;
   const meta = readKey<StoreMeta>(META_KEY);
-  if (!meta || meta.schemaVersion !== SCHEMA_VERSION) writeSeed(buildSeed());
+  if (!meta || meta.schemaVersion !== SCHEMA_VERSION) writeSeed(freshSeed());
 }
 
 // ─── Public API for the rest of lib/data ────────────────────────────────
@@ -147,9 +161,16 @@ export function reseed(): void {
     serverSeed = buildSeed();
     return;
   }
-  writeSeed(buildSeed());
+  writeSeed(freshSeed());
   checkedMeta = true;
   notify();
+}
+
+/** Save the visitor's hospital and rebuild all demo data around its name. */
+export function reseedForHospital(profile: HospitalProfile): void {
+  if (!isBrowser()) return;
+  writeKey(HOSPITAL_KEY, profile);
+  reseed();
 }
 
 /** When the seed was last loaded. */

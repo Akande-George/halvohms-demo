@@ -1,13 +1,15 @@
 /**
- * Builds the complete demo database for "Al-Iradat Health Group".
+ * Builds the complete demo database for the visitor's hospital
+ * (MEDhub Hospital until they type their own name).
  *
  * The order matters: facilities before staff, stock before prescriptions
  * (dispensing takes from batches), clinical data before claims (claims are
  * built from invoices). Dates are relative to `now`, so the demo always
  * looks like it is happening today.
  */
-import type { Database } from "@/lib/types";
+import type { Database, HospitalProfile } from "@/lib/types";
 import { createContext } from "./context";
+import { DEFAULT_HOSPITAL } from "./profile";
 import { seedOrganisation } from "./organisation";
 import { seedPayers } from "./insurance";
 import { seedStaff } from "./staff";
@@ -17,8 +19,8 @@ import { seedStock, seedOperations } from "./operations";
 import { seedClinical } from "./clinical";
 import { seedClaims } from "./claims";
 
-export function buildSeed(now: Date = new Date()): Database {
-  const ctx = createContext(now);
+export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEFAULT_HOSPITAL): Database {
+  const ctx = createContext(now, profile);
   seedOrganisation(ctx);
   seedPayers(ctx);
   seedStaff(ctx);
@@ -33,4 +35,5 @@ export function buildSeed(now: Date = new Date()): Database {
 
 export { STORY } from "./patients";
 export { FAC, ORG_ID } from "./organisation";
+export { DEFAULT_HOSPITAL, suggestHospitalCode } from "./profile";
 export { PAYER } from "./insurance";

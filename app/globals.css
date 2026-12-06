@@ -3,68 +3,75 @@
 @import "shadcn/tailwind.css";
 
 /*
- * Theme: a calm "chart paper" look for a clinical system.
- * shadcn/ui components read the colour names below (primary, muted, border...),
- * so every shadcn component picks up our palette automatically:
- * warm off-white page, white cards, deep teal for actions, amber for warnings.
+ * Theme for MEDhub: a calm, modern clinical workspace.
+ * Cool grey canvas, white rounded cards, indigo for actions, and soft
+ * pastel tints for statuses. shadcn/ui components read these colour names
+ * (primary, muted, border...), so every shadcn part follows this palette.
  * Every text colour passes WCAG AA contrast on the backgrounds it is used on.
  */
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  --background: #f6f4ef; /* the page ("paper") */
-  --foreground: #12201f; /* main text ("ink") */
+  --background: #f5f6f8; /* the canvas behind cards */
+  --foreground: #101828; /* main text */
   --card: #ffffff;
-  --card-foreground: #12201f;
+  --card-foreground: #101828;
   --popover: #ffffff;
-  --popover-foreground: #12201f;
+  --popover-foreground: #101828;
 
-  --primary: #0b6b5d; /* teal: buttons, links, active menu item */
+  --primary: #4a45a8; /* MEDhub indigo (chosen by the client): buttons, links, the active menu item */
   --primary-foreground: #ffffff;
-  --primary-strong: #084f45; /* teal hover and teal text on tints */
-  --secondary: #efece5;
-  --secondary-foreground: #12201f;
-  --muted: #efece5; /* sunken areas, table headers, skeletons */
-  --muted-foreground: #46524f; /* secondary text */
-  --faint-foreground: #5f6966; /* captions; still AA on the page colour */
-  --accent: #e2efeb; /* teal tint: hover and selected backgrounds */
-  --accent-foreground: #084f45;
+  --primary-strong: #3b3787; /* hover */
+  --secondary: #f2f4f7;
+  --secondary-foreground: #101828;
+  --muted: #f2f4f7; /* table headers, skeletons, chips */
+  --muted-foreground: #475467; /* secondary text */
+  --faint-foreground: #5d6679; /* captions and section labels */
+  --accent: #eeedf8; /* indigo tint: hover and selected backgrounds */
+  --accent-foreground: #3b3787;
 
-  --destructive: #b42318;
-  --destructive-tint: #fdecea;
-  --warning: #f0b429;
-  --warning-tint: #fdf3dc;
-  --warning-foreground: #7a4d00;
-  --success: #1e7a3c;
-  --success-tint: #e5f4e9;
+  --destructive: #d92d20;
+  --destructive-tint: #fef3f2;
+  --destructive-foreground: #b42318;
+  --warning: #f79009;
+  --warning-tint: #fffaeb;
+  --warning-foreground: #b54708;
+  --success: #079455;
+  --success-tint: #ecfdf3;
+  --success-foreground: #067647;
+  --info: #2e90fa;
+  --info-tint: #eff8ff;
+  --info-foreground: #175cd3;
+  --violet: #7a5af8;
+  --violet-tint: #f4f3ff;
+  --violet-foreground: #5925dc;
 
-  --border: #dcd8cf;
-  --input: #c4bfb3;
-  --ring: #0b6b5d;
+  --border: #eaecf0;
+  --input: #d0d5dd;
+  --ring: #4a45a8;
 
-  --sidebar: #ffffff;
-  --sidebar-foreground: #46524f;
-  --sidebar-primary: #0b6b5d;
+  --sidebar: #f5f6f8;
+  --sidebar-foreground: #344054;
+  --sidebar-primary: #4a45a8;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e2efeb;
-  --sidebar-accent-foreground: #084f45;
-  --sidebar-border: #dcd8cf;
-  --sidebar-ring: #0b6b5d;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #101828;
+  --sidebar-border: #eaecf0;
+  --sidebar-ring: #4a45a8;
 
-  --chart-1: #0b6b5d;
-  --chart-2: #3f8f83;
-  --chart-3: #f0b429;
-  --chart-4: #b42318;
-  --chart-5: #46524f;
+  --chart-1: #4a45a8;
+  --chart-2: #7a5af8;
+  --chart-3: #2e90fa;
+  --chart-4: #f79009;
+  --chart-5: #079455;
 }
 
 /* Turn the variables above into Tailwind classes: bg-primary, text-muted-foreground, bg-warning-tint... */
 @theme inline {
-  /* Plex Sans for the interface, Plex Mono for codes (MRN, ICD-10, LOINC), Fraunces for big headings */
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
-  --font-display: var(--font-fraunces), Georgia, serif;
+  /* Plus Jakarta Sans for the interface, Geist Mono for codes (MRN, ICD-10, LOINC) */
+  --font-sans: var(--font-app-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-app-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-app-mono), ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -84,11 +91,19 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-tint: var(--destructive-tint);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
   --color-warning-tint: var(--warning-tint);
   --color-warning-foreground: var(--warning-foreground);
   --color-success: var(--success);
   --color-success-tint: var(--success-tint);
+  --color-success-foreground: var(--success-foreground);
+  --color-info: var(--info);
+  --color-info-tint: var(--info-tint);
+  --color-info-foreground: var(--info-foreground);
+  --color-violet: var(--violet);
+  --color-violet-tint: var(--violet-tint);
+  --color-violet-foreground: var(--violet-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -132,12 +147,17 @@
   }
 }
 
-/* Faint chart-paper grid, used on the landing page */
-.chart-paper {
-  background-image:
-    linear-gradient(to right, rgb(18 32 31 / 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(18 32 31 / 0.045) 1px, transparent 1px);
-  background-size: 24px 24px;
+/* Soft card shadow used across the app (cards, menus, the start page list) */
+@utility shadow-soft {
+  box-shadow:
+    0 1px 2px rgb(16 24 40 / 0.04),
+    0 1px 3px rgb(16 24 40 / 0.03);
+}
+
+/* Faint dotted pattern behind the start page */
+.dot-grid {
+  background-image: radial-gradient(rgb(16 24 40 / 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
 }
 
 /* Gentle staggered entrance for cards */

@@ -7,6 +7,7 @@ import type { Gender, ID, Practitioner, Regulator, RoleId } from "@/lib/types";
 import { requiresTwoFactor } from "@/lib/permissions";
 import { pad } from "@/lib/utils/ids";
 import { dateFromNow, nigerianPhone, stamp, type SeedContext } from "./context";
+import { emailDomain } from "./profile";
 import { dep, FAC } from "./organisation";
 import { PAYER } from "./insurance";
 
@@ -109,11 +110,12 @@ export function seedStaff(ctx: SeedContext): void {
       id: `stf-${pad(n, 3)}`,
       resourceType: "Practitioner",
       ...stamp(homeFacility, new Date(`${hireDate}T08:00:00Z`).toISOString()),
-      staffNumber: plan.role === "hmo-rep" ? `EXT-${pad(n, 3)}` : `AIH-${pad(n, 4)}`,
+      staffNumber: plan.role === "hmo-rep" ? `EXT-${pad(n, 3)}` : `${ctx.profile.code}-${pad(n, 4)}`,
       name: { prefix: plan.prefix, given: plan.given, family: plan.family },
       gender: plan.gender,
       phone: nigerianPhone(ctx.rng),
-      email: `${plan.given}.${plan.family}`.toLowerCase().replace(/[^a-z.]/g, "") + "@al-iradat.example",
+      // HMO staff work for the HMO, so they get a different (made-up) domain
+      email: `${plan.given}.${plan.family}`.toLowerCase().replace(/[^a-z.]/g, "") + "@" + (plan.role === "hmo-rep" ? "hmo-partner.example" : emailDomain(ctx.profile)),
       role: plan.role,
       title: plan.title,
       specialty: plan.specialty,

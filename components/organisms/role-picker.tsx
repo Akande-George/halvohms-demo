@@ -1,32 +1,33 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
-import { getAllFacilities, getDemoUsers, signInAs, staffName } from "@/lib/data";
+import { ArrowRight, Building2 } from "lucide-react";
+import { getAllFacilities, getDemoUsers, getHospitalProfile, signInAs, staffName } from "@/lib/data";
 import { ROLE_GROUPS, ROLE_TRY } from "@/lib/demo-roles";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import type { Practitioner, RoleId } from "@/lib/types";
 import { SectionLabel } from "@/components/atoms/section-label";
-import { RoleCard } from "@/components/molecules/role-card";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { RoleRow } from "@/components/molecules/role-row";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const homeFor = (role: RoleId) => (can(role, "dashboard") ? "/dashboard" : "/tasks");
 
-/** "Try the demo": one staff badge per role. Clicking a badge signs in as that person. */
+/** "Where to?": one row per role. Clicking a row signs in as that staff member. */
 export function RolePicker() {
   const router = useRouter();
   const { user } = useSession();
+  const { data: hospital } = useData(() => getHospitalProfile());
   const { data: people = [] } = useData(() => getDemoUsers());
   const { data: facilities = [] } = useData(() => getAllFacilities());
 
-  // Short site labels for the badge: "ILR", "LAG", or "All sites" / "HMO"
+  // Short site labels: "ILR", "LAG", or "All sites" / "HMO"
   function sitesOf(person: Practitioner): string[] {
     if (person.role === "hmo-rep") return ["HMO"];
     if (person.facilityIds.length >= facilities.length) return ["All sites"];
-    return person.facilityIds.map((id) => facilities.find((f) => f.id === id)?.code.replace("AIH-", "") ?? id);
+    return person.facilityIds.map((id) => facilities.find((f) => f.id === id)?.code.split("-").pop() ?? id);
   }
 
   function start(person: Practitioner) {
@@ -35,53 +36,70 @@ export function RolePicker() {
   }
 
   return (
-    <div className="space-y-10">
+    <div className="rise">
+      <div className="text-center">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Where to?</h1>
+        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+          Choose who you will be at <strong className="font-semibold text-foreground">{hospital?.name}</strong>. Each role sees only what it is allowed to.
+        </p>
+        <p className="mt-3 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground shadow-soft">
+          <Building2 aria-hidden className="size-3.5 text-primary" />
+          {facilities.length} facilities: {facilities.map((f) => f.address.city).join(", ")}
+          <span aria-hidden>·</span>
+          <Link href="/setup" className="font-medium text-primary hover:underline">
+            Change hospital
+          </Link>
+        </p>
+      </div>
+
       {user && (
-        <Alert role="status" className="border-primary/25 bg-accent text-accent-foreground">
-          <AlertDescription className="text-accent-foreground">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-accent px-4 py-3">
+          <p className="text-sm text-accent-foreground">
             You are signed in as <strong>{staffName(user)}</strong> ({ROLE_LABELS[user.role]}).
-          </AlertDescription>
-          <AlertAction className="top-1/2 -translate-y-1/2">
-            <Button size="sm" onClick={() => router.push(homeFor(user.role))}>
-              Continue <ArrowRight aria-hidden />
-            </Button>
-          </AlertAction>
-        </Alert>
+          </p>
+          <Button size="sm" onClick={() => router.push(homeFor(user.role))}>
+            Continue <ArrowRight aria-hidden />
+          </Button>
+        </div>
       )}
 
-      {ROLE_GROUPS.map((group, groupIndex) => (
-        <section key={group.label} aria-labelledby={`group-${groupIndex}`}>
-          <SectionLabel as="h2" id={`group-${groupIndex}`} className="mb-3 text-xs">
-            {group.label}
-          </SectionLabel>
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {group.roles.map((role, i) => {
-              const person = people.find((p) => p.role === role);
-              if (!person) return null;
-              return (
-                <li key={role} className="rise" style={{ animationDelay: `${(groupIndex * 3 + i) * 40}ms` }}>
-                  <RoleCard
-                    roleLabel={ROLE_LABELS[role]}
-                    blurb={ROLE_TRY[role]}
-                    person={{ given: person.name.given, family: person.name.family, name: staffName(person), title: person.title }}
-                    sites={sitesOf(person)}
-                    onPick={() => start(person)}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+      <div className="mt-8 space-y-8">
+        {ROLE_GROUPS.map((group, groupIndex) => (
+          <section key={group.label} aria-labelledby={`group-${groupIndex}`}>
+            <SectionLabel as="h2" id={`group-${groupIndex}`} className="mb-2.5 px-1">
+              {group.label}
+            </SectionLabel>
+            <ul className="space-y-2">
+              {group.roles.map((role) => {
+                const person = people.find((p) => p.role === role);
+                if (!person) return null;
+                return (
+                  <li key={role}>
+                    <RoleRow
+                      roleLabel={ROLE_LABELS[role]}
+                      blurb={ROLE_TRY[role]}
+                      person={{ given: person.name.given, family: person.name.family, name: staffName(person), title: person.title }}
+                      sites={sitesOf(person)}
+                      onPick={() => start(person)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
 
-export function RolePickerSkeleton() {
+export function StartSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading roles">
+    <div className="space-y-3" aria-busy="true" aria-label="Loading">
+      <Skeleton className="mx-auto h-9 w-56" />
+      <Skeleton className="mx-auto mb-8 h-5 w-80" />
       {Array.from({ length: 6 }, (_, i) => (
-        <Skeleton key={i} className="h-44 rounded-xl" />
+        <Skeleton key={i} className="h-[76px] rounded-xl" />
       ))}
     </div>
   );

@@ -1,24 +1,27 @@
 import type { Metadata } from "next";
-import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { DemoBanner } from "@/components/organisms/demo-banner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
-// Plex Sans for the interface, Plex Mono for codes (MRN, ICD-10, LOINC), Fraunces for big headings
-const plexSans = IBM_Plex_Sans({ variable: "--font-plex-sans", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
-const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
-const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], weight: ["500", "600"] });
+// Plus Jakarta Sans for the interface, Geist Mono for codes (MRN, ICD-10, LOINC)
+const sans = Plus_Jakarta_Sans({ variable: "--font-app-sans", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
+const mono = Geist_Mono({ variable: "--font-app-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: "Al-Iradat HMS demo",
-  description: "Demo of a multi-facility hospital management system, with fake Nigerian data.",
+  title: "MEDhub demo",
+  description: "MEDhub hospital management system: a demo for multi-facility hospitals, with fake Nigerian data.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en-NG" className={`${plexSans.variable} ${plexMono.variable} ${fraunces.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">
-        <DemoBanner />
-        {children}
+    <html lang="en-NG" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
+      {/* Fixed-height page: the banner stays on top, the area below scrolls */}
+      <body className="flex h-svh flex-col">
+        <TooltipProvider delayDuration={300}>
+          <DemoBanner />
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+        </TooltipProvider>
       </body>
     </html>
   );

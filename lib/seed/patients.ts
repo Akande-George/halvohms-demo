@@ -137,7 +137,7 @@ export function seedPatients(ctx: SeedContext): void {
       id,
       resourceType: "Patient",
       ...stamp(home, registeredAt),
-      mpiId: `AIH-${pad(100_000 + index * 7 + 3, 7)}`,
+      mpiId: `${ctx.profile.code}-${pad(100_000 + index * 7 + 3, 7)}`,
       mrns: plan.facilities.map((facilityId, i) => ({
         facilityId,
         mrn: `${MRN_PREFIX[facilityId]}-${pad(MRN_START[facilityId] + nextNumber(ctx, `mrn-${facilityId}`), 6)}`,

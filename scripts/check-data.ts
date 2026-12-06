@@ -52,7 +52,7 @@ const patient = D.registerPatient({
   given: "Adaeze", family: "Nwankwo", gender: "female", birthDate: "1994-07-21", phone: "0809 555 1234",
   addressLine: "4 Unity Road", city: "Ilorin", state: "Kwara", consentTreatment: true,
 });
-check("registration gives an MPI id and an Ilorin MRN", /^AIH-\d+$/.test(patient.mpiId) && patient.mrns[0].mrn.startsWith("ILR-"), `${patient.mpiId} ${patient.mrns[0].mrn}`);
+check("registration gives an MPI id and an Ilorin MRN", /^MDH-\d+$/.test(patient.mpiId) && patient.mrns[0].mrn.startsWith("ILR-"), `${patient.mpiId} ${patient.mrns[0].mrn}`);
 check("phone stored in +234 format", patient.phone === "+2348095551234");
 check("duplicate check finds her again", D.findDuplicatePatients({ given: "Adaeze", family: "Nwankwo", birthDate: "1994-07-21" }).length === 1);
 const doctor = users.find((u) => u.role === "doctor")!;
@@ -112,6 +112,16 @@ check("audit log recorded the journey", D.getAuditEvents().some((e) => e.patient
 D.resetDemoData();
 check("reset removes demo changes", D.getPatients({ search: "Adaeze" }).length === 0);
 check("stored data fits in the browser", storageKb() < 4_000, `${storageKb()} KB`);
+
+// ─── 4. Demo set up for the visitor's own hospital ──────────────────────
+blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
+check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");
+D.setUpDemo({ name: "Lagoon Hospitals", code: "lh" });
+const lagoon = D.getAllFacilities();
+check("facilities are renamed after the hospital", lagoon.every((f) => f.name.startsWith("Lagoon Hospitals") && f.code.startsWith("LH-")), lagoon.map((f) => f.name).join(" | "));
+check("seeded MPI ids use the hospital code", D.getPatients().every((p) => p.mpiId.startsWith("LH-")));
+D.resetDemoData();
+check("reset keeps the visitor's hospital", D.getHospitalProfile().name === "Lagoon Hospitals" && D.getAllFacilities()[0].code.startsWith("LH-"));
 
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

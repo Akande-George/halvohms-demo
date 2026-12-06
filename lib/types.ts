@@ -77,11 +77,24 @@ export type Gender = "male" | "female" | "other" | "unknown";
 // ─── Organisation and facility hierarchy ────────────────────────────────
 // Organisation > Facility (can nest) > Department > Ward > Room > Bed
 
+/**
+ * The hospital the demo is set up for. The visitor types the name on the
+ * start page; every facility, MPI id and staff number is built from it.
+ */
+export interface HospitalProfile {
+  /** e.g. "Lagoon Hospitals" */
+  name: string;
+  /** 2 to 4 capital letters used in codes, e.g. "LH" → facility code "LH-ILR" */
+  code: string;
+}
+
 /** FHIR Organization. The hospital group itself. */
 export interface Organisation extends BaseRecord {
   resourceType: "Organization";
   name: string;
   shortName: string;
+  /** Short code used as the prefix of facility codes, MPI ids and staff numbers */
+  code: string;
   address: Address;
   phone: string;
   email: string;
@@ -96,7 +109,7 @@ export interface Facility extends BaseRecord {
   organisationId: ID;
   /** Parent facility, so sub hospitals sit under a main hospital and clinics under a sub hospital. */
   parentFacilityId: ID | null;
-  /** Short internal code, e.g. "AIH-ILR" */
+  /** Short internal code, e.g. "MDH-ILR" */
   code: string;
   /** Nigeria Health Facility Registry ID */
   nhfrId: string;
@@ -185,7 +198,7 @@ export interface ProfessionalLicence {
  */
 export interface Practitioner extends BaseRecord {
   resourceType: "Practitioner";
-  /** Staff number, e.g. "AIH-0012" */
+  /** Staff number, e.g. "MDH-0012" */
   staffNumber: string;
   name: HumanName;
   gender: Gender;

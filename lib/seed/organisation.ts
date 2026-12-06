@@ -1,16 +1,17 @@
 /**
- * The group and its facility hierarchy:
- * Al-Iradat Health Group
- *   └ Al-Iradat Specialist Hospital, Ilorin (main hospital)
- *       ├ Al-Iradat Hospital, Lekki, Lagos (sub hospital)
- *       └ Al-Iradat Primary Care Clinic, Offa (clinic)
+ * The group and its facility hierarchy, named after the visitor's hospital:
+ * <Hospital name>
+ *   └ <Hospital name>, Ilorin (main hospital)
+ *       ├ <Hospital name>, Lekki (sub hospital, Lagos)
+ *       └ <Hospital name> Primary Care, Offa (clinic)
  * Each facility has departments; wards have rooms; rooms have beds.
  */
 import type { Department, Facility, ID, Kobo, Ward, WardType } from "@/lib/types";
 import { nairaToKobo } from "@/lib/utils/money";
 import { nextId, stamp, type SeedContext } from "./context";
+import { emailDomain, facilityNames } from "./profile";
 
-export const ORG_ID = "org-aliradat";
+export const ORG_ID = "org-main";
 export const FAC = { ILR: "fac-ilr", LAG: "fac-lag", OFA: "fac-ofa" } as const;
 
 /** Department id helper: dep("fac-ilr", "gopd") → "dep-ilr-gopd" */
@@ -97,16 +98,19 @@ export function wardId(facilityId: ID, code: string): ID {
 
 export function seedOrganisation(ctx: SeedContext): void {
   const at = new Date(Date.UTC(2019, 0, 15)).toISOString();
+  const { profile } = ctx;
+  const names = facilityNames(profile);
 
   ctx.db.organisations.push({
     id: ORG_ID,
     resourceType: "Organization",
     ...stamp(null, at),
-    name: "Al-Iradat Health Group",
-    shortName: "Al-Iradat",
+    name: profile.name,
+    shortName: profile.name,
+    code: profile.code,
     address: { line: "12 Ahmadu Bello Way, GRA", city: "Ilorin", lga: "Ilorin West", state: "Kwara", country: "NG" },
     phone: "+2348031100200",
-    email: "info@al-iradat.example",
+    email: `info@${emailDomain(profile)}`,
   });
 
   const facility = (
@@ -126,27 +130,27 @@ export function seedOrganisation(ctx: SeedContext): void {
   // NHFR ids below are invented for the demo
   ctx.db.facilities.push(
     facility(FAC.ILR, null, {
-      code: "AIH-ILR",
+      code: `${profile.code}-ILR`,
       nhfrId: "23/12/1/2/2/0147",
-      name: "Al-Iradat Specialist Hospital, Ilorin",
+      name: names.main,
       type: "main-hospital",
       level: "secondary",
       address: { line: "12 Ahmadu Bello Way, GRA", city: "Ilorin", lga: "Ilorin West", state: "Kwara", country: "NG" },
       phone: "+2348031100201",
     }),
     facility(FAC.LAG, FAC.ILR, {
-      code: "AIH-LAG",
+      code: `${profile.code}-LAG`,
       nhfrId: "24/05/1/2/2/0388",
-      name: "Al-Iradat Hospital, Lekki",
+      name: names.branch,
       type: "sub-hospital",
       level: "secondary",
       address: { line: "Plot 5, Admiralty Way, Lekki Phase 1", city: "Lagos", lga: "Eti-Osa", state: "Lagos", country: "NG" },
       phone: "+2348091100300",
     }),
     facility(FAC.OFA, FAC.ILR, {
-      code: "AIH-OFA",
+      code: `${profile.code}-OFA`,
       nhfrId: "23/09/1/2/1/0062",
-      name: "Al-Iradat Primary Care Clinic, Offa",
+      name: names.clinic,
       type: "clinic",
       level: "primary",
       address: { line: "24 Ojomu Road", city: "Offa", lga: "Offa", state: "Kwara", country: "NG" },

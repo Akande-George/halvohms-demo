@@ -35,3 +35,4 @@ export * from "./roster";
 export * from "./tasks";
 export * from "./reports";
 export * from "./reset";
+export * from "./demo-setup";

@@ -5,7 +5,7 @@ import type { FacilityScope } from "@/lib/types";
 import { getImagingQueue, getInpatients, getLabQueue, getPatientLabel, getPrescriptionQueue, getQueue, getTheatreSchedule, mrnAt, patientName } from "@/lib/data";
 import { findProcedure } from "@/lib/codes/procedures";
 import { useData } from "@/lib/hooks/use-data";
-import { formatDateTime, lagosDate } from "@/lib/utils/time";
+import { formatDateTime, formatTime, lagosDate } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge, type Tone } from "@/components/atoms/status-badge";
 import { ListPanel } from "./list-panel";
@@ -23,6 +23,7 @@ export function QueuePanel({ scope }: { scope: FacilityScope }) {
   const { data, error } = useData(() => getQueue({ scope }), [scope]);
   const rows = data?.slice(0, LIMIT).map(({ appointment, encounter, patient, waitingMinutes }) => ({
     id: appointment.id,
+    time: formatTime(appointment.start),
     primary: (
       <span className="flex items-center gap-2">
         <span className="font-mono text-xs text-faint-foreground">#{appointment.queueNumber}</span>

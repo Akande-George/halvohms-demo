@@ -1,23 +1,17 @@
+import type { LucideIcon } from "lucide-react";
+import { IconTile, type IconTone } from "@/components/atoms/icon-tile";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils/cn";
 
-export type StatTone = "default" | "warn" | "alert";
-
-const CARD: Record<StatTone, string> = {
-  default: "",
-  warn: "ring-warning/60 bg-warning-tint/40",
-  alert: "ring-destructive/35 bg-destructive-tint/50",
-};
-const BAR: Record<StatTone, string> = { default: "bg-primary", warn: "bg-warning", alert: "bg-destructive" };
-
-/** One headline number on the dashboard, with a coloured edge that says if it needs attention. */
-export function StatTile({ label, value, hint, tone = "default", index = 0 }: { label: string; value: string; hint?: string; tone?: StatTone; index?: number }) {
+/** One headline number on the dashboard: coloured icon square, big number, label and a hint. */
+export function StatTile({ label, value, hint, icon, tone, index = 0 }: { label: string; value: string; hint?: string; icon: LucideIcon; tone: IconTone; index?: number }) {
   return (
-    <Card className={cn("rise relative gap-0 px-4 py-4", CARD[tone])} style={{ animationDelay: `${index * 45}ms` }}>
-      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", BAR[tone])} />
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-1.5 text-3xl font-semibold tracking-tight text-foreground">{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    <Card className="rise shadow-soft flex-row items-start gap-4 px-5 py-5 ring-border" style={{ animationDelay: `${index * 45}ms` }}>
+      <IconTile icon={icon} tone={tone} />
+      <div className="min-w-0">
+        <p className="text-[1.65rem] leading-none font-bold tracking-tight text-foreground tabular-nums">{value}</p>
+        <p className="mt-1.5 text-sm font-medium text-foreground">{label}</p>
+        {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+      </div>
     </Card>
   );
 }
