@@ -357,6 +357,18 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 2. Radiographer: open Imaging, press "Scan done", write the report (try without an impression first), then review and sign off.
 3. Cashier: find the operation fee on Abdulrahman Saliu's bill.
 
-## Next: phase 16
+## Phase 16: guided journey (done, 2026-12-07)
 
-Guided journey page: one patient through registration, consultation, lab, pharmacy, billing and an HMO claim, with links into each step.
+- **Guided journey** (`/journey`, open to every role): Tajudeen Lawal, an NHIA patient in Ilorin, walked through seven steps: registration, check-in and triage, consultation, laboratory, pharmacy, billing and the NHIA claim. Each step says what happens in plain words and shows live status from the real records ("1 of 2 tests signed off", "Claim CLM-NHIA-00905 is submitted").
+- **"Go as …" buttons** sign you in as the right person for that step (the visit's own doctor, the lab scientist, the pharmacist, the cashier, and the NHIA desk officer to review the claim), switch to Ilorin and open the module. The page shows how far you have got and which step is next.
+- The data check walks the whole journey with the real functions and confirms each step moves on: consultation → lab → pharmacy → billing → claim → all seven done.
+
+**Test by hand**
+
+1. Any role: open Guided journey from the menu. Press "Go as Dr Chinedu Okafor", call Tajudeen in, write a note, add a diagnosis (I10), order a fasting glucose, prescribe, and finish the visit.
+2. Back on Guided journey, follow each "Go as …" button in turn: lab (collect, enter, sign off), pharmacy (dispense), billing (take his share), then create and submit the NHIA claim and review it as the NHIA officer.
+3. Watch the progress bar reach 7 of 7. Use "Reset demo data" to start again.
+
+## Next: phase 17
+
+Polish: empty, loading, tablet and accessibility review across every page; README with run steps; deploy prep only (no deploy).

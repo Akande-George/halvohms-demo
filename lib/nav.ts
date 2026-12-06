@@ -47,7 +47,7 @@ export const NAV: NavGroup[] = [
     label: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", resource: "dashboard", icon: LayoutDashboard, ready: true },
-      { label: "Guided journey", href: "/journey", resource: "dashboard", icon: Route, ready: false },
+      { label: "Guided journey", href: "/journey", resource: "dashboard", icon: Route, ready: true },
       { label: "My tasks", href: "/tasks", resource: "tasks", icon: ClipboardList, ready: true },
       { label: "My leave and attendance", href: "/my-leave", resource: "leave", icon: CalendarCheck, ready: true },
     ],

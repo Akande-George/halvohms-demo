@@ -57,3 +57,4 @@ export * from "./group-reports";
 export * from "./audit-desk";
 export * from "./imaging";
 export * from "./theatre-desk";
+export * from "./journey";

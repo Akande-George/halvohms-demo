@@ -949,6 +949,45 @@ blocked("theatre: cancelling needs a reason", () => D.cancelOperation(D.bookThea
 signIn("nurse");
 blocked("theatre: a nurse cannot book an operation", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-i-and-d", theatreName: "Minor procedures room", scheduledStart: lagosToIso(opDay, "15:00"), team: [opTeam[0], opTeam[2]] }, "fac-ilr"));
 check("theatre: a nurse can see the list", D.getTheatreDesk("fac-ilr", opDay).rows.length > 0);
+
+// ─── Phase 16: the guided journey moves as the work is done ─────────────
+D.resetDemoData();
+signIn("front-desk");
+const stepOf = (key: string) => D.getJourney().steps.find((s) => s.key === key)!;
+const j0 = D.getJourney();
+check("journey: seven steps, registration and triage already done", j0.steps.length === 7 && stepOf("register").status === "done" && stepOf("triage").status === "done");
+check("journey: the consultation is the next step", stepOf("consult").status === "now" && !!stepOf("consult").actorId);
+check("journey: every step has someone to go as", j0.steps.every((s) => !!s.actorId));
+D.actAsForJourney(stepOf("consult").actorId!);
+check("journey: going as the doctor looks at Ilorin", D.getSession()!.activeFacility === "fac-ilr" && ["doctor", "specialist"].includes(D.getSession()!.role));
+const jVisit = j0.encounterId!;
+D.startConsultation(jVisit);
+D.saveSoapNote(jVisit, { subjective: "Headaches less often", objective: "BP 162/98", assessment: "Hypertension and diabetes, not at target", plan: "Increase amlodipine, check fasting sugar" });
+D.addDiagnosis(jVisit, "I10");
+const jLab = D.orderLabTest(jVisit, "1558-6");
+const jRx = D.prescribe(jVisit, { drugId: "drug-metformin", dose: "1 tablet", frequency: "BD", durationDays: 30, quantity: 60, overrides: D.checkPrescriptionWarnings(STORY.TAJUDEEN, "drug-metformin").map((w) => ({ warning: w.message, reason: "Repeat prescription for the next month" })) });
+D.finishEncounter(jVisit);
+check("journey: after the visit, the lab is next", stepOf("consult").status === "done" && stepOf("lab").status === "now");
+D.actAsForJourney(stepOf("lab").actorId!);
+D.collectSample(jLab.id);
+D.enterLabResult(jLab.id, 126);
+D.authoriseResult(jLab.id);
+check("journey: after sign-off, the pharmacy is next", stepOf("lab").status === "done" && stepOf("pharmacy").status === "now");
+D.actAsForJourney(stepOf("pharmacy").actorId!);
+D.dispense(jRx.id, { counselled: true });
+check("journey: after dispensing, billing is next", stepOf("pharmacy").status === "done" && stepOf("billing").status === "now");
+D.actAsForJourney(stepOf("billing").actorId!);
+const jBill = D.getInvoices({ patientId: STORY.TAJUDEEN }).find((i) => i.encounterId === jVisit)!;
+check("journey: NHIA pays part of the bill", jBill.insuranceShareKobo > 0, `${jBill.insuranceShareKobo}`);
+if (D.balanceDue(jBill) > 0) D.recordPayment(jBill.id, { amountKobo: D.balanceDue(jBill), method: "cash" });
+check("journey: once he has paid, the claim is next", stepOf("billing").status === "done" && stepOf("claim").status === "now");
+const jClaim = D.createClaimFromInvoice(jBill.id);
+D.submitClaim(jClaim.id);
+const reviewStep = stepOf("claim");
+check("journey: a submitted claim is reviewed by the NHIA officer", D.getPractitioner(reviewStep.actorId!).role === "hmo-rep");
+D.actAsForJourney(reviewStep.actorId!);
+D.reviewClaim(jClaim.id, { outcome: "approved" });
+check("journey: all seven steps done", D.getJourney().steps.every((s) => s.status === "done"));
 signIn("doctor"); // later sections expect a clinical user
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
