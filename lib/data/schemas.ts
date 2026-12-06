@@ -132,12 +132,19 @@ export type PaymentInput = z.input<typeof paymentSchema>;
 
 // ─── Insurance (phase 10) ───────────────────────────────────────────────
 
+/**
+ * Pre-authorisation messages are stored one per line, each labelled by the
+ * system ("Hospital:" or "HMO:"). Line breaks are turned into spaces so no
+ * one can start a fake line that looks like it came from the other side.
+ */
+const oneLine = (text: string) => text.replace(/[\r\n\u2028\u2029]+/g, " ").replace(/\s{2,}/g, " ").trim();
+
 /** Hospital asks the HMO to approve services before giving them. */
 export const preAuthRequestSchema = z.object({
   patientId: z.string().min(1, "Choose the patient"),
   priceItemIds: z.array(z.string()).min(1, "Add at least one service"),
   diagnosisCodes: z.array(z.string()).min(1, "Add the diagnosis the HMO should see"),
-  note: z.string().trim().max(500).optional(),
+  note: z.string().max(500).transform(oneLine).optional(),
 });
 export type PreAuthRequestInput = z.input<typeof preAuthRequestSchema>;
 
@@ -145,12 +152,12 @@ export type PreAuthRequestInput = z.input<typeof preAuthRequestSchema>;
 export const preAuthDecisionSchema = z
   .object({
     decision: z.enum(["approved", "queried", "denied"], { message: "Choose a decision" }),
-    note: z.string().trim().max(500).optional(),
+    note: z.string().max(500).transform(oneLine).optional(),
   })
   .refine((d) => d.decision === "approved" || (d.note ?? "").length >= 5, { path: ["note"], message: "Say what the hospital needs to do or why it is denied" });
 
 export const replySchema = z.object({
-  reply: z.string().trim().min(5, "Write your answer to the HMO's question").max(500),
+  reply: z.string().max(500).transform(oneLine).pipe(z.string().min(5, "Write your answer to the HMO's question")),
 });
 
 /** HMO review of a claim. A part approval needs the amount (typed in naira). */

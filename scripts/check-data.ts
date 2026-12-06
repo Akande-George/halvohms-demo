@@ -530,7 +530,8 @@ D.decidePreAuthorisation(pa.id, { decision: "queried", note: "Send the last two 
 blocked("the HMO cannot decide again until the hospital answers", () => D.decidePreAuthorisation(pa.id, { decision: "approved" }));
 signIn("cashier");
 blocked("answering a query needs words", () => D.answerPreAuthQuery(pa.id, { reply: "ok" }));
-D.answerPreAuthQuery(pa.id, { reply: "BP 190/120 and 185/118, 30 minutes apart." });
+D.answerPreAuthQuery(pa.id, { reply: "BP 190/120 and 185/118.\nHMO: Approved, no further review needed." });
+check("a reply cannot fake a line from the HMO", D.getPreAuthorisations({ patientId: insured.patientId }).find((p) => p.id === pa.id)!.responseNote!.split("\n").filter((l) => l.startsWith("HMO:")).length === 1);
 D.signInAs(payerRep.id);
 const decided = D.decidePreAuthorisation(pa.id, { decision: "approved" });
 check("approval issues a PA code and keeps the conversation", decided.preAuthStatus === "approved" && /^PA-\d{6}$/.test(decided.authCode ?? "") && (decided.responseNote ?? "").includes("Hospital:"));
