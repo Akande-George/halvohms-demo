@@ -81,6 +81,12 @@ export function lagosHour(value: Date = new Date()): number {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, hour: "2-digit", hour12: false }).format(value)) % 24;
 }
 
+/** The nursing shift at a moment, Lagos time: morning 8–14, afternoon 14–20, night 20–8. */
+export function shiftAt(value: Date = new Date()): "morning" | "afternoon" | "night" {
+  const h = lagosHour(value);
+  return h >= 8 && h < 14 ? "morning" : h >= 14 && h < 20 ? "afternoon" : "night";
+}
+
 /** "Sunday 6 December 2026" in Lagos time. */
 export function formatLongDate(value: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(value);

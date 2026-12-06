@@ -133,6 +133,19 @@ export const VITAL_SIGNS = {
 
 export type VitalSignKey = keyof typeof VITAL_SIGNS;
 
+/** Short names for vital signs on screens, keyed by LOINC code. */
+export const VITAL_SHORT_NAMES: Record<string, string> = {
+  "8480-6": "BP systolic",
+  "8462-4": "BP diastolic",
+  "8867-4": "Pulse",
+  "9279-1": "Breathing rate",
+  "8310-5": "Temperature",
+  "59408-5": "Oxygen (SpO₂)",
+  "29463-7": "Weight",
+  "8302-2": "Height",
+  "39156-5": "BMI",
+};
+
 /** Friendly unit labels for UCUM codes the UI shows. */
 export const UCUM_DISPLAY: Record<string, string> = {
   "10*3/uL": "×10³/µL",

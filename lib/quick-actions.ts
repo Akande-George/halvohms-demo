@@ -44,7 +44,7 @@ const A = {
   labQueue: { label: "Lab work list", description: "Collect, enter and sign off", href: "/lab", icon: FlaskConical, tone: "info", ready: true },
   imagingQueue: { label: "Imaging work list", description: "Report studies", href: "/imaging", icon: ScanLine, tone: "violet", ready: false },
   dispense: { label: "Dispense", description: "Prescriptions waiting", href: "/pharmacy", icon: Pill, tone: "ok", ready: true },
-  wards: { label: "Ward and beds", description: "Admit, transfer, discharge", href: "/wards", icon: BedDouble, tone: "violet", ready: false },
+  wards: { label: "Wards and beds", description: "Admit, transfer, discharge", href: "/wards", icon: BedDouble, tone: "violet", ready: true },
   theatre: { label: "Theatre list", description: "Checklists and team", href: "/theatre", icon: Scissors, tone: "danger", ready: false },
   payment: { label: "Take a payment", description: "Full or part payment", href: "/billing", icon: Banknote, tone: "ok", ready: false },
   claim: { label: "Prepare a claim", description: "For an HMO or NHIA", href: "/insurance", icon: FilePlus2, tone: "info", ready: false },

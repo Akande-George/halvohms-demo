@@ -1,0 +1,70 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { recordAdministration, type ChartDose } from "@/lib/data";
+import { ChoiceSelect } from "@/components/molecules/choice-select";
+import { FormField } from "@/components/molecules/form-field";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+
+const OUTCOMES = [
+  { value: "refused", label: "Patient refused" },
+  { value: "held", label: "Held (e.g. nil by mouth, low BP)" },
+  { value: "missed", label: "Missed" },
+];
+
+/** A dose that was not given: why, with a note. Giving a dose is a single click on the chart. */
+export function DoseDialog({ dose, onClose }: { dose: ChartDose | null; onClose: () => void }) {
+  const [outcome, setOutcome] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<{ outcome?: string; note?: string }>({});
+
+  function close() {
+    setOutcome("");
+    setNote("");
+    setError({});
+    onClose();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!dose) return;
+    if (!outcome || note.trim().length < 3) {
+      return setError({ outcome: outcome ? undefined : "Choose what happened", note: note.trim().length < 3 ? "Add a short note, e.g. patient vomiting, doctor informed" : undefined });
+    }
+    try {
+      recordAdministration(dose.dose.id, outcome as "refused" | "held" | "missed", note.trim());
+      close();
+    } catch (e) {
+      setError({ note: (e as Error).message });
+    }
+  }
+
+  return (
+    <Dialog open={dose !== null} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="rounded-2xl sm:max-w-md">
+        <form onSubmit={submit} noValidate className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Dose not given</DialogTitle>
+            <DialogDescription>
+              {dose?.drug}, {dose?.instruction}.
+            </DialogDescription>
+          </DialogHeader>
+          <FormField id="dose-outcome" label="What happened" error={error.outcome}>
+            <ChoiceSelect id="dose-outcome" value={outcome} onChange={setOutcome} options={OUTCOMES} invalid={!!error.outcome} />
+          </FormField>
+          <FormField id="dose-note" label="Note" error={error.note}>
+            <Textarea id="dose-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} aria-invalid={!!error.note || undefined} />
+          </FormField>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit">Save</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

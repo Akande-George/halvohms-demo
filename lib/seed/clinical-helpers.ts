@@ -3,6 +3,7 @@
  * its knock-on effects (an order adds an invoice line, a dispense takes
  * stock out of a batch), the same way the live data layer does.
  */
+import { dosesPerDay } from "@/lib/utils/frequency";
 import type {
   Appointment,
   Condition,
@@ -364,14 +365,12 @@ export interface PrescriptionInput {
 
 
 /**
- * How many days a tablet or capsule course lasts: quantity ÷ doses a day
- * (OD 1, BD 2, TDS 3, QDS 4). Liquids, packs and creams default to 5 days.
+ * How many days a tablet or capsule course lasts: quantity ÷ doses a day.
+ * Liquids, packs, creams and "as needed" medicines default to 5 days.
  */
 function courseDays(form: string, frequency: string, quantity: number): number {
-  if (form !== "tablet" && form !== "capsule") return 5;
-  const f = frequency.toUpperCase();
-  const perDay = /\bQDS\b|6 HOURLY/.test(f) ? 4 : /\bTDS\b|8 HOURLY/.test(f) ? 3 : /\bBD\b|12 HOURLY/.test(f) ? 2 : /\bOD\b|DAILY|NOCTE/.test(f) ? 1 : 0;
-  if (!perDay) return 5;
+  const perDay = dosesPerDay(frequency);
+  if ((form !== "tablet" && form !== "capsule") || !perDay) return 5;
   return Math.max(1, Math.round(quantity / perDay));
 }
 export function addPrescription(ctx: SeedContext, encounter: Encounter, drugId: ID, input: PrescriptionInput): MedicationRequest {

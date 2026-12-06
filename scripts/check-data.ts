@@ -333,6 +333,66 @@ const ilrRx = D.prescribe(rxVisit.encounter.id, { drugId: "drug-amlodipine", dos
 D.signInAs(lagPharmacist.id);
 blocked("a Lagos pharmacist cannot dispense an Ilorin prescription", () => D.dispense(ilrRx.id, { counselled: true }));
 
+// ─── Inpatient (phase 8) ────────────────────────────────────────────────
+D.resetDemoData();
+signIn("doctor");
+const wardDoc = D.requireUser();
+const age = (p: { birthDate: string }) => (Date.now() - Date.parse(p.birthDate)) / (365.25 * 86_400_000);
+const freeBeds = D.getFreeBeds("fac-ilr");
+const bedOn = (match: (w: { name: string; type: string; gender: string }) => boolean, skip?: string) => freeBeds.find((b) => match(b.ward) && b.bed.id !== skip)?.bed;
+const maleBed = bedOn((w) => w.name === "Male medical ward");
+const femaleBed = bedOn((w) => w.name === "Female medical ward");
+const surgicalBed = bedOn((w) => w.type === "surgical");
+check("the ward map lists wards with beds", D.getWardOverview("fac-ilr").length >= 5 && !!maleBed && !!femaleBed && !!surgicalBed);
+const taj = D.getPatient(STORY_ID_TAJUDEEN);
+const child = D.getPatients().find((p) => age(p) < 10 && p.gender === "male");
+blocked("a man cannot be admitted to the female ward", () => D.admitDirect({ patientId: taj.id, bedId: femaleBed!.id, reason: "Severe malaria", practitionerId: wardDoc.id }));
+if (child) blocked("a child goes to the children's ward, not the surgical ward", () => D.admitDirect({ patientId: child.id, bedId: surgicalBed!.id, reason: "Appendicitis", practitionerId: wardDoc.id }));
+else check("the seed has a young child", false);
+const stayEnc = D.admitDirect({ patientId: taj.id, bedId: maleBed!.id, reason: "Severe malaria", practitionerId: wardDoc.id });
+const tile = () => D.getWardOverview("fac-ilr").flatMap((w) => w.beds).find((b) => b.encounterId === stayEnc.id);
+check("the admitted patient appears on the bed map", tile()?.bed.id === maleBed!.id && tile()?.day === 1);
+blocked("the same patient cannot be admitted twice", () => D.admitDirect({ patientId: taj.id, bedId: surgicalBed!.id, reason: "Again", practitionerId: wardDoc.id }));
+const ipRx = D.prescribe(stayEnc.id, { drugId: "drug-pcm-500", dose: "1 g", frequency: "TDS", durationDays: 3, quantity: 18 });
+
+signIn("nurse");
+check("a new prescription waits to go on the drug chart", D.getInpatientView(stayEnc.id).prescriptions.some((p) => p.request.id === ipRx.id && !p.onChart));
+const hint = D.suggestSchedule("TDS", 3);
+check("TDS for 3 days suggests 9 doses 8 hours apart", hint.everyHours === 8 && hint.count === 9);
+D.scheduleDoses(ipRx.id, new Date(Date.now() - 5 * 60_000).toISOString(), 8, 9);
+blocked("a medicine cannot be charted twice", () => D.scheduleDoses(ipRx.id, new Date().toISOString(), 8, 9));
+const doses = D.getInpatientView(stayEnc.id).doses;
+check("nine doses are on the chart", doses.length === 9);
+check("the bed map shows a dose due", (tile()?.dosesDue ?? 0) >= 1);
+D.recordAdministration(doses[0].dose.id, "given");
+blocked("a dose cannot be recorded twice", () => D.recordAdministration(doses[0].dose.id, "given"));
+blocked("a dose 8 hours away cannot be given now", () => D.recordAdministration(doses[1].dose.id, "given"));
+D.recordAdministration(doses[1].dose.id, "refused", "Vomiting, doctor informed");
+const after = D.getInpatientView(stayEnc.id).doses;
+check("given and refused doses are recorded with who and why", after[0].dose.adminStatus === "given" && !!after[0].givenBy && after[1].dose.adminStatus === "refused" && !!after[1].dose.note);
+D.addNursingNote(stayEnc.id, "Afebrile, tolerating oral fluids, IV line patent", "morning");
+check("the nursing note is saved", D.getInpatientView(stayEnc.id).notes[0]?.text.startsWith("Afebrile"));
+blocked("a nurse cannot discharge (doctor's decision)", () => D.dischargePatient(stayEnc.id, "Discharged home after treatment for severe malaria.", "home"));
+blocked("a nurse cannot admit (doctor's decision)", () => D.admitDirect({ patientId: STORY.KEMI, bedId: femaleBed!.id, reason: "Observation", practitionerId: wardDoc.id }));
+D.transferBed(stayEnc.id, surgicalBed!.id);
+check("moving bed sends the old bed for cleaning", D.getWardOverview("fac-ilr").flatMap((w) => w.beds).find((b) => b.bed.id === maleBed!.id)?.bed.bedStatus === "cleaning" && tile()?.bed.id === surgicalBed!.id);
+
+signIn("group-super-admin");
+D.setActiveFacility("fac-lag");
+const lagNurse = D.getStaff({ scope: "fac-lag", role: "nurse" })[0];
+D.signInAs(lagNurse.id);
+blocked("a Lagos nurse cannot write notes on an Ilorin admission", () => D.addNursingNote(stayEnc.id, "Checked on patient", "morning"));
+blocked("a Lagos nurse cannot give an Ilorin dose", () => D.recordAdministration(doses[2].dose.id, "given"));
+
+D.signInAs(wardDoc.id);
+D.dischargePatient(stayEnc.id, "Treated for severe malaria with IV artesunate, now afebrile. Home on oral ACT. Review in 2 weeks.", "home");
+const done = D.getInpatientView(stayEnc.id);
+check("discharge closes the stay and frees the bed for cleaning", done.discharged && done.encounter.encounterStatus === "finished" && D.getWardOverview("fac-ilr").flatMap((w) => w.beds).find((b) => b.bed.id === surgicalBed!.id)?.bed.bedStatus === "cleaning");
+check("doses still due are stopped at discharge", done.doses.filter((d) => d.dose.adminStatus === "due").length === 0);
+check("the discharge summary is in the patient's documents", D.getPatientChart(taj.id).documents.some((d) => d.kind === "discharge-summary" && d.encounterId === stayEnc.id));
+signIn("cashier");
+check("bed-days are on the invoice", D.getPatientChart(taj.id).invoices.some((inv) => inv.lines.some((l) => l.category === "bed")));
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

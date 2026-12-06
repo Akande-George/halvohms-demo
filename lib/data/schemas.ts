@@ -182,6 +182,30 @@ export const pharmacyQuerySchema = z.object({
   text: z.string().trim().min(5, "Write at least a short sentence").max(500),
 });
 
+/** Admission: who, where and why. */
+export const admissionSchema = z.object({
+  patientId: z.string().min(1, "Choose the patient"),
+  bedId: z.string().min(1, "Choose a bed"),
+  reason: z.string().trim().min(3, "Give the reason for admission").max(300),
+});
+
+export const nursingNoteSchema = z.object({
+  shift: z.enum(["morning", "afternoon", "night"], { message: "Choose the shift" }),
+  text: z.string().trim().min(5, "Write the note").max(2000),
+});
+
+export const dischargeSchema = z.object({
+  summary: z.string().trim().min(20, "Write the discharge summary: diagnosis, treatment and follow-up"),
+  disposition: z.enum(["home", "referred", "against-advice", "died"]),
+});
+
+/** Drug chart schedule for one prescription. */
+export const scheduleSchema = z.object({
+  firstDoseAt: z.string().min(1, "Choose when the first dose is due"),
+  everyHours: z.coerce.number().positive("Hours must be more than 0").max(72),
+  count: z.coerce.number().int("Whole doses only").min(1).max(60, "At most 60 doses at a time"),
+});
+
 export const breakGlassSchema = z.object({
   reason: z.string().trim().min(10, "Give a clear reason (at least 10 characters)").max(500),
 });

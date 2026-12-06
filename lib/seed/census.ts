@@ -9,11 +9,12 @@
  */
 import type { Encounter, Gender, ID } from "@/lib/types";
 import type { VitalSignKey } from "@/lib/codes/loinc";
-import { addMinutesIso } from "@/lib/utils/time";
+import { addMinutesIso, shiftAt } from "@/lib/utils/time";
 import { daysAgo, clock, type SeedContext } from "./context";
 import { addCondition, addEncounter, addNursingNote, addVitals, admit, chargeBedDays, staffFor } from "./clinical-helpers";
 import { FAC, wardId } from "./organisation";
 import { addGeneratedPatient, type PlanLimits } from "./patients";
+import { chartWardMedicines, type WardMed } from "./ward-medicines";
 
 /** One reason someone might be on a given kind of ward. */
 interface Admission {
@@ -21,46 +22,48 @@ interface Admission {
   icd: string;
   vitals: Partial<Record<VitalSignKey, number>>;
   note: string;
+  /** Usual ward medicines, put on the drug chart */
+  meds: WardMed[];
 }
 
 const MEDICAL: Admission[] = [
-  { reason: "Severe malaria with vomiting", icd: "B50.9", vitals: { temperature: 39.2, heartRate: 108, systolic: 104, diastolic: 66 }, note: "On IV artesunate. Tolerating sips of fluid. Temperature coming down." },
-  { reason: "Breathlessness and leg swelling", icd: "I50.9", vitals: { heartRate: 104, respiratoryRate: 26, spo2: 92, systolic: 150, diastolic: 94 }, note: "Propped up in bed, on oxygen 2 L/min. Fluid chart and daily weight started." },
-  { reason: "Cough with fever and chest pain", icd: "J18.9", vitals: { temperature: 38.6, respiratoryRate: 26, spo2: 93 }, note: "IV antibiotics given on time. Chest physiotherapy done this morning." },
-  { reason: "High blood sugar, weakness", icd: "E11.9", vitals: { heartRate: 96, systolic: 138, diastolic: 84 }, note: "Blood glucose checked 4-hourly, insulin sliding scale in progress." },
-  { reason: "Fever and abdominal pain for a week", icd: "A01.0", vitals: { temperature: 38.9, heartRate: 98 }, note: "Tolerating soft diet. Stool and urine charts kept." },
-  { reason: "Very high blood pressure with headache", icd: "I10", vitals: { systolic: 196, diastolic: 118, heartRate: 88 }, note: "BP checked hourly, now 168/102. Headache easing." },
-  { reason: "Reduced urine and body swelling", icd: "N18.9", vitals: { systolic: 164, diastolic: 98, heartRate: 90 }, note: "Strict input and output chart. Renal team review requested." },
-  { reason: "Spreading painful leg swelling", icd: "L03.9", vitals: { temperature: 38.1, heartRate: 94 }, note: "Leg elevated, margin of redness marked. IV antibiotics continued." },
+  { reason: "Severe malaria with vomiting", icd: "B50.9", vitals: { temperature: 39.2, heartRate: 108, systolic: 104, diastolic: 66 }, note: "On IV artesunate. Tolerating sips of fluid. Temperature coming down.", meds: [{ drug: "drug-artesunate-inj", dose: "2.4 mg/kg", every: 24, days: 3 }, { drug: "drug-pcm-500", dose: "1 g", every: 8, days: 3 }] },
+  { reason: "Breathlessness and leg swelling", icd: "I50.9", vitals: { heartRate: 104, respiratoryRate: 26, spo2: 92, systolic: 150, diastolic: 94 }, note: "Propped up in bed, on oxygen 2 L/min. Fluid chart and daily weight started.", meds: [{ drug: "drug-furosemide", dose: "40 mg", every: 24, days: 7 }, { drug: "drug-lisinopril", dose: "10 mg", every: 24, days: 7 }, { drug: "drug-enoxaparin", dose: "40 mg", every: 24, days: 5 }] },
+  { reason: "Cough with fever and chest pain", icd: "J18.9", vitals: { temperature: 38.6, respiratoryRate: 26, spo2: 93 }, note: "IV antibiotics given on time. Chest physiotherapy done this morning.", meds: [{ drug: "drug-ceftriaxone", dose: "1 g", every: 24, days: 5 }, { drug: "drug-azithro", dose: "500 mg", every: 24, days: 3 }, { drug: "drug-pcm-500", dose: "1 g", every: 8, days: 3 }] },
+  { reason: "High blood sugar, weakness", icd: "E11.9", vitals: { heartRate: 96, systolic: 138, diastolic: 84 }, note: "Blood glucose checked 4-hourly, insulin sliding scale in progress.", meds: [{ drug: "drug-insulin-nph", dose: "10 IU", every: 12, days: 7, packs: 1 }, { drug: "drug-metformin", dose: "500 mg", every: 12, days: 7 }] },
+  { reason: "Fever and abdominal pain for a week", icd: "A01.0", vitals: { temperature: 38.9, heartRate: 98 }, note: "Tolerating soft diet. Stool and urine charts kept.", meds: [{ drug: "drug-ceftriaxone", dose: "2 g", every: 24, days: 7 }, { drug: "drug-pcm-500", dose: "1 g", every: 8, days: 3 }] },
+  { reason: "Very high blood pressure with headache", icd: "I10", vitals: { systolic: 196, diastolic: 118, heartRate: 88 }, note: "BP checked hourly, now 168/102. Headache easing.", meds: [{ drug: "drug-amlodipine", dose: "10 mg", every: 24, days: 7 }, { drug: "drug-lisinopril", dose: "10 mg", every: 24, days: 7 }] },
+  { reason: "Reduced urine and body swelling", icd: "N18.9", vitals: { systolic: 164, diastolic: 98, heartRate: 90 }, note: "Strict input and output chart. Renal team review requested.", meds: [{ drug: "drug-furosemide", dose: "80 mg", every: 12, days: 5 }, { drug: "drug-amlodipine", dose: "10 mg", every: 24, days: 7 }] },
+  { reason: "Spreading painful leg swelling", icd: "L03.9", vitals: { temperature: 38.1, heartRate: 94 }, note: "Leg elevated, margin of redness marked. IV antibiotics continued.", meds: [{ drug: "drug-ceftriaxone", dose: "1 g", every: 24, days: 5 }, { drug: "drug-metro-iv", dose: "500 mg", every: 8, days: 5 }, { drug: "drug-pcm-500", dose: "1 g", every: 8, days: 3 }] },
 ];
 
 const SURGICAL: Admission[] = [
-  { reason: "Right lower abdominal pain", icd: "K35.8", vitals: { temperature: 37.9, heartRate: 98 }, note: "Day 1 after appendicectomy. Wound clean and dry, mobilising." },
-  { reason: "Pain in the upper right abdomen after meals", icd: "K80.2", vitals: { heartRate: 84, systolic: 128, diastolic: 80 }, note: "Awaiting cholecystectomy. Nil by mouth from midnight." },
-  { reason: "Painful swollen leg with fever", icd: "L03.9", vitals: { temperature: 38.2, heartRate: 96 }, note: "Wound dressed, drainage reduced. Pain controlled." },
+  { reason: "Right lower abdominal pain", icd: "K35.8", vitals: { temperature: 37.9, heartRate: 98 }, note: "Day 1 after appendicectomy. Wound clean and dry, mobilising.", meds: [{ drug: "drug-ceftriaxone", dose: "1 g", every: 24, days: 3 }, { drug: "drug-metro-iv", dose: "500 mg", every: 8, days: 3 }, { drug: "drug-tramadol", dose: "50 mg", every: 8, days: 3 }] },
+  { reason: "Pain in the upper right abdomen after meals", icd: "K80.2", vitals: { heartRate: 84, systolic: 128, diastolic: 80 }, note: "Awaiting cholecystectomy. Nil by mouth from midnight.", meds: [{ drug: "drug-buscopan", dose: "20 mg", every: 8, days: 3 }, { drug: "drug-omeprazole", dose: "20 mg", every: 24, days: 5 }] },
+  { reason: "Painful swollen leg with fever", icd: "L03.9", vitals: { temperature: 38.2, heartRate: 96 }, note: "Wound dressed, drainage reduced. Pain controlled.", meds: [{ drug: "drug-ceftriaxone", dose: "1 g", every: 24, days: 5 }, { drug: "drug-metro-iv", dose: "500 mg", every: 8, days: 5 }] },
 ];
 
 const MATERNITY: Admission[] = [
-  { reason: "In labour", icd: "O80.9", vitals: { heartRate: 88, systolic: 118, diastolic: 76 }, note: "Delivered this morning. Mother and baby well, breastfeeding established." },
-  { reason: "High blood pressure in pregnancy", icd: "O14.9", vitals: { systolic: 158, diastolic: 104, heartRate: 92 }, note: "On magnesium sulfate. Reflexes and urine output checked hourly." },
-  { reason: "Post-operative care after caesarean section", icd: "O82.9", vitals: { temperature: 37.4, heartRate: 90 }, note: "Day 2 post caesarean section. Catheter removed, passing urine." },
+  { reason: "In labour", icd: "O80.9", vitals: { heartRate: 88, systolic: 118, diastolic: 76 }, note: "Delivered this morning. Mother and baby well, breastfeeding established.", meds: [{ drug: "drug-pcm-500", dose: "1 g", every: 8, days: 2 }, { drug: "drug-ferrous", dose: "200 mg", every: 24, days: 7 }] },
+  { reason: "High blood pressure in pregnancy", icd: "O14.9", vitals: { systolic: 158, diastolic: 104, heartRate: 92 }, note: "On magnesium sulfate. Reflexes and urine output checked hourly.", meds: [{ drug: "drug-methyldopa", dose: "500 mg", every: 8, days: 7 }, { drug: "drug-nifedipine", dose: "20 mg", every: 12, days: 7 }] },
+  { reason: "Post-operative care after caesarean section", icd: "O82.9", vitals: { temperature: 37.4, heartRate: 90 }, note: "Day 2 post caesarean section. Catheter removed, passing urine.", meds: [{ drug: "drug-ceftriaxone", dose: "1 g", every: 24, days: 3 }, { drug: "drug-metro-iv", dose: "500 mg", every: 8, days: 3 }, { drug: "drug-tramadol", dose: "50 mg", every: 8, days: 3 }] },
 ];
 
 const CHILDREN: Admission[] = [
-  { reason: "Fever and convulsions", icd: "B50.9", vitals: { temperature: 39.6, heartRate: 140, respiratoryRate: 34 }, note: "No further fits overnight. Feeding with support. Mother at the bedside." },
-  { reason: "Vomiting and watery stools", icd: "A09", vitals: { temperature: 37.8, heartRate: 132 }, note: "IV fluids running. Passing urine. Oral rehydration started." },
-  { reason: "Severe pains in the bones", icd: "D57.0", vitals: { temperature: 37.6, heartRate: 118 }, note: "Pain score down from 8 to 4. Fluids and analgesia continued." },
-  { reason: "Fast breathing and cough", icd: "J18.9", vitals: { temperature: 38.4, respiratoryRate: 46, spo2: 93 }, note: "On nasal oxygen. Breathing less laboured this morning." },
+  { reason: "Fever and convulsions", icd: "B50.9", vitals: { temperature: 39.6, heartRate: 140, respiratoryRate: 34 }, note: "No further fits overnight. Feeding with support. Mother at the bedside.", meds: [{ drug: "drug-artesunate-inj", dose: "3 mg/kg", every: 24, days: 3 }, { drug: "drug-pcm-syrup", dose: "10 mL", every: 6, days: 3, packs: 2 }] },
+  { reason: "Vomiting and watery stools", icd: "A09", vitals: { temperature: 37.8, heartRate: 132 }, note: "IV fluids running. Passing urine. Oral rehydration started.", meds: [{ drug: "drug-zinc", dose: "20 mg", every: 24, days: 10 }, { drug: "drug-pcm-syrup", dose: "5 mL", every: 8, days: 2, packs: 1 }] },
+  { reason: "Severe pains in the bones", icd: "D57.0", vitals: { temperature: 37.6, heartRate: 118 }, note: "Pain score down from 8 to 4. Fluids and analgesia continued.", meds: [{ drug: "drug-pcm-syrup", dose: "10 mL", every: 6, days: 3, packs: 2 }, { drug: "drug-folic", dose: "5 mg", every: 24, days: 7 }] },
+  { reason: "Fast breathing and cough", icd: "J18.9", vitals: { temperature: 38.4, respiratoryRate: 46, spo2: 93 }, note: "On nasal oxygen. Breathing less laboured this morning.", meds: [{ drug: "drug-ceftriaxone", dose: "50 mg/kg", every: 24, days: 5 }, { drug: "drug-pcm-syrup", dose: "10 mL", every: 6, days: 3, packs: 2 }] },
 ];
 
 const CRITICAL: Admission[] = [
-  { reason: "Collapsed at home, very low blood pressure", icd: "I50.9", vitals: { heartRate: 124, systolic: 86, diastolic: 52, spo2: 89 }, note: "On inotropes and high-flow oxygen. Hourly observations. Family updated." },
-  { reason: "Severe malaria, drowsy", icd: "B50.9", vitals: { temperature: 39.8, heartRate: 128, systolic: 92, diastolic: 58 }, note: "GCS improving (11 to 13). IV artesunate continued. Blood glucose stable." },
+  { reason: "Collapsed at home, very low blood pressure", icd: "I50.9", vitals: { heartRate: 124, systolic: 86, diastolic: 52, spo2: 89 }, note: "On inotropes and high-flow oxygen. Hourly observations. Family updated.", meds: [{ drug: "drug-hydrocortisone", dose: "100 mg", every: 6, days: 3 }, { drug: "drug-enoxaparin", dose: "40 mg", every: 24, days: 5 }] },
+  { reason: "Severe malaria, drowsy", icd: "B50.9", vitals: { temperature: 39.8, heartRate: 128, systolic: 92, diastolic: 58 }, note: "GCS improving (11 to 13). IV artesunate continued. Blood glucose stable.", meds: [{ drug: "drug-artesunate-inj", dose: "2.4 mg/kg", every: 24, days: 3 }, { drug: "drug-pcm-500", dose: "1 g", every: 8, days: 3 }] },
 ];
 
 const OBSERVATION: Admission[] = [
-  { reason: "Fever and weakness", icd: "B54", vitals: { temperature: 38.8, heartRate: 102 }, note: "Under observation. Given antimalarial and fluids. Review by doctor at 4 pm." },
-  { reason: "Vomiting and diarrhoea", icd: "A09", vitals: { temperature: 37.6, heartRate: 104 }, note: "Oral rehydration going well. Plan to discharge this evening if stable." },
+  { reason: "Fever and weakness", icd: "B54", vitals: { temperature: 38.8, heartRate: 102 }, note: "Under observation. Given antimalarial and fluids. Review by doctor at 4 pm.", meds: [{ drug: "drug-al", dose: "4 tablets", every: 12, days: 3 }, { drug: "drug-pcm-500", dose: "1 g", every: 8, days: 2 }] },
+  { reason: "Vomiting and diarrhoea", icd: "A09", vitals: { temperature: 37.6, heartRate: 104 }, note: "Oral rehydration going well. Plan to discharge this evening if stable.", meds: [{ drug: "drug-metoclopramide", dose: "10 mg", every: 8, days: 2 }] },
 ];
 
 /** Ward plan: how many beds to fill, who goes there, and why. */
@@ -120,7 +123,10 @@ export function seedWardCensus(ctx: SeedContext): void {
       addCondition(ctx, encounter, story.icd);
       encounter = admit(ctx, encounter, plan.code, addMinutesIso(start, 75), story.reason);
       chargeBedDays(ctx, encounter, daysIn + 1);
-      addNursingNote(ctx, encounter, story.note, daysAgo(ctx, 0, "07:30"), "morning", nurse.id);
+      // Written about an hour ago (real clock, not story time) so the shift label matches the time
+      const noteAt = new Date(Math.max(ctx.now.getTime() - 60 * 60_000, Date.parse(encounter.hospitalisation!.admittedAt) + 30 * 60_000));
+      addNursingNote(ctx, encounter, story.note, noteAt.toISOString(), shiftAt(noteAt), nurse.id);
+      chartWardMedicines(ctx, encounter, story.meds, nurse.id);
     }
   }
 }

@@ -1,23 +1,11 @@
 import { TriangleAlert } from "lucide-react";
 import { unitLabel, type Consultation } from "@/lib/data";
+import { VITAL_SHORT_NAMES } from "@/lib/codes/loinc";
 import type { Observation } from "@/lib/types";
 import { formatTime } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { cn } from "@/lib/utils/cn";
-
-/** Short names for the vital signs list. */
-const SHORT: Record<string, string> = {
-  "8480-6": "BP systolic",
-  "8462-4": "BP diastolic",
-  "8867-4": "Pulse",
-  "9279-1": "Breathing rate",
-  "8310-5": "Temperature",
-  "59408-5": "Oxygen (SpO₂)",
-  "29463-7": "Weight",
-  "8302-2": "Height",
-  "39156-5": "BMI",
-};
 
 function latestPerSign(vitals: Observation[]): Observation[] {
   const seen = new Set<string>();
@@ -58,7 +46,7 @@ export function ContextPanel({ consultation }: { consultation: Consultation }) {
               const abnormal = o.interpretation && o.interpretation !== "N";
               return (
                 <div key={o.id} className="flex justify-between gap-3 px-5 py-2">
-                  <dt className="text-muted-foreground">{SHORT[o.code.code] ?? o.code.display}</dt>
+                  <dt className="text-muted-foreground">{VITAL_SHORT_NAMES[o.code.code] ?? o.code.display}</dt>
                   <dd className={cn("font-medium tabular-nums", abnormal && "text-warning-foreground", (o.interpretation === "HH" || o.interpretation === "LL") && "text-destructive-foreground")}>
                     {o.valueQuantity?.value} {unitLabel(o.valueQuantity?.unit ?? "")}
                     {abnormal && <span className="ml-1 text-xs">({o.interpretation === "H" || o.interpretation === "HH" ? "high" : o.interpretation === "A" ? "abnormal" : "low"})</span>}

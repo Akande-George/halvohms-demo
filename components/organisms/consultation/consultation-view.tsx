@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CircleCheck, FileX2, Send } from "lucide-react";
+import { ArrowLeft, BedDouble, CircleCheck, FileX2, Send } from "lucide-react";
 import { finishEncounter, getConsultation, startConsultation } from "@/lib/data";
-import { useData } from "@/lib/hooks/use-data";
+import { useData, useSession } from "@/lib/hooks/use-data";
+import { can } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ENCOUNTER_CLASS, ENCOUNTER_STATUS } from "../patients/chart/status-labels";
 import { ReferralDialog, type ReferralSubject } from "../queue/referral-dialog";
+import { AdmitDialog, type AdmitTarget } from "../wards/admit-dialog";
 import { ContextPanel } from "./context-panel";
 import { DiagnosisCard } from "./diagnosis-card";
 import { OrdersCard } from "./orders-card";
@@ -32,12 +34,17 @@ import { SoapCard } from "./soap-card";
 export function ConsultationView({ encounterId }: { encounterId: string }) {
   const router = useRouter();
   const { data: c, error } = useData(() => getConsultation(encounterId), [encounterId]);
+  const { user } = useSession();
   const [refer, setRefer] = useState<ReferralSubject | null>(null);
+  const [admit, setAdmit] = useState<AdmitTarget | null>(null);
   const [actionError, setActionError] = useState<string>();
 
+  // An admitted patient's ward round goes back to their ward page; a clinic visit goes back to the queue
+  const stay = c?.encounter.hospitalisation;
+  const backHref = stay ? `/wards/${encounterId}` : "/queue";
   const back = (
-    <Link href="/queue" className="mb-4 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground">
-      <ArrowLeft aria-hidden className="size-4" /> Queue
+    <Link href={backHref} className="mb-4 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground">
+      <ArrowLeft aria-hidden className="size-4" /> {stay ? "Ward" : "Queue"}
     </Link>
   );
 
@@ -124,8 +131,20 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
         </aside>
       </div>
 
+      {/* Admitted: discharge happens on the ward page */}
+      {c.canWrite && stay && (
+        <Card className="shadow-soft mt-5 flex-row flex-wrap items-center justify-between gap-3 p-4 ring-border">
+          <p className="text-sm text-muted-foreground">Ward round note. New prescriptions appear on the ward page, ready for the drug chart.</p>
+          <Button asChild>
+            <Link href={`/wards/${encounter.id}`}>
+              <BedDouble aria-hidden /> Back to ward
+            </Link>
+          </Button>
+        </Card>
+      )}
+
       {/* Closing the visit */}
-      {c.canWrite && (
+      {c.canWrite && !stay && (
         <Card className="shadow-soft mt-5 flex-row flex-wrap items-center justify-between gap-3 p-4 ring-border">
           <p className="text-sm text-muted-foreground">
             {c.diagnoses.length === 0 ? "Add at least one diagnosis before you finish, so the visit can be billed and claimed." : "Finishing closes the note. Orders and prescriptions carry on in the lab and pharmacy."}
@@ -137,6 +156,11 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
             >
               <Send aria-hidden /> Refer
             </Button>
+            {user && can(user.role, "inpatient", "create") && (
+              <Button variant="outline" onClick={() => setAdmit({ kind: "visit", encounterId: encounter.id, patient, facilityId: encounter.facilityId, reason: c.diagnoses[0]?.code.display ?? encounter.reason })}>
+                <BedDouble aria-hidden /> Admit
+              </Button>
+            )}
             <Button disabled={c.diagnoses.length === 0} onClick={() => run(() => finishEncounter(encounter.id)) && router.push("/queue")}>
               <CircleCheck aria-hidden /> Finish visit
             </Button>
@@ -146,6 +170,7 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
       )}
 
       <ReferralDialog subject={refer} onClose={() => setRefer(null)} />
+      <AdmitDialog target={admit} onClose={() => setAdmit(null)} onAdmitted={(id) => router.push(`/wards/${id}`)} />
     </>
   );
 }

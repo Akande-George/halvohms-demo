@@ -190,6 +190,27 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - Seeded prescriptions now get a course length that matches their quantity (60 tablets twice daily = 30 days).
 - New data checks cover hold and resume, counselling, the batch order, part dispensing, the invoice, write-offs and the facility lock.
 
-## Next: phase 8
+## Phase 8: inpatient (done, 2026-12-06)
 
-Inpatient: ward and bed map, admission, nursing notes, medication administration record (MAR), discharge summary.
+**What you can try** (sign in as Nurse or Doctor, open **Wards and beds**)
+
+- **Bed map**: every ward with its beds. Occupied beds show the patient, age and sex, day of stay, reason, an allergy tag and "doses due". Free, reserved, being cleaned and out-of-service beds are shown differently. Totals at the top (beds occupied, free, being cleaned).
+- **Admit** (doctor): click **Admit** on a free bed and choose the patient, or press **Admit** at the end of a clinic consultation and pick a bed. Ward rules are enforced: men and women go to their own medical wards, children under 16 to the children's ward. The bed charge goes on the invoice.
+- **Patient's ward page** (click an occupied bed): allergies, latest vital signs, diagnoses, and:
+  - **Drug chart** (medication administration record): new prescriptions show "not yet on the drug chart"; the nurse clicks **Add to drug chart** (first dose, hours apart and number of doses are filled in from the prescription). Each dose shows Due, Due now or Overdue. **Give** records the nurse and time; **Not given** records refused, held or missed with a note. A dose cannot be given more than an hour early, or recorded twice.
+  - **Nursing notes** by shift (morning, afternoon, night).
+  - **Take vital signs** (same form as triage), **Move bed** (old bed goes for cleaning, days so far are billed), **Ward round** (opens the consultation screen to write notes, order tests and prescribe).
+  - **Discharge** (doctor): a summary is drafted from the stay's diagnoses and treatment; empty headings must be filled in. Discharging bills the remaining bed-days, saves the summary to the patient's documents, sends the bed for cleaning and stops doses still due.
+- Most seeded inpatients now have drug charts (doses since admission given, the next ones due) and a nursing note.
+
+**Behind the scenes**
+
+- `getWardOverview`, `getFreeBeds` and `getInpatientView` in `lib/data/wards.ts`; `admitDirect`, `wardRuleProblem` and `suggestSchedule` added to `lib/data/inpatient.ts`.
+- Every inpatient action checks the stay is at one of the user's facilities. Admitting and discharging also need permission to write clinical notes (doctor's decision).
+- The vitals form is shared between triage and the ward (`components/organisms/clinical/vitals-dialog.tsx`).
+- Seed: `lib/seed/ward-medicines.ts` charts usual medicines per condition, skipping any the patient is allergic to.
+- New data checks cover the ward rules, double admission, charting, giving and refusing doses, notes, the nurse limits, the facility lock, moving bed and discharge.
+
+## Next: phase 9
+
+Billing: price list, invoice, part payment, receipts, outstanding balances.

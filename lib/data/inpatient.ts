@@ -5,12 +5,13 @@
  * Discharge charges the bed-days not yet billed, frees the bed for cleaning
  * and creates a cleaning task for the cleaners' task list.
  */
-import type { Bed, Encounter, FacilityScope, ID, MedicationAdministration, NursingNote, Patient, Ward } from "@/lib/types";
-import { addMinutesIso, nowIso } from "@/lib/utils/time";
-import { assertCan, resolveScope } from "./access";
+import type { Bed, Encounter, FacilityScope, ID, MedicationAdministration, NursingNote, Patient, Practitioner, Ward } from "@/lib/types";
+import { dosesPerDay } from "@/lib/utils/frequency";
+import { addMinutesIso, ageInYears, nowIso } from "@/lib/utils/time";
+import { assertCan, assertFacilityAccess, assertPatientAccess, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { postCharge } from "./billing";
-import { loadEncounter } from "./encounters";
+import { loadEncounter, openEncounter } from "./encounters";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 
@@ -60,14 +61,41 @@ function loadBed(bedId: ID): Bed {
   return bed;
 }
 
-/** Admit the patient from this encounter into a free (or reserved) bed. */
-export function admitPatient(encounterId: ID, bedId: ID, reason: string): Encounter {
-  const user = assertCan("inpatient", "create");
-  const encounter = loadEncounter(encounterId);
-  if (encounter.hospitalisation && !encounter.hospitalisation.dischargedAt) throw new RuleError("The patient is already admitted.");
-  const bed = loadBed(bedId);
+/** Children (under 16) go to the children's ward; male and female wards take only that sex. */
+export function wardRuleProblem(ward: Ward, patient: Patient): string | null {
+  const child = ageInYears(patient.birthDate) < 16;
+  if (ward.type === "paediatric" && !child) return `${ward.name} is for children under 16.`;
+  if (ward.type !== "paediatric" && child && ward.type !== "maternity") return `Admit children to the children's ward, not ${ward.name}.`;
+  if (ward.gender !== "mixed" && patient.gender !== ward.gender) return `${ward.name} is a ${ward.gender} ward.`;
+  return null;
+}
+
+function checkBedFor(bed: Bed, encounter: Encounter): void {
   if (bed.facilityId !== encounter.facilityId) throw new RuleError("Pick a bed in the same facility.");
   if (bed.bedStatus !== "available" && bed.bedStatus !== "reserved") throw new RuleError("That bed is not free.");
+  const problem = wardRuleProblem(findRecord("wards", bed.wardId)!, findRecord("patients", encounter.patientId)!);
+  if (problem) throw new RuleError(problem);
+}
+
+/** Load an encounter and check it is at one of this user's facilities. */
+function loadMyEncounter(user: Practitioner, encounterId: ID): Encounter {
+  const encounter = loadEncounter(encounterId);
+  assertFacilityAccess(user, encounter.facilityId, "This patient's stay");
+  return encounter;
+}
+
+/**
+ * Admit the patient from this encounter into a free (or reserved) bed.
+ * Admitting is a doctor's decision, so it needs clinical-notes update as well.
+ */
+export function admitPatient(encounterId: ID, bedId: ID, reason: string): Encounter {
+  const user = assertCan("inpatient", "create");
+  assertCan("clinical-notes", "update");
+  const encounter = loadMyEncounter(user, encounterId);
+  if (encounter.hospitalisation && !encounter.hospitalisation.dischargedAt) throw new RuleError("The patient is already admitted.");
+  if (encounter.encounterStatus === "finished" || encounter.encounterStatus === "cancelled") throw new RuleError("This visit is closed. Admit from a new visit.");
+  const bed = loadBed(bedId);
+  checkBedFor(bed, encounter);
   if (reason.trim().length < 3) throw new RuleError("Give the reason for admission.");
 
   updateRecord("beds", bedId, { bedStatus: "occupied", patientId: encounter.patientId, encounterId }, user.id);
@@ -83,11 +111,12 @@ export function admitPatient(encounterId: ID, bedId: ID, reason: string): Encoun
 
 export function transferBed(encounterId: ID, newBedId: ID): Encounter {
   const user = assertCan("inpatient", "update");
-  const encounter = loadEncounter(encounterId);
+  const encounter = loadMyEncounter(user, encounterId);
   const stay = encounter.hospitalisation;
   if (!stay || stay.dischargedAt) throw new RuleError("The patient is not admitted.");
+  if (newBedId === stay.bedId) throw new RuleError("The patient is already in that bed.");
   const newBed = loadBed(newBedId);
-  if (newBed.bedStatus !== "available" && newBed.bedStatus !== "reserved") throw new RuleError("That bed is not free.");
+  checkBedFor(newBed, encounter);
   // Bill the days on the old ward before moving
   chargeUnbilledBedDays(encounter, user.id);
   updateRecord("beds", stay.bedId, { bedStatus: "cleaning", patientId: null, encounterId: null }, user.id);
@@ -120,7 +149,8 @@ function chargeUnbilledBedDays(encounter: Encounter, actorId: ID): void {
 
 export function dischargePatient(encounterId: ID, summary: string, disposition: NonNullable<Encounter["hospitalisation"]>["dischargeDisposition"] = "home"): Encounter {
   const user = assertCan("inpatient", "update");
-  const encounter = loadEncounter(encounterId);
+  assertCan("clinical-notes", "update"); // discharge is the doctor's decision
+  const encounter = loadMyEncounter(user, encounterId);
   const stay = encounter.hospitalisation;
   if (!stay || stay.dischargedAt) throw new RuleError("The patient is not admitted.");
   if (summary.trim().length < 20) throw new RuleError("Write a discharge summary (diagnosis, treatment, follow-up).");
@@ -158,14 +188,15 @@ export function dischargePatient(encounterId: ID, summary: string, disposition: 
 // ─── Nursing notes ──────────────────────────────────────────────────────
 
 export function getNursingNotes(encounterId: ID): NursingNote[] {
-  assertCan("nursing-notes", "view");
-  loadEncounter(encounterId);
+  const user = assertCan("nursing-notes", "view");
+  loadMyEncounter(user, encounterId);
   return activeOnly(listRecords("nursingNotes")).filter((n) => n.encounterId === encounterId).sort((a, b) => b.writtenAt.localeCompare(a.writtenAt));
 }
 
 export function addNursingNote(encounterId: ID, text: string, shift: NursingNote["shift"]): NursingNote {
   const user = assertCan("nursing-notes", "create");
-  const encounter = loadEncounter(encounterId);
+  const encounter = loadMyEncounter(user, encounterId);
+  if (!encounter.hospitalisation || encounter.hospitalisation.dischargedAt) throw new RuleError("Nursing notes are for admitted patients.");
   if (text.trim().length < 5) throw new RuleError("Write the note.");
   const note = insertRecord("nursingNotes", { facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, authorId: user.id, writtenAt: nowIso(), shift, text: text.trim() }, user.id, "nn");
   logAudit({ action: "create", resourceType: "NursingNote", resourceId: note.id, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Nursing note (${shift} shift)` });
@@ -175,8 +206,8 @@ export function addNursingNote(encounterId: ID, text: string, shift: NursingNote
 // ─── Medication administration record ───────────────────────────────────
 
 export function getMar(encounterId: ID): MedicationAdministration[] {
-  assertCan("medication-administration", "view");
-  loadEncounter(encounterId);
+  const user = assertCan("medication-administration", "view");
+  loadMyEncounter(user, encounterId);
   return activeOnly(listRecords("medicationAdministrations")).filter((m) => m.encounterId === encounterId).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
 }
 
@@ -185,8 +216,12 @@ export function scheduleDoses(medicationRequestId: ID, firstDoseAt: string, ever
   const user = assertCan("medication-administration", "create");
   const request = findRecord("medicationRequests", medicationRequestId);
   if (!request || !request.encounterId) throw new NotFoundError("Prescription", medicationRequestId);
-  const encounter = loadEncounter(request.encounterId);
-  if (encounter.class !== "IMP") throw new RuleError("Doses are only scheduled for admitted patients.");
+  const encounter = loadMyEncounter(user, request.encounterId);
+  if (encounter.class !== "IMP" || !encounter.hospitalisation || encounter.hospitalisation.dischargedAt) throw new RuleError("Doses are only scheduled for admitted patients.");
+  if (request.requestStatus !== "active") throw new RuleError("This prescription is not active.");
+  if (activeOnly(listRecords("medicationAdministrations")).some((m) => m.medicationRequestId === medicationRequestId && m.adminStatus === "due")) {
+    throw new RuleError("This medicine is already on the drug chart.");
+  }
   if (count < 1 || count > 60 || everyHours <= 0) throw new RuleError("Check the number of doses and the interval.");
   return Array.from({ length: count }, (_, i) =>
     insertRecord(
@@ -203,7 +238,10 @@ export function recordAdministration(marId: ID, adminStatus: Exclude<MedicationA
   const user = assertCan("medication-administration", "update");
   const dose = findRecord("medicationAdministrations", marId);
   if (!dose) throw new NotFoundError("Dose", marId);
+  assertFacilityAccess(user, dose.facilityId, "This dose");
   if (dose.adminStatus !== "due") throw new RuleError("This dose has already been recorded.");
+  // A dose can be given up to an hour early, not more
+  if (adminStatus === "given" && Date.parse(dose.scheduledAt) - Date.now() > 60 * 60_000) throw new RuleError("This dose is not due yet (more than an hour early).");
   if (adminStatus !== "given" && !note?.trim()) throw new RuleError("Add a note explaining why the dose was not given.");
   const updated = updateRecord(
     "medicationAdministrations",
@@ -214,4 +252,37 @@ export function recordAdministration(marId: ID, adminStatus: Exclude<MedicationA
   const request = findRecord("medicationRequests", dose.medicationRequestId);
   logAudit({ action: "update", resourceType: "MedicationAdministration", resourceId: marId, patientId: dose.patientId, facilityId: dose.facilityId, summary: `${request?.genericName ?? "Dose"} ${adminStatus}` });
   return updated;
+}
+
+// ─── Direct admission and schedule suggestions ──────────────────────────
+
+/**
+ * Admit straight to a ward (e.g. from emergency or a doctor's call) without
+ * an outpatient visit first: opens an inpatient encounter, then admits.
+ */
+export function admitDirect(input: { patientId: ID; bedId: ID; reason: string; practitionerId: ID }): Encounter {
+  const user = assertCan("inpatient", "create");
+  assertCan("clinical-notes", "update");
+  const bed = loadBed(input.bedId);
+  const facilityId = requireFacility(bed.facilityId);
+  const patient = findRecord("patients", input.patientId);
+  if (!patient) throw new NotFoundError("Patient", input.patientId);
+  assertPatientAccess(patient);
+  const admitted = activeOnly(listRecords("encounters")).some((e) => e.patientId === patient.id && e.hospitalisation && !e.hospitalisation.dischargedAt);
+  if (admitted) throw new RuleError("This patient is already admitted.");
+  const ward = findRecord("wards", bed.wardId)!;
+  const problem = wardRuleProblem(ward, patient);
+  if (problem) throw new RuleError(problem);
+  if (input.reason.trim().length < 3) throw new RuleError("Give the reason for admission.");
+  const encounter = openEncounter({ patientId: patient.id, practitionerId: input.practitionerId, departmentId: ward.departmentId, class: "IMP", reason: input.reason.trim(), facilityId }, user.id);
+  return admitPatient(encounter.id, input.bedId, input.reason);
+}
+
+/** A sensible drug-chart schedule for a prescription: every 24/n hours, for the course, from the next round hour. */
+export function suggestSchedule(frequency: string, durationDays: number): { everyHours: number; count: number; firstDoseAt: string } {
+  const perDay = dosesPerDay(frequency) || 1;
+  const next = new Date();
+  next.setMinutes(0, 0, 0);
+  next.setHours(next.getHours() + 1);
+  return { everyHours: 24 / perDay, count: Math.min(60, perDay * Math.max(1, durationDays)), firstDoseAt: next.toISOString() };
 }

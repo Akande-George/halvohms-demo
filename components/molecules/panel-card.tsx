@@ -4,17 +4,20 @@ import type { ReactNode } from "react";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 
-/** A white rounded card with a title, optional description and an optional "View all" link. */
+/** A white rounded card with a title, optional description, and an optional "View all" link or action button. */
 export function PanelCard({
   title,
   description,
   viewAll,
+  action,
   className,
   children,
 }: {
   title: string;
   description?: string;
   viewAll?: { href: string; label?: string };
+  /** A button in the top right, e.g. "Show all" (used when there is no viewAll link) */
+  action?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
@@ -32,6 +35,7 @@ export function PanelCard({
             </Link>
           </CardAction>
         )}
+        {!viewAll && action && <CardAction>{action}</CardAction>}
       </CardHeader>
       {children}
     </Card>
