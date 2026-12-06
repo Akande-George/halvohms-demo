@@ -147,6 +147,38 @@ signIn("cashier");
 const cashierChart = D.getPatientChart(STORY_ID_TAJUDEEN);
 check("cashier's chart has no clinical notes", cashierChart.encounters.length === 0 && cashierChart.conditions.length === 0 && cashierChart.invoices.length > 0, `${cashierChart.encounters.length} visits, ${cashierChart.conditions.length} diagnoses, ${cashierChart.invoices.length} invoices, facilities ${D.getCurrentUser()!.facilityIds}`);
 
+// ─── Appointments and queue (phase 4) ───────────────────────────────────
+D.resetDemoData();
+signIn("front-desk");
+const options = D.getBookingOptions();
+check("booking form offers doctors and clinical departments", options.doctors.length > 0 && options.departments.length > 0, `${options.doctors.length} doctors, ${options.departments.length} departments`);
+const visitor = D.getPatientList()[0].patient;
+const doc = options.doctors[0];
+const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+const booked = D.bookAppointment({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId ?? options.departments[0].id, start: `${tomorrow}T09:00:00.000Z`, minutes: 15, reason: "Blood pressure review" });
+check("booked appointment shows in tomorrow's book", D.getAppointmentBook({ date: tomorrow }).some((r) => r.appointment.id === booked.id));
+blocked("the same doctor cannot be double-booked", () => D.bookAppointment({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId ?? options.departments[0].id, start: `${tomorrow}T09:05:00.000Z`, minutes: 15, reason: "Second booking" }));
+const walk = D.walkIn({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId ?? options.departments[0].id, reason: "Headache since morning" });
+const card = () => D.getQueueBoard().find((c) => c.encounter.id === walk.encounter.id);
+check("walk-in waits for vital signs on the board", card()?.stage === "waiting", `queue no. ${walk.appointment.queueNumber}`);
+
+signIn("nurse");
+D.recordVitals(walk.encounter.id, { systolic: 168, diastolic: 104, temperature: 37.0 });
+D.markTriaged(walk.encounter.id);
+check("after triage the patient is ready for the doctor, BP flagged", card()?.stage === "triaged" && card()!.vitals.some((v) => v.flag === "H"), card()?.vitals.map((v) => `${v.label} ${v.value} ${v.flag}`).join(", "));
+blocked("a nurse cannot start a consultation", () => D.startConsultation(walk.encounter.id));
+
+D.signInAs(doc.id);
+D.startConsultation(walk.encounter.id);
+check("the doctor calls the patient in", card()?.stage === "with-doctor");
+D.referPatient(walk.encounter.id, "fac-lag", "Needs cardiology review", "Dear colleague, please review.", "urgent");
+D.finishEncounter(walk.encounter.id);
+check("finished visit leaves the queue and the appointment is seen", !card() && D.getAppointments({ patientId: visitor.id }).some((a) => a.id === walk.appointment.id && a.appointmentStatus === "fulfilled"));
+
+signIn("group-super-admin");
+const inbox = D.getReferralInbox("fac-lag");
+check("the referral waits in the Lagos inbox", inbox.some((r) => r.patient.id === visitor.id && r.referral.priority === "urgent"), `${inbox.length} waiting`);
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

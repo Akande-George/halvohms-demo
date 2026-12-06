@@ -9,6 +9,7 @@ import {
   Boxes,
   Building2,
   CalendarClock,
+  CalendarDays,
   CalendarRange,
   ChartColumn,
   ClipboardList,
@@ -53,7 +54,8 @@ export const NAV: NavGroup[] = [
     label: "Patient care",
     items: [
       { label: "Patients", href: "/patients", resource: "patients", icon: Users, ready: true },
-      { label: "Appointments and queue", href: "/queue", resource: "queue", icon: CalendarClock, ready: false },
+      { label: "Queue", href: "/queue", resource: "queue", icon: CalendarClock, ready: true },
+      { label: "Appointments", href: "/appointments", resource: "appointments", icon: CalendarDays, ready: true },
       { label: "Laboratory", href: "/lab", resource: "lab-orders", icon: FlaskConical, ready: false },
       { label: "Imaging", href: "/imaging", resource: "imaging", icon: ScanLine, ready: false },
       { label: "Pharmacy", href: "/pharmacy", resource: "dispensing", icon: Pill, ready: false },

@@ -112,6 +112,24 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - The app now ignores the computer's dark mode setting (it has one light theme), so form fields always look right.
 - New data checks cover occupancy, the group index, registering at a second facility, break glass and cashier minimum access.
 
-## Next: phase 4
+## Phase 4: appointments and queue (done, 2026-12-06)
 
-Appointments and queue: booking, check-in, triage (vitals), consultation hand-off and referral to another facility.
+**What you can try**
+
+- **Appointments** (menu): one day at a time (arrows or date box). Front desk can **book** (a doctor cannot be double-booked, and times in the past are refused), **check in** (gives a queue number and sends the patient to the queue), **cancel** with a reason, or mark **did not attend**. Doctors can switch on "Only my appointments".
+- **Referrals waiting**: patients referred from another branch (try Ibrahim Musa, referred from the Offa clinic). "Book" fills in the form and marks the referral as received.
+- **Queue** (menu): a board with three columns: waiting for vital signs → ready for doctor → with doctor. Emergencies go to the top in red, and long waits turn amber, then red.
+  - Nurse: **Take vitals** saves LOINC vital signs with high/low arrows, then moves the patient on.
+  - Doctor: **Call in**, then **Finish visit** or **Refer** to another facility (the referral letter is saved and the patient appears in that facility's inbox).
+  - Front desk: **Walk-in** (search the patient, pick a doctor, tick Emergency if needed).
+- The dashboard's "Today's queue" card links to the queue, and the Book appointment, See next patient and Triage quick actions now work.
+
+**Behind the scenes**
+
+- New data views in `lib/data/front-office.ts`: `getAppointmentBook`, `getQueueBoard`, `getReferralInbox`, `getBookingOptions`, `getReferralTargets`. They add names to the records; the booking and check-in rules stay in `appointments.ts` and `encounters.ts`.
+- New parts: `PatientPicker` (search and pick a patient, reused in forms) and `QueueTicket` (one card on the board).
+- New data checks follow one patient through booking, the double-booking guard, walk-in, triage, consultation, referral and finishing the visit.
+
+## Next: phase 5
+
+Consultation: SOAP notes, ICD-10 diagnoses, lab and imaging orders, and e-prescribing with allergy and duplicate-drug warnings (opened from "Call in" on the queue).

@@ -38,7 +38,7 @@ export function QueuePanel({ scope }: { scope: FacilityScope }) {
     ),
     aside: <StatusBadge tone={QUEUE_STATUS[encounter.encounterStatus]?.tone ?? "neutral"}>{QUEUE_STATUS[encounter.encounterStatus]?.label ?? encounter.encounterStatus}</StatusBadge>,
   }));
-  return <ListPanel title="Today's queue" description="Emergencies first, then by queue number" rows={rows} error={error} empty="Nobody is waiting" more={(data?.length ?? 0) - LIMIT} />;
+  return <ListPanel title="Today's queue" description="Emergencies first, then by queue number" rows={rows} error={error} empty="Nobody is waiting" more={(data?.length ?? 0) - LIMIT} viewAll={{ href: "/queue", label: "Open queue" }} />;
 }
 
 const PRIORITY_TONE: Record<string, Tone> = { stat: "danger", urgent: "warn", routine: "neutral" };
