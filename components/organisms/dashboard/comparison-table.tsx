@@ -2,6 +2,7 @@
 
 import { getFacilityComparison } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatNairaWhole } from "@/lib/utils/money";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { ErrorState } from "@/components/molecules/error-state";
@@ -14,7 +15,7 @@ const COLUMNS = ["Facility", "Patients", "Visits (30 days)", "Admitted", "Occupa
 export function ComparisonTable() {
   const { data, error } = useData(() => getFacilityComparison());
   return (
-    <PanelCard title="Facilities side by side" description="Last 30 days, and right now" >
+    <PanelCard title="Facilities side by side" description="Last 30 days, and right now">
       {error ? (
         <div className="p-4">
           <ErrorState error={error} />
@@ -31,6 +32,21 @@ export function ComparisonTable() {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {!data &&
+              [0, 1, 2].map((i) => (
+                <TableRow key={i} aria-busy="true">
+                  <TableCell colSpan={COLUMNS.length} className="px-4">
+                    <Skeleton className="h-5 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))}
+            {data?.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={COLUMNS.length} className="px-4 py-6 text-center text-muted-foreground">
+                  No facilities to compare yet.
+                </TableCell>
+              </TableRow>
+            )}
             {data?.map((r) => (
               <TableRow key={r.facilityId}>
                 <TableHead scope="row" className="px-4 font-medium text-foreground">

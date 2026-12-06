@@ -22,16 +22,19 @@ export function PatientIdentity({
   mpiId?: string;
   size?: "md" | "lg";
 }) {
+  // The large version heads the chart and consultation pages, so its name is the page's h1
+  const Box = size === "lg" ? "div" : "span";
+  const Name = size === "lg" ? "h1" : "span";
   return (
-    <span className="flex min-w-0 items-center gap-3">
+    <Box className="flex min-w-0 items-center gap-3">
       <InitialsAvatar given={given} family={family} className={size === "lg" ? "size-14 text-base" : "size-9"} />
-      <span className="min-w-0">
-        <span className={cn("block truncate font-semibold text-foreground", size === "lg" ? "text-xl tracking-tight md:text-2xl" : "text-sm")}>{name}</span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <Box className="min-w-0">
+        <Name className={cn("block truncate font-semibold text-foreground", size === "lg" ? "text-xl tracking-tight md:text-2xl" : "text-sm")}>{name}</Name>
+        <Box className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           {age} {age === 1 ? "year" : "years"} · {SEX[gender] ?? gender}
           {mpiId && <CodeChip>{mpiId}</CodeChip>}
-        </span>
-      </span>
-    </span>
+        </Box>
+      </Box>
+    </Box>
   );
 }

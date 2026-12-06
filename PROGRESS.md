@@ -369,6 +369,19 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 2. Back on Guided journey, follow each "Go as …" button in turn: lab (collect, enter, sign off), pharmacy (dispense), billing (take his share), then create and submit the NHIA claim and review it as the NHIA officer.
 3. Watch the progress bar reach 7 of 7. Use "Reset demo data" to start again.
 
-## Next: phase 17
+## Phase 17: polish and README (done, 2026-12-07)
 
-Polish: empty, loading, tablet and accessibility review across every page; README with run steps; deploy prep only (no deploy).
+- **Review of every page** (24 screens, signed in as group super admin) at tablet widths of 820px and 768px: no page scrolls sideways, no console errors, every form field and switch has a label, and no image is missing its text alternative.
+- **Fixes**: the patient chart and the consultation page now have a proper page heading (the patient's name), which screen readers use to jump around. The "Facilities side by side" table on the group dashboard gained a loading state and an empty state.
+- **Lighthouse accessibility**: 100 on reports and the patient chart. One known note remains: the round initials on the account button are not read aloud, because the button already says "Account menu for <name>", which is clearer.
+- **README** rewritten with run steps, how to check everything (`npm run verify`), where to start a demo, how the code is organised, how to move to a real database, and deploy notes. `package.json` now states the Node version (20.9 or newer). Nothing has been deployed.
+
+**Test by hand**
+
+1. Read `README.md` and follow "Run it on your computer" from a fresh terminal.
+2. Run `npm run verify` and wait for "All checks passed."
+3. On a tablet (or a browser window about 800px wide), open the dashboard, a patient chart and the guided journey, and scroll through each.
+
+## All phases done
+
+Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.
