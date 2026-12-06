@@ -130,6 +130,44 @@ export const voidReasonSchema = z.object({
 });
 export type PaymentInput = z.input<typeof paymentSchema>;
 
+// ─── Insurance (phase 10) ───────────────────────────────────────────────
+
+/** Hospital asks the HMO to approve services before giving them. */
+export const preAuthRequestSchema = z.object({
+  patientId: z.string().min(1, "Choose the patient"),
+  priceItemIds: z.array(z.string()).min(1, "Add at least one service"),
+  diagnosisCodes: z.array(z.string()).min(1, "Add the diagnosis the HMO should see"),
+  note: z.string().trim().max(500).optional(),
+});
+export type PreAuthRequestInput = z.input<typeof preAuthRequestSchema>;
+
+/** A note is needed for anything except a plain approval, so the other side knows what to do next. */
+export const preAuthDecisionSchema = z
+  .object({
+    decision: z.enum(["approved", "queried", "denied"], { message: "Choose a decision" }),
+    note: z.string().trim().max(500).optional(),
+  })
+  .refine((d) => d.decision === "approved" || (d.note ?? "").length >= 5, { path: ["note"], message: "Say what the hospital needs to do or why it is denied" });
+
+export const replySchema = z.object({
+  reply: z.string().trim().min(5, "Write your answer to the HMO's question").max(500),
+});
+
+/** HMO review of a claim. A part approval needs the amount (typed in naira). */
+export const claimReviewSchema = z
+  .object({
+    outcome: z.enum(["approved", "partly-approved", "queried", "rejected"], { message: "Choose a decision" }),
+    note: z.string().trim().max(500).optional(),
+    approvedNaira: z.coerce.number().optional(),
+  })
+  .refine((r) => r.outcome === "approved" || (r.note ?? "").length >= 5, { path: ["note"], message: "Explain the decision so the hospital can respond" })
+  .refine((r) => r.outcome !== "partly-approved" || (r.approvedNaira ?? 0) > 0, { path: ["approvedNaira"], message: "Enter the amount you approve" });
+export type ClaimReviewInput = z.input<typeof claimReviewSchema>;
+
+export const claimPaidSchema = z.object({
+  reference: z.string().trim().min(4, "Enter the payment reference from the bank statement").max(60),
+});
+
 export const createFacilitySchema = z.object({
   name: requiredText("Facility name", 120),
   code: z.string().trim().regex(/^[A-Z0-9-]{3,12}$/, "Use 3 to 12 capital letters, numbers or dashes"),

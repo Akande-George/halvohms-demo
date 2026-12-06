@@ -445,6 +445,106 @@ if (lagCashier) {
 signIn("doctor");
 blocked("a doctor cannot take payments", () => D.recordPayment(ilrBill.id, { amountKobo: 100, method: "cash" }));
 
+// ─── Insurance (phase 10) ───────────────────────────────────────────────
+D.resetDemoData();
+// HMO reps work for the HMO, so they are not on the hospital staff list: take them from the seed
+const reps = seed.practitioners.filter((p) => p.role === "hmo-rep");
+signIn("cashier");
+const insDesk = D.getInsuranceDesk("fac-ilr");
+check("the claims desk shows only this facility's claims", insDesk.claims.length > 0 && insDesk.claims.every((c) => c.claim.facilityId === "fac-ilr"));
+const openVisitBill = insDesk.ready.find((r) => r.blocker);
+if (openVisitBill) blocked("a bill whose visit is still open cannot be claimed yet", () => D.createClaimFromInvoice(openVisitBill.invoice.id));
+const claimable = insDesk.ready.filter((r) => !r.blocker);
+// Prefer a bill whose HMO has a demo reviewer, so the whole loop can run
+const repPayerNames = reps.map((r) => D.getPayers().find((p) => p.id === r.payerId)?.name);
+const toClaim = claimable.find((r) => repPayerNames.includes(r.payerName)) ?? claimable[0];
+check("some bills are ready to claim", !!toClaim, `${insDesk.ready.length} rows, ${claimable.length} claimable`);
+if (toClaim) {
+  const draft = D.createClaimFromInvoice(toClaim.invoice.id);
+  check("a new claim is a draft for the HMO share of the bill", draft.claimStatus === "draft" && draft.totalKobo === draft.items.reduce((t, i) => t + i.netKobo, 0) && draft.totalKobo <= toClaim.invoice.insuranceShareKobo && draft.totalKobo > 0);
+  check("claim lines carry proper codes (LOINC, ATC, CPT)", draft.items.some((i) => i.code.system !== "LOCAL") || draft.items.every((i) => i.code.system === "LOCAL"));
+  blocked("the same bill cannot be claimed twice", () => D.createClaimFromInvoice(toClaim.invoice.id));
+  check("the bill leaves the ready-to-claim list", !D.getInsuranceDesk("fac-ilr").ready.some((r) => r.invoice.id === toClaim.invoice.id));
+  blocked("a claim must keep at least one diagnosis", () => D.setClaimDiagnosis(draft.id, []));
+  D.setClaimDiagnosis(draft.id, ["B54", "B54"]);
+  check("diagnoses are stored as ICD-10 codes with names, no repeats", D.getClaimView(draft.id).claim.diagnosis.length === 1 && D.getClaimView(draft.id).claim.diagnosis[0].system === "ICD-10");
+  D.submitClaim(draft.id);
+  check("submitting sends the claim to the HMO", D.getClaimView(draft.id).claim.claimStatus === "submitted" && !!D.getClaimView(draft.id).claim.submittedAt);
+  blocked("a submitted claim cannot be submitted again", () => D.submitClaim(draft.id));
+  blocked("a cashier cannot review claims", () => D.reviewClaim(draft.id, { outcome: "approved" }));
+  blocked("the hospital cannot change diagnoses while the HMO is reviewing", () => D.setClaimDiagnosis(draft.id, ["I10"]));
+
+  const rep = reps.find((r) => r.payerId === draft.payerId);
+  if (rep) {
+    D.signInAs(rep.id);
+    blocked("a query needs a note for the hospital", () => D.reviewClaim(draft.id, { outcome: "queried" }));
+    D.reviewClaim(draft.id, { outcome: "queried", note: "Please attach the malaria test result." });
+    signIn("cashier");
+    check("a queried claim comes back to the hospital", D.getClaimView(draft.id).claim.claimStatus === "queried" && D.getClaimView(draft.id).can.submit);
+    blocked("a queried claim needs an answer before it goes back", () => D.submitClaim(draft.id));
+    D.submitClaim(draft.id, "Malaria RDT positive, result attached.");
+    D.signInAs(rep.id);
+    const total = D.getClaimView(draft.id).claim.totalKobo;
+    const coverageBefore = D.getCoverages({ patientId: draft.patientId })[0].usedKobo;
+    blocked("a part approval must be less than the claim", () => D.reviewClaim(draft.id, { outcome: "partly-approved", approvedNaira: total / 100, note: "Trimmed drugs" }));
+    D.reviewClaim(draft.id, { outcome: "partly-approved", approvedNaira: Math.floor(total / 200), note: "Second drug line is above plan limit." });
+    const approved = D.getClaimView(draft.id);
+    check("a part approval approves the smaller amount", approved.claim.claimStatus === "approved" && approved.approvedKobo === Math.floor(total / 200) * 100);
+    check("approval uses up the enrollee's benefit", D.getCoverages({ patientId: draft.patientId })[0].usedKobo === coverageBefore + approved.approvedKobo);
+    blocked("an HMO rep cannot mark their own claim paid", () => D.markClaimPaid(draft.id, { reference: "HHM-PMT-1" }));
+    signIn("cashier");
+    blocked("marking paid needs the bank reference", () => D.markClaimPaid(draft.id, { reference: "x" }));
+    const reconBefore = D.getReconciliation("fac-ilr").find((r) => r.payer.id === draft.payerId)!.paidKobo;
+    D.markClaimPaid(draft.id, { reference: "HHM-PMT-448120" });
+    check("a paid claim shows in reconciliation", D.getClaimView(draft.id).claim.claimStatus === "paid" && D.getReconciliation("fac-ilr").find((r) => r.payer.id === draft.payerId)!.paidKobo === reconBefore + approved.approvedKobo);
+  } else check("the seed has an HMO rep for the claim's payer", false, draft.payerId);
+}
+
+// HMO reps only see their own payer's records
+const payerRep = reps[0];
+D.signInAs(payerRep.id);
+const repDesk = D.getInsuranceDesk("all");
+check("an HMO rep sees only their own payer's claims", repDesk.claims.length > 0 && repDesk.claims.every((c) => c.claim.payerId === payerRep.payerId));
+check("an HMO rep sees only their own payer's pre-authorisations", repDesk.preauths.every((p) => p.preAuth.payerId === payerRep.payerId));
+check("an HMO rep has no bills to claim", repDesk.ready.length === 0 && !repDesk.can.createClaim);
+signIn("group-super-admin");
+const otherClaim = D.getClaims({ scope: "all" }).find((c) => c.payerId !== payerRep.payerId)!;
+D.signInAs(payerRep.id);
+blocked("an HMO rep cannot open another payer's claim", () => D.getClaimView(otherClaim.id));
+
+// Pre-authorisation: request, query, answer, approve
+signIn("cashier");
+const repPayer = payerRep.payerId!;
+const insured = D.getCoverages({ payerId: repPayer }).find((c) => c.coverageStatus === "active" && D.checkEligibility(c.patientId).eligible)!;
+const paScan = D.getPriceList("fac-ilr", { category: "imaging" })[0];
+blocked("a pre-authorisation needs at least one service", () => D.requestPreAuthorisation({ patientId: insured.patientId, priceItemIds: [], diagnosisCodes: ["I10"] }));
+blocked("a pre-authorisation needs a diagnosis", () => D.requestPreAuthorisation({ patientId: insured.patientId, priceItemIds: [paScan.id], diagnosisCodes: [] }));
+const selfPayPatient = D.getPatientList({}).find((r) => D.getCoverages({ patientId: r.patient.id }).length === 0)!;
+blocked("a patient without cover cannot get a pre-authorisation", () => D.requestPreAuthorisation({ patientId: selfPayPatient.patient.id, priceItemIds: [paScan.id], diagnosisCodes: ["I10"] }));
+const pa = D.requestPreAuthorisation({ patientId: insured.patientId, priceItemIds: [paScan.id], diagnosisCodes: ["I10"], note: "Severe headache, BP 190/120" });
+check("a pre-authorisation request goes to the patient's HMO", pa.preAuthStatus === "requested" && pa.payerId === repPayer && pa.totalKobo === paScan.priceKobo);
+D.signInAs(payerRep.id);
+check("the HMO rep sees the new request waiting", D.getInsuranceDesk("all").preauths.some((p) => p.preAuth.id === pa.id));
+blocked("an HMO query needs a note", () => D.decidePreAuthorisation(pa.id, { decision: "queried" }));
+D.decidePreAuthorisation(pa.id, { decision: "queried", note: "Send the last two BP readings." });
+blocked("the HMO cannot decide again until the hospital answers", () => D.decidePreAuthorisation(pa.id, { decision: "approved" }));
+signIn("cashier");
+blocked("answering a query needs words", () => D.answerPreAuthQuery(pa.id, { reply: "ok" }));
+D.answerPreAuthQuery(pa.id, { reply: "BP 190/120 and 185/118, 30 minutes apart." });
+D.signInAs(payerRep.id);
+const decided = D.decidePreAuthorisation(pa.id, { decision: "approved" });
+check("approval issues a PA code and keeps the conversation", decided.preAuthStatus === "approved" && /^PA-\d{6}$/.test(decided.authCode ?? "") && (decided.responseNote ?? "").includes("Hospital:"));
+blocked("a decided request cannot be decided again", () => D.decidePreAuthorisation(pa.id, { decision: "denied", note: "Changed my mind" }));
+if (lagCashier) {
+  D.signInAs(lagCashier.id);
+  const ilrClaim = D.getClaims({ scope: "all" }).find((c) => c.facilityId === "fac-ilr");
+  check("a Lagos cashier does not see Ilorin claims", !ilrClaim);
+  blocked("a Lagos cashier cannot open an Ilorin claim", () => D.getClaimView(insDesk.claims[0].claim.id));
+}
+signIn("doctor");
+const docDesk = D.getInsuranceDesk("fac-ilr");
+check("a doctor can request pre-authorisations but not see claims", docDesk.can.requestPreauth && !docDesk.can.claims && docDesk.claims.length === 0);
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

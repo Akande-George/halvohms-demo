@@ -232,6 +232,49 @@ The product is now called **MEDhub**, and the demo is built around the visitor's
 - Opening a bill, taking payment, voiding, adding items and reading or changing prices all check the facility. The till no longer accepts "insurance" as a payment method (HMOs pay through claims).
 - New data checks cover part and full payment, receipts, overpaying, references, voiding rules, adding items, price changes and the facility lock.
 
-## Next: phase 10
+## Phase 10: insurance and claims (done, 2026-12-06)
 
-Insurance: eligibility check, pre-authorisation, claim creation and submission, HMO review (approve, query, reject), reconciliation view.
+**What you can try**
+
+As **Cashier** (the hospital's HMO desk), open **Insurance and claims**:
+- **Top tiles**: money waiting for HMOs, queries to answer, approved but not yet paid, and paid in the last 30 days.
+- **Claims**: every claim, with filters by status (draft, submitted, queried, approved, rejected, paid) and a search. Open a claim to see:
+  - its lines with proper codes (LOINC tests, ATC drugs, CPT scans);
+  - its ICD-10 diagnoses;
+  - the PA code;
+  - a history timeline;
+  - warnings (for example, no diagnosis yet, or a service that needs a PA code).
+- What you can do on a claim:
+  - **Submit to HMO**.
+  - **Edit diagnoses** on drafts and queried claims.
+  - **Answer and resubmit** a queried claim. An answer is required.
+  - **Record HMO payment** with the bank reference.
+- **Ready to claim**: bills with an HMO share and no claim yet. **Create claim** builds a draft from the bill. Bills whose visit is still open are shown greyed out ("Visit still open").
+- **Pre-authorisations**: request approval before costly care, and answer the HMO's questions in a short conversation on each request.
+  - When you request one, pick the patient (their cover is checked straight away), the services from the price list, and the ICD-10 diagnosis.
+- **Eligibility check**: is the patient covered, how much is left this year, the co-pay, and which services need pre-authorisation. Each check is written to the audit log.
+- **Reconciliation**: for each HMO, what was claimed, approved, paid, still owed and disallowed. Overdue payers are flagged.
+
+As **HMO representative** (Harmattan Health HMO), the same page becomes a **review desk**:
+- You see only your own enrollees' claims, at every facility.
+- **Review** a claim: approve in full, approve part (with an amount), query or reject. Anything other than a full approval needs a note.
+- **Decide** pre-authorisations: approve (this issues a PA code), ask a question, or deny.
+
+As **Doctor**, the page shows **Pre-authorisations** and the **Eligibility check** only.
+
+**Behind the scenes**
+
+- `getInsuranceDesk` and `getClaimView` are in `lib/data/claims-desk.ts`. `claim-items.ts` turns bill lines into claim lines, and both the seed and live claims use it.
+- Changes in `insurance.ts`:
+  - new `setClaimDiagnosis` and `searchPreAuthServices`;
+  - facility and payer checks on every claim and pre-auth action;
+  - zod schemas for every insurance form.
+- Permission changes:
+  - the cashier can now prepare and submit claims and request pre-authorisations;
+  - the Insurance menu item needs "insurance" view, so doctors and front desk can open it.
+- Claim numbers on the patient chart link to the claim.
+- 39 new data checks cover the whole loop (draft, submit, query, answer, part approval, paid, reconciliation), pre-authorisations, and the facility and payer limits.
+
+## Next: phase 11
+
+Inventory and procurement: items, stock movements, requisition, purchase order, inter-facility transfer.

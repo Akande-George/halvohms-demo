@@ -12,24 +12,29 @@ import type {
   Claim,
   ClaimResponse,
   ClaimStatus,
-  Coding,
+  CodeSystem,
   Coverage,
   FacilityScope,
   ID,
   InsurancePlan,
+  Invoice,
   Kobo,
   Payer,
+  PriceListItem,
   PreAuthorisation,
   PreAuthStatus,
 } from "@/lib/types";
 import { pad } from "@/lib/utils/ids";
-import { formatNaira, sumKobo } from "@/lib/utils/money";
-import { daysUntil, lagosDate, nowIso } from "@/lib/utils/time";
-import { assertCan, inFacilities, payerRestriction, requireFacility, resolveScope } from "./access";
+import { icd10 } from "@/lib/codes/icd10";
+import { formatNaira, nairaToKobo, sumKobo } from "@/lib/utils/money";
+import { daysUntil, formatDate, lagosDate, nowIso } from "@/lib/utils/time";
+import { assertCan, assertFacilityAccess, inFacilities, payerRestriction, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { benefitFor } from "./billing-math";
+import { claimItemsFor } from "./claim-items";
 import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
+import { claimPaidSchema, claimReviewSchema, preAuthDecisionSchema, preAuthRequestSchema, replySchema, type ClaimReviewInput, type PreAuthRequestInput } from "./schemas";
 import { requireUser } from "./session";
 
 // ─── Payers, plans and cover ────────────────────────────────────────────
@@ -94,7 +99,7 @@ export function checkEligibility(patientId: ID, category?: ChargeCategory): Elig
   const messages: string[] = [];
   const today = lagosDate();
   if (coverage.coverageStatus !== "active") messages.push(`Cover is ${coverage.coverageStatus}.`);
-  if (today < coverage.periodStart || today > coverage.periodEnd) messages.push(`Cover runs ${coverage.periodStart} to ${coverage.periodEnd}; today is outside it.`);
+  if (today < coverage.periodStart || today > coverage.periodEnd) messages.push(`Cover runs ${formatDate(coverage.periodStart)} to ${formatDate(coverage.periodEnd)}; today is outside it.`);
   const remainingKobo = Math.max(0, plan.annualLimitKobo - coverage.usedKobo);
   if (remainingKobo === 0) messages.push("Annual benefit limit has been used up.");
 
@@ -105,13 +110,20 @@ export function checkEligibility(patientId: ID, category?: ChargeCategory): Elig
     messages.push(`${formatNaira(remainingKobo)} left of ${formatNaira(plan.annualLimitKobo)} this year.`);
     if (benefit?.requiresPreAuth) messages.push("Pre-authorisation is required for this service.");
     if (benefit?.copayPercent) messages.push(`Patient pays ${benefit.copayPercent}% co-pay.`);
-    if (daysUntil(coverage.periodEnd) <= 30) messages.push(`Cover ends on ${coverage.periodEnd}.`);
+    if (daysUntil(coverage.periodEnd) <= 30) messages.push(`Cover ends on ${formatDate(coverage.periodEnd)}.`);
   }
   logAudit({ action: "read", resourceType: "Coverage", resourceId: coverage.id, patientId, summary: `Eligibility check: ${eligible ? "eligible" : "not eligible"}` });
   return { eligible, coverage, payer, plan, messages, remainingKobo, copayPercent: benefit?.copayPercent, requiresPreAuth: benefit?.requiresPreAuth };
 }
 
 // ─── Pre-authorisation ──────────────────────────────────────────────────
+
+/** Hospital staff may only touch records at their facilities; HMO reps only their own payer's. */
+function assertCanSee(record: { facilityId: ID; payerId: ID }, what: string): void {
+  const user = requireUser();
+  if (payerRestriction(user)) assertOwnPayer(record.payerId);
+  else assertFacilityAccess(user, record.facilityId, what);
+}
 
 export function getPreAuthorisations(filter: { scope?: FacilityScope; status?: PreAuthStatus; patientId?: ID } = {}): PreAuthorisation[] {
   assertCan("preauth", "view");
@@ -125,59 +137,91 @@ export function getPreAuthorisations(filter: { scope?: FacilityScope; status?: P
     .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
 }
 
-export function requestPreAuthorisation(input: { patientId: ID; encounterId?: ID; services: { code: Coding; amountKobo: Kobo }[]; diagnosis: Coding[] }, facilityId?: ID): PreAuthorisation {
+/** Services that can go on a pre-authorisation (scans, procedures, tests, admission days), with prices. */
+export function searchPreAuthServices(facilityId: ID, query: string, limit = 8): PriceListItem[] {
   const user = assertCan("preauth", "create");
+  assertFacilityAccess(user, facilityId, "That price list");
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  return activeOnly(listRecords("priceList"))
+    .filter((p) => p.facilityId === facilityId && p.category !== "registration" && p.category !== "other")
+    .filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q))
+    .slice(0, limit);
+}
+
+/**
+ * Ask the HMO to approve services before they are given (scans, surgery,
+ * admission). Services come from the facility price list; diagnoses are ICD-10.
+ */
+export function requestPreAuthorisation(input: PreAuthRequestInput, facilityId?: ID): PreAuthorisation {
+  const user = assertCan("preauth", "create");
+  const data = preAuthRequestSchema.parse(input);
   const facility = requireFacility(facilityId);
-  const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === input.patientId && c.coverageStatus === "active");
-  if (!coverage) throw new RuleError("The patient has no active cover.");
-  if (input.services.length === 0) throw new RuleError("Add at least one service.");
-  if (input.diagnosis.length === 0) throw new RuleError("Add the diagnosis the HMO should see.");
+  const eligibility = checkEligibility(data.patientId);
+  if (!eligibility.eligible || !eligibility.coverage) throw new RuleError(eligibility.messages[0] ?? "The patient has no active cover.");
+  const coverage = eligibility.coverage;
+  const services = data.priceItemIds.map((id) => {
+    const item = findRecord("priceList", id);
+    if (!item || item.facilityId !== facility || item.recordStatus !== "active") throw new RuleError("Choose services from this facility's price list.");
+    const system: CodeSystem = item.category === "laboratory" ? "LOINC" : item.category === "imaging" || item.category === "procedure" ? "CPT" : "LOCAL";
+    return { code: { system, code: item.code, display: item.name }, amountKobo: item.priceKobo };
+  });
+  const diagnosis = data.diagnosisCodes.map((code) => icd10(code));
+  // Link it to the patient's open visit here, if there is one
+  const encounter = activeOnly(listRecords("encounters")).find((e) => e.patientId === data.patientId && e.facilityId === facility && e.encounterStatus !== "finished" && e.encounterStatus !== "cancelled");
   const preAuth = insertRecord(
     "preAuthorisations",
     {
       facilityId: facility,
-      patientId: input.patientId,
+      patientId: data.patientId,
       coverageId: coverage.id,
       payerId: coverage.payerId,
-      encounterId: input.encounterId,
-      services: input.services,
-      totalKobo: sumKobo(input.services.map((s) => s.amountKobo)),
-      diagnosis: input.diagnosis,
+      encounterId: encounter?.id,
+      services,
+      totalKobo: sumKobo(services.map((s) => s.amountKobo)),
+      diagnosis,
       preAuthStatus: "requested",
       requestedBy: user.id,
       requestedAt: nowIso(),
+      responseNote: data.note ? `Hospital note: ${data.note}` : undefined,
     },
     user.id,
     "pa",
   );
-  logAudit({ action: "create", resourceType: "Claim", resourceId: preAuth.id, patientId: input.patientId, facilityId: facility, summary: `Requested pre-authorisation for ${input.services.map((s) => s.code.display).join(", ")}` });
+  logAudit({ action: "create", resourceType: "Claim", resourceId: preAuth.id, patientId: data.patientId, facilityId: facility, summary: `Requested pre-authorisation for ${services.map((s) => s.code.display).join(", ")}` });
   return preAuth;
 }
 
 /** The HMO decides. Approval issues an authorisation code to quote on the claim. */
-export function decidePreAuthorisation(id: ID, decision: "approved" | "queried" | "denied", note?: string): PreAuthorisation {
+export function decidePreAuthorisation(id: ID, input: { decision: "approved" | "queried" | "denied"; note?: string }): PreAuthorisation {
   const user = assertCan("preauth", "approve");
+  const { decision, note } = preAuthDecisionSchema.parse(input);
   const preAuth = findRecord("preAuthorisations", id);
   if (!preAuth) throw new NotFoundError("Pre-authorisation", id);
   assertOwnPayer(preAuth.payerId);
-  if (preAuth.preAuthStatus !== "requested" && preAuth.preAuthStatus !== "queried") throw new RuleError("This request has already been decided.");
-  if (decision !== "approved" && !note?.trim()) throw new RuleError("Give a note so the hospital knows what to do next.");
+  if (preAuth.preAuthStatus !== "requested") throw new RuleError(preAuth.preAuthStatus === "queried" ? "Waiting for the hospital to answer your question." : "This request has already been decided.");
+  const thread = [preAuth.responseNote, note && `HMO: ${note}`].filter(Boolean).join("\n");
   const updated = updateRecord(
     "preAuthorisations",
     id,
-    { preAuthStatus: decision, authCode: decision === "approved" ? `PA-${Math.floor(100_000 + Math.random() * 900_000)}` : undefined, respondedBy: user.id, respondedAt: nowIso(), responseNote: note },
+    { preAuthStatus: decision, authCode: decision === "approved" ? `PA-${Math.floor(100_000 + Math.random() * 900_000)}` : undefined, respondedBy: user.id, respondedAt: nowIso(), responseNote: thread || undefined },
     user.id,
   );
-  logAudit({ action: "status-change", resourceType: "Claim", resourceId: id, patientId: preAuth.patientId, facilityId: preAuth.facilityId, summary: `Pre-authorisation ${decision}` });
+  logAudit({ action: "status-change", resourceType: "Claim", resourceId: id, patientId: preAuth.patientId, facilityId: preAuth.facilityId, summary: `Pre-authorisation ${decision}${note ? `: ${note}` : ""}` });
   return updated;
 }
 
-/** The hospital answers a query and sends the request back. */
-export function answerPreAuthQuery(id: ID, reply: string): PreAuthorisation {
+/** The hospital answers a query and sends the request back to the HMO. */
+export function answerPreAuthQuery(id: ID, input: { reply: string }): PreAuthorisation {
   const user = assertCan("preauth", "create");
+  const { reply } = replySchema.parse(input);
   const preAuth = findRecord("preAuthorisations", id);
-  if (!preAuth || preAuth.preAuthStatus !== "queried") throw new RuleError("Only queried requests can be answered.");
-  return updateRecord("preAuthorisations", id, { preAuthStatus: "requested", responseNote: `${preAuth.responseNote ?? ""}\nHospital reply: ${reply}` }, user.id);
+  if (!preAuth) throw new NotFoundError("Pre-authorisation", id);
+  assertCanSee(preAuth, "This request");
+  if (preAuth.preAuthStatus !== "queried") throw new RuleError("Only queried requests can be answered.");
+  const updated = updateRecord("preAuthorisations", id, { preAuthStatus: "requested", responseNote: `${preAuth.responseNote ?? ""}\nHospital: ${reply}`.trim() }, user.id);
+  logAudit({ action: "update", resourceType: "Claim", resourceId: id, patientId: preAuth.patientId, facilityId: preAuth.facilityId, summary: "Answered pre-authorisation query" });
+  return updated;
 }
 
 // ─── Claims ─────────────────────────────────────────────────────────────
@@ -194,29 +238,46 @@ export function getClaims(filter: { scope?: FacilityScope; status?: ClaimStatus;
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** Load a claim the user may see (their facility, or their own payer for HMO reps). */
+function loadClaim(id: ID): Claim {
+  const claim = findRecord("claims", id);
+  if (!claim || claim.recordStatus !== "active") throw new NotFoundError("Claim", id);
+  assertCanSee(claim, "This claim");
+  return claim;
+}
+
 export function getClaim(id: ID): { claim: Claim; responses: ClaimResponse[] } {
   assertCan("claims", "view");
-  const claim = findRecord("claims", id);
-  if (!claim) throw new NotFoundError("Claim", id);
-  assertOwnPayer(claim.payerId);
+  const claim = loadClaim(id);
   logAudit({ action: "read", resourceType: "Claim", resourceId: id, patientId: claim.patientId, facilityId: claim.facilityId, summary: `Viewed claim ${claim.claimNumber}` });
   return { claim, responses: activeOnly(listRecords("claimResponses")).filter((r) => r.claimId === id).sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt)) };
 }
 
+/** Why a bill cannot be claimed yet (or undefined if it can). */
+export function claimBlocker(invoice: Invoice): string | undefined {
+  if (invoice.invoiceStatus === "void") return "This bill was voided.";
+  if (!invoice.coverageId || invoice.insuranceShareKobo <= 0) return "Nothing on this bill is billed to an HMO.";
+  const encounter = invoice.encounterId ? findRecord("encounters", invoice.encounterId) : undefined;
+  if (encounter && encounter.encounterStatus !== "finished" && encounter.encounterStatus !== "cancelled") return "Finish the visit or discharge the patient first, so the claim has every charge.";
+  if (activeOnly(listRecords("claims")).some((c) => c.invoiceId === invoice.id && c.claimStatus !== "rejected")) return "A claim already exists for this bill.";
+  return undefined;
+}
+
 /**
- * Build a draft claim from the insurance lines of an invoice. Diagnoses come
- * from the encounter, and the pre-authorisation code is added if there is one.
+ * Build a draft claim from the HMO share of a bill. Diagnoses come from the
+ * visit, and an approved pre-authorisation code is added if there is one.
  */
 export function createClaimFromInvoice(invoiceId: ID): Claim {
   const user = assertCan("claims", "create");
   const invoice = findRecord("invoices", invoiceId);
   if (!invoice) throw new NotFoundError("Invoice", invoiceId);
-  if (!invoice.coverageId) throw new RuleError("This invoice is not linked to any cover.");
-  if (activeOnly(listRecords("claims")).some((c) => c.invoiceId === invoiceId && c.claimStatus !== "rejected")) throw new RuleError("A claim already exists for this invoice.");
-  const coverage = findRecord("coverages", invoice.coverageId)!;
+  assertFacilityAccess(user, invoice.facilityId, "This bill");
+  const blocker = claimBlocker(invoice);
+  if (blocker) throw new RuleError(blocker);
+  const coverage = findRecord("coverages", invoice.coverageId!)!;
   const payer = findRecord("payers", coverage.payerId)!;
-  const lines = invoice.lines.filter((l) => l.payer === "insurance");
-  if (lines.length === 0) throw new RuleError("Nothing on this invoice is billed to the HMO.");
+  const items = claimItemsFor(invoice, findRecord("insurancePlans", coverage.planId));
+  if (items.length === 0) throw new RuleError("Nothing on this bill is billed to an HMO.");
 
   const diagnosis = activeOnly(listRecords("conditions")).filter((c) => c.encounterId && c.encounterId === invoice.encounterId).map((c) => c.code);
   const preAuth = activeOnly(listRecords("preAuthorisations")).find((p) => p.patientId === invoice.patientId && p.preAuthStatus === "approved" && (!p.encounterId || p.encounterId === invoice.encounterId));
@@ -235,8 +296,8 @@ export function createClaimFromInvoice(invoiceId: ID): Claim {
       invoiceId,
       preAuthCode: preAuth?.authCode,
       diagnosis,
-      items: lines.map((l, i) => ({ sequence: i + 1, code: { system: "LOCAL", code: l.code, display: l.description }, quantity: l.quantity, unitPriceKobo: l.unitPriceKobo, netKobo: l.totalKobo })),
-      totalKobo: invoice.insuranceShareKobo,
+      items,
+      totalKobo: sumKobo(items.map((i) => i.netKobo)),
       claimStatus: "draft",
       history: [{ status: "draft", at, by: user.id }],
     },
@@ -253,38 +314,51 @@ function moveClaim(claim: Claim, status: ClaimStatus, by: ID, note?: string, ext
   return updated;
 }
 
-/** Send a draft (or a queried claim after answering) to the HMO. */
+/** Fix the ICD-10 diagnoses on a draft or queried claim (a common reason HMOs query). */
+export function setClaimDiagnosis(id: ID, codes: string[]): Claim {
+  const user = assertCan("claims", "update");
+  const claim = loadClaim(id);
+  if (claim.claimStatus !== "draft" && claim.claimStatus !== "queried") throw new RuleError("Diagnoses can only be changed before the HMO decides.");
+  if (codes.length === 0) throw new RuleError("Keep at least one ICD-10 diagnosis.");
+  const diagnosis = [...new Set(codes)].map((code) => icd10(code));
+  const updated = updateRecord("claims", id, { diagnosis }, user.id);
+  logAudit({ action: "update", resourceType: "Claim", resourceId: id, patientId: claim.patientId, facilityId: claim.facilityId, summary: `Claim ${claim.claimNumber} diagnoses: ${diagnosis.map((d) => d.code).join(", ")}` });
+  return updated;
+}
+
+/** Send a draft to the HMO, or send a queried claim back with an answer. */
 export function submitClaim(id: ID, note?: string): Claim {
   const user = assertCan("claims", "update");
-  const claim = findRecord("claims", id);
-  if (!claim) throw new NotFoundError("Claim", id);
+  const claim = loadClaim(id);
   if (claim.claimStatus !== "draft" && claim.claimStatus !== "queried") throw new RuleError("Only draft or queried claims can be submitted.");
   if (claim.diagnosis.length === 0) throw new RuleError("Add at least one ICD-10 diagnosis before submitting.");
-  return moveClaim(claim, "submitted", user.id, note, { submittedAt: nowIso() });
+  const answer = note?.trim();
+  if (claim.claimStatus === "queried" && (!answer || answer.length < 5)) throw new RuleError("Answer the HMO's query before sending the claim back.");
+  return moveClaim(claim, "submitted", user.id, answer || undefined, { submittedAt: nowIso() });
 }
 
 /**
  * HMO review. "partly-approved" approves a smaller amount. Approval adds the
  * approved amount to the enrollee's used benefit.
  */
-export function reviewClaim(id: ID, outcome: ClaimResponse["outcome"], note?: string, approvedKobo?: Kobo): ClaimResponse {
+export function reviewClaim(id: ID, input: ClaimReviewInput): ClaimResponse {
   const user = assertCan("claim-review", "approve");
+  const { outcome, note, approvedNaira } = claimReviewSchema.parse(input);
   const claim = findRecord("claims", id);
   if (!claim) throw new NotFoundError("Claim", id);
   assertOwnPayer(claim.payerId);
   if (claim.claimStatus !== "submitted") throw new RuleError("Only submitted claims can be reviewed.");
-  if (outcome !== "approved" && !note?.trim()) throw new RuleError("Explain the decision so the hospital can respond.");
-  const amount = outcome === "approved" ? claim.totalKobo : outcome === "partly-approved" ? (approvedKobo ?? 0) : 0;
-  if (outcome === "partly-approved" && (amount <= 0 || amount >= claim.totalKobo)) throw new RuleError("A partial approval must be more than zero and less than the claimed amount.");
+  const amount = outcome === "approved" ? claim.totalKobo : outcome === "partly-approved" ? nairaToKobo(approvedNaira ?? 0) : 0;
+  if (outcome === "partly-approved" && amount >= claim.totalKobo) throw new RuleError(`A part approval must be less than the ${formatNaira(claim.totalKobo)} claimed.`);
 
   const response = insertRecord(
     "claimResponses",
-    { resourceType: "ClaimResponse", facilityId: claim.facilityId, claimId: id, payerId: claim.payerId, outcome, approvedKobo: amount, note, reviewerId: user.id, reviewedAt: nowIso() },
+    { resourceType: "ClaimResponse", facilityId: claim.facilityId, claimId: id, payerId: claim.payerId, outcome, approvedKobo: amount, note: note || undefined, reviewerId: user.id, reviewedAt: nowIso() },
     user.id,
     "cr",
   );
   const status: ClaimStatus = outcome === "queried" ? "queried" : outcome === "rejected" ? "rejected" : "approved";
-  moveClaim(claim, status, user.id, note);
+  moveClaim(claim, status, user.id, outcome === "partly-approved" ? `Approved ${formatNaira(amount)} of ${formatNaira(claim.totalKobo)}${note ? `. ${note}` : ""}` : note || undefined);
   if (amount > 0) {
     const coverage = findRecord("coverages", claim.coverageId)!;
     updateRecord("coverages", coverage.id, { usedKobo: coverage.usedKobo + amount }, user.id);
@@ -293,15 +367,14 @@ export function reviewClaim(id: ID, outcome: ClaimResponse["outcome"], note?: st
 }
 
 /** Record that the HMO has paid an approved claim (e.g. from the bank statement). */
-export function markClaimPaid(id: ID, paymentRef: string): Claim {
+export function markClaimPaid(id: ID, input: { reference: string }): Claim {
   const user = assertCan("claims", "update");
-  const claim = findRecord("claims", id);
-  if (!claim) throw new NotFoundError("Claim", id);
+  const { reference } = claimPaidSchema.parse(input);
+  const claim = loadClaim(id);
   if (claim.claimStatus !== "approved") throw new RuleError("Only approved claims can be marked paid.");
-  if (!paymentRef.trim()) throw new RuleError("Enter the payment reference.");
   const response = activeOnly(listRecords("claimResponses")).filter((r) => r.claimId === id && r.approvedKobo > 0).at(-1);
-  if (response) updateRecord("claimResponses", response.id, { paymentRef, paidAt: nowIso() }, user.id);
-  return moveClaim(claim, "paid", user.id, `Payment ref ${paymentRef}`);
+  if (response) updateRecord("claimResponses", response.id, { paymentRef: reference, paidAt: nowIso() }, user.id);
+  return moveClaim(claim, "paid", user.id, `Payment ref ${reference}`);
 }
 
 // ─── Reconciliation ─────────────────────────────────────────────────────

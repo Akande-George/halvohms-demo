@@ -1,6 +1,6 @@
 /** Words and colours for record statuses shown on the chart. */
 import type { Tone } from "@/components/atoms/status-badge";
-import type { ClaimStatus, EncounterClass, EncounterStatus, InvoiceStatus, OrderStage } from "@/lib/types";
+import type { ClaimStatus, EncounterClass, EncounterStatus, InvoiceStatus, OrderStage, PreAuthStatus } from "@/lib/types";
 
 export const ENCOUNTER_CLASS: Record<EncounterClass, { label: string; tone: Tone }> = {
   AMB: { label: "Outpatient", tone: "neutral" },
@@ -41,4 +41,12 @@ export const CLAIM_STATUS: Record<ClaimStatus, { label: string; tone: Tone }> = 
   approved: { label: "Approved", tone: "brand" },
   rejected: { label: "Rejected", tone: "danger" },
   paid: { label: "Paid", tone: "ok" },
+};
+
+export const PREAUTH_STATUS: Record<PreAuthStatus, { label: string; tone: Tone }> = {
+  requested: { label: "Waiting for HMO", tone: "info" },
+  queried: { label: "HMO has a question", tone: "warn" },
+  approved: { label: "Approved", tone: "ok" },
+  denied: { label: "Denied", tone: "danger" },
+  expired: { label: "Expired", tone: "neutral" },
 };

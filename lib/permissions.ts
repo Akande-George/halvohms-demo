@@ -208,7 +208,9 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     payments: VC,
     "price-list": V,
     insurance: V,
-    claims: V,
+    // The cashier also runs the HMO desk: requests pre-authorisations and prepares claims
+    preauth: VC,
+    claims: VCU,
     leave: VC,
   },
 

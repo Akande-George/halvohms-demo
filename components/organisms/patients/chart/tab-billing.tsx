@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CLAIM_STATUS, INVOICE_STATUS } from "./status-labels";
 
 /** Invoices (what the patient owes) and insurance claims. Amounts are stored in kobo and shown in naira. */
-export function BillingTab({ chart }: { chart: PatientChart }) {
+export function BillingTab({ chart, canOpenClaims }: { chart: PatientChart; canOpenClaims: boolean }) {
   const owed = chart.invoices.reduce((sum, i) => sum + (i.invoiceStatus === "void" ? 0 : balanceDue(i)), 0);
   return (
     <div className="space-y-4">
@@ -62,7 +62,13 @@ export function BillingTab({ chart }: { chart: PatientChart }) {
           <ul className="divide-y border-t">
             {chart.claims.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                <CodeChip>{c.claimNumber}</CodeChip>
+                {canOpenClaims ? (
+                  <Link href={`/insurance/claims/${c.id}`} className="rounded-md hover:underline">
+                    <CodeChip>{c.claimNumber}</CodeChip>
+                  </Link>
+                ) : (
+                  <CodeChip>{c.claimNumber}</CodeChip>
+                )}
                 <span className="min-w-0 flex-1 text-sm text-foreground">
                   {chart.names[c.payerId]}
                   <span className="block text-xs text-muted-foreground">

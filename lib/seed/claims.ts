@@ -3,11 +3,10 @@
  * across every status (draft, submitted, queried, approved, rejected, paid),
  * plus pre-authorisations in each state.
  */
-import type { ClaimHistoryEntry, ClaimItem, ClaimStatus, Coding, InvoiceLine, ISODateTime } from "@/lib/types";
-import { findDrug } from "@/lib/codes/atc";
+import type { ClaimHistoryEntry, ClaimStatus, ISODateTime } from "@/lib/types";
 import { icd10 } from "@/lib/codes/icd10";
 import { findImagingTest, imagingCoding } from "@/lib/codes/procedures";
-import { lineShares } from "@/lib/data/billing-math";
+import { claimItemsFor } from "@/lib/data/claim-items";
 import { pad } from "@/lib/utils/ids";
 import { sumKobo } from "@/lib/utils/money";
 import { addDaysIso, addMinutesIso } from "@/lib/utils/time";
@@ -23,23 +22,6 @@ const QUERY_NOTES = [
   "Drug quantity is above the plan's limit. Please justify.",
 ];
 const REJECT_NOTES = ["Service not covered under the enrollee's plan.", "Claim submitted after the 90-day window.", "Enrollee ID does not match our records."];
-
-/** A FHIR Coding for an invoice line, in the code system that suits its category. */
-function lineCoding(line: InvoiceLine): Coding {
-  switch (line.category) {
-    case "laboratory":
-      return { system: "LOINC", code: line.code, display: line.description };
-    case "drug": {
-      const drug = findDrug(line.code);
-      return { system: "ATC", code: drug?.atcCode ?? line.code, display: line.description };
-    }
-    case "imaging":
-    case "procedure":
-      return { system: "CPT", code: line.code, display: line.description };
-    default:
-      return { system: "LOCAL", code: line.code, display: line.description };
-  }
-}
 
 /** Never put an event in the future. */
 function notAfterNow(ctx: SeedContext, iso: ISODateTime): ISODateTime {
@@ -62,13 +44,7 @@ export function seedClaims(ctx: SeedContext): void {
     const reviewer = ctx.db.practitioners.find((p) => p.role === "hmo-rep" && p.payerId === payer.id);
     const officer = ctx.db.practitioners.find((p) => p.role === "cashier" && p.facilityIds.includes(invoice.facilityId)) ?? ctx.db.practitioners.find((p) => p.role === "facility-admin")!;
 
-    const items: ClaimItem[] = invoice.lines
-      .filter((line) => line.payer === "insurance")
-      .map((line, i) => {
-        const net = lineShares(line, plan).insurance;
-        return { sequence: i + 1, code: lineCoding(line), quantity: line.quantity, unitPriceKobo: line.unitPriceKobo, netKobo: net };
-      })
-      .filter((item) => item.netKobo > 0);
+    const items = claimItemsFor(invoice, plan);
     if (items.length === 0) return;
     const totalKobo = sumKobo(items.map((i) => i.netKobo));
 

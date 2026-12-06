@@ -67,7 +67,7 @@ export const NAV: NavGroup[] = [
     label: "Finance",
     items: [
       { label: "Billing", href: "/billing", resource: "billing", icon: Receipt, ready: true },
-      { label: "Insurance and claims", href: "/insurance", resource: "claims", icon: ShieldCheck, ready: false },
+      { label: "Insurance and claims", href: "/insurance", resource: "insurance", icon: ShieldCheck, ready: true },
     ],
   },
   {

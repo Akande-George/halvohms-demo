@@ -112,7 +112,7 @@ export function PatientChartView({ patientId }: { patientId: string }) {
           <MedicinesTab chart={chart} />
         </TabsContent>
         <TabsContent value="billing">
-          <BillingTab chart={chart} />
+          <BillingTab chart={chart} canOpenClaims={can(role, "claims")} />
         </TabsContent>
         <TabsContent value="documents">
           <DocumentsTab chart={chart} />
