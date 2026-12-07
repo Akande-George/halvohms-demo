@@ -50,15 +50,15 @@ interface PlanSeed {
 const PLANS: PlanSeed[] = [
   // NHIA: 10% co-pay on drugs, the rest covered; procedures and imaging need pre-authorisation
   { id: "plan-nhia-formal", payerId: PAYER.NHIA, name: "Formal sector social health insurance", tier: "standard", annualNaira: 1_000_000,
-    benefits: benefits({ consultation: 0, laboratory: 0, drug: 10, imaging: 0, procedure: 0, bed: 0 }, ["procedure", "imaging"], { bed: 300_000 }) },
+    benefits: benefits({ consultation: 0, laboratory: 0, drug: 10, imaging: 0, procedure: 0, bed: 0, consumable: 0 }, ["procedure", "imaging"], { bed: 300_000 }) },
   { id: "plan-hhm-bronze", payerId: PAYER.HARMATTAN, name: "Harmattan Bronze", tier: "basic", annualNaira: 500_000,
     benefits: benefits({ consultation: 0, laboratory: 0, drug: 20 }, []) },
   { id: "plan-hhm-gold", payerId: PAYER.HARMATTAN, name: "Harmattan Gold", tier: "premium", annualNaira: 5_000_000,
-    benefits: benefits({ consultation: 0, laboratory: 0, drug: 0, imaging: 0, procedure: 0, bed: 0, registration: 0 }, ["procedure"]) },
+    benefits: benefits({ consultation: 0, laboratory: 0, drug: 0, imaging: 0, procedure: 0, bed: 0, registration: 0, consumable: 0 }, ["procedure"]) },
   { id: "plan-zrh-standard", payerId: PAYER.ZUMA, name: "Zuma Standard", tier: "standard", annualNaira: 1_500_000,
     benefits: benefits({ consultation: 0, laboratory: 0, drug: 10, imaging: 10, procedure: 10, bed: 0 }, ["procedure", "imaging"]) },
   { id: "plan-sch-plus", payerId: PAYER.SAHEL, name: "Sahel Care Plus", tier: "standard", annualNaira: 2_000_000,
-    benefits: benefits({ consultation: 0, laboratory: 0, drug: 0, imaging: 0, procedure: 0, bed: 0 }, ["procedure"]) },
+    benefits: benefits({ consultation: 0, laboratory: 0, drug: 0, imaging: 0, procedure: 0, bed: 0, consumable: 0 }, ["procedure"]) },
   { id: "plan-lsh-corporate", payerId: PAYER.LAGOON, name: "Lagoon Corporate", tier: "premium", annualNaira: 3_000_000,
     benefits: benefits({ consultation: 0, laboratory: 0, drug: 0, imaging: 0, procedure: 0, bed: 0 }, ["procedure", "imaging"]) },
   { id: "plan-lsh-basic", payerId: PAYER.LAGOON, name: "Lagoon Basic", tier: "basic", annualNaira: 400_000,

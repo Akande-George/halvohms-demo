@@ -1031,6 +1031,54 @@ D.resetDemoData();
   signIn("cashier");
   blocked("the cashier cannot upload documents", () => D.uploadDocument(STORY_ID_TAJUDEEN, { title: "x", kind: "scan", file: { fileName: "a.png", contentType: "image/png", sizeBytes: 68, dataUrl: png } }));
 }
+
+// ─── Tariffs, formularies and supplies ──────────────────────────────────
+D.resetDemoData();
+{
+  signIn("doctor");
+  const visitId = D.getJourney().encounterId!;
+  D.signInAs(D.getJourney().steps.find((s) => s.key === "consult")!.actorId!);
+  D.startConsultation(visitId);
+  const creat = D.orderLabTest(visitId, "2160-0");
+  // Bills are read as the cashier (doctors cannot see billing), then we switch back
+  const bill = () => {
+    const me = D.getSession()!.practitionerId;
+    signIn("cashier");
+    const found = D.getInvoices({ patientId: STORY_ID_TAJUDEEN }).find((i) => i.encounterId === visitId)!;
+    D.signInAs(me);
+    return found;
+  };
+  const creatLine = bill().lines.find((l) => l.sourceId === creat.id)!;
+  const creatList = D.priceFor("fac-ilr", "2160-0")!.priceKobo;
+  check("an NHIA lab test is billed at the NHIA tariff (75% of list)", creatLine.priceSource === "tariff" && creatLine.unitPriceKobo === Math.round((creatList * 75) / 10000) * 100, `${creatLine.unitPriceKobo} of ${creatList}`);
+  check("NHIA does not cover losartan; amlodipine is covered", D.getFormularyStatus(STORY_ID_TAJUDEEN, "drug-losartan", "fac-ilr").coveredByScheme === false && D.getFormularyStatus(STORY_ID_TAJUDEEN, "drug-amlodipine", "fac-ilr").coveredByScheme === true);
+  const losartan = D.prescribe(visitId, { drugId: "drug-losartan", dose: "50 mg", frequency: "OD", durationDays: 30, quantity: 30, overrides: D.checkPrescriptionWarnings(STORY_ID_TAJUDEEN, "drug-losartan").map((w) => ({ warning: w.message, reason: "Switching from amlodipine" })) });
+  signIn("pharmacist");
+  D.dispense(losartan.id, { counselled: true });
+  const losLine = bill().lines.find((l) => l.code === "drug-losartan")!;
+  check("a drug off the NHIA list is the patient's to pay, with a note", losLine.payer === "self" && /NHIA drug list/.test(losLine.payerNote ?? ""), losLine.payerNote);
+  signIn("group-super-admin");
+  check("the Offa clinic formulary is smaller than Ilorin's", D.getFormulary("fac-ofa").rows.filter((r) => r.onFacilityFormulary).length < D.getFormulary("fac-ilr").rows.filter((r) => r.onFacilityFormulary).length);
+
+  signIn("nurse");
+  const cannulaBefore = D.getSupplyOptions("fac-ilr").find((o) => o.itemId === "item-cannula-20")!.inStock;
+  D.chargeSupplies(visitId, [{ itemId: "item-cannula-20", quantity: 1 }, { itemId: "item-giving-set", quantity: 1 }]);
+  check("supplies used come out of stock", D.getSupplyOptions("fac-ilr").find((o) => o.itemId === "item-cannula-20")!.inStock === cannulaBefore - 1);
+  const used = D.getSuppliesUsed(visitId);
+  check("supplies used go on the bill, paid by NHIA", used.length === 2 && used.every((l) => l.payer === "insurance"), used.map((l) => `${l.description} ${l.unitPriceKobo}`).join(", "));
+  blocked("an impossible supply quantity is refused", () => D.chargeSupplies(visitId, [{ itemId: "item-syringe-5", quantity: 1 }, { itemId: "item-cannula-20", quantity: 60 }]));
+  check("a refused supply charge takes nothing", D.getSuppliesUsed(visitId).length === 2);
+
+  signIn("cashier");
+  blocked("the cashier cannot change a tariff", () => D.saveTariff("pay-nhia", { name: "NHIA", categoryPercent: { laboratory: 50 }, overrides: [] }));
+  blocked("the cashier cannot charge supplies on a ward", () => D.chargeSupplies(visitId, [{ itemId: "item-syringe-5", quantity: 1 }]));
+  signIn("facility-admin");
+  blocked("a tariff below 10% is refused", () => D.saveTariff("pay-nhia", { name: "NHIA", categoryPercent: { laboratory: 5 }, overrides: [] }));
+  D.saveTariff("pay-zuma", { name: "Zuma agreed rates", categoryPercent: { consultation: 80 }, overrides: [{ code: "CONS-GP", name: "General outpatient consultation", naira: 6000 }] });
+  check("a new tariff can be set up for an HMO", D.compareTariffPrices("pay-zuma", "fac-ilr", ["CONS-GP"])[0]?.tariffKobo === 600_000);
+  D.setFormularyCover("pay-nhia", "drug-losartan", true);
+  check("adding a drug to the NHIA list covers it", D.getFormularyStatus(STORY_ID_TAJUDEEN, "drug-losartan", "fac-ilr").coveredByScheme === true);
+}
 signIn("doctor"); // later sections expect a clinical user
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

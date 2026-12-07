@@ -14,6 +14,7 @@ import type {
   Kobo,
   Patient,
   Payment,
+  PayerTariff,
   PriceListItem,
 } from "@/lib/types";
 import { newId, pad } from "@/lib/utils/ids";
@@ -21,7 +22,7 @@ import { formatNaira, sumKobo } from "@/lib/utils/money";
 import { nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
-import { balanceDue, computeInvoiceTotals, linePayer } from "./billing-math";
+import { balanceDue, computeInvoiceTotals, priceLine } from "./billing-math";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { invoiceItemSchema, paymentSchema, voidReasonSchema, type PaymentInput } from "./schemas";
@@ -71,6 +72,14 @@ export interface ChargeInput {
   unitPriceKobo?: Kobo;
   sourceType?: InvoiceLine["sourceType"];
   sourceId?: ID;
+}
+
+/** The tariff in force for a payer today, if it has one. */
+export function activeTariff(payerId: ID): PayerTariff | undefined {
+  const today = nowIso().slice(0, 10);
+  return activeOnly(listRecords("tariffs"))
+    .filter((t) => t.payerId === payerId && t.effectiveFrom <= today)
+    .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
 }
 
 function planFor(invoice: Pick<Invoice, "coverageId">) {
@@ -126,8 +135,12 @@ function openInvoiceFor(input: ChargeInput, actorId: ID): Invoice {
 export function postCharge(input: ChargeInput, actorId: ID): { invoice: Invoice; line: InvoiceLine } {
   const invoice = openInvoiceFor(input, actorId);
   const { coverage, plan } = planFor(invoice);
-  const unitPriceKobo = input.unitPriceKobo ?? priceFor(input.facilityId, input.code)?.priceKobo;
-  if (unitPriceKobo === undefined) throw new RuleError(`No price is set for ${input.description} at this facility.`);
+  const listPriceKobo = input.unitPriceKobo ?? priceFor(input.facilityId, input.code)?.priceKobo;
+  if (listPriceKobo === undefined) throw new RuleError(`No price is set for ${input.description} at this facility.`);
+  const tariff = coverage ? activeTariff(coverage.payerId) : undefined;
+  const payerCode = coverage ? findRecord("payers", coverage.payerId)?.code : undefined;
+  // The HMO's agreed price and drug list decide the price and who pays
+  const priced = priceLine({ category: input.category, code: input.code, listPriceKobo, fixedPrice: input.unitPriceKobo !== undefined }, coverage, plan, tariff, payerCode);
   const quantity = input.quantity ?? 1;
   const line: InvoiceLine = {
     id: newId("line"),
@@ -135,9 +148,8 @@ export function postCharge(input: ChargeInput, actorId: ID): { invoice: Invoice;
     code: input.code,
     description: input.description,
     quantity,
-    unitPriceKobo,
-    totalKobo: unitPriceKobo * quantity,
-    payer: linePayer(input.category, coverage, plan),
+    ...priced,
+    totalKobo: priced.unitPriceKobo * quantity,
     sourceType: input.sourceType,
     sourceId: input.sourceId,
     addedAt: nowIso(),
@@ -219,15 +231,16 @@ export function addInvoiceItem(invoiceId: ID, input: { priceItemId: ID; quantity
   const item = findRecord("priceList", data.priceItemId);
   if (!item || item.facilityId !== invoice.facilityId) throw new RuleError("Choose an item from this facility's price list.");
   const { coverage, plan } = planFor(invoice);
+  const tariff = coverage ? activeTariff(coverage.payerId) : undefined;
+  const priced = priceLine({ category: item.category, code: item.code, listPriceKobo: item.priceKobo, fixedPrice: false }, coverage, plan, tariff, coverage ? findRecord("payers", coverage.payerId)?.code : undefined);
   const line: InvoiceLine = {
     id: newId("line"),
     category: item.category,
     code: item.code,
     description: item.name,
     quantity: data.quantity,
-    unitPriceKobo: item.priceKobo,
-    totalKobo: item.priceKobo * data.quantity,
-    payer: linePayer(item.category, coverage, plan),
+    ...priced,
+    totalKobo: priced.unitPriceKobo * data.quantity,
     addedAt: nowIso(),
   };
   const saved = updateRecord("invoices", invoiceId, computeInvoiceTotals({ ...invoice, lines: [...invoice.lines, line] }, plan), user.id);

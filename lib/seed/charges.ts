@@ -7,7 +7,8 @@ import type { ChargeCategory, ID, InvoiceLine, ISODateTime, Kobo, PaymentMethod 
 import { DRUGS } from "@/lib/codes/atc";
 import { LAB_TESTS } from "@/lib/codes/loinc";
 import { IMAGING_TESTS, PROCEDURES, SERVICE_FEES } from "@/lib/codes/procedures";
-import { computeInvoiceTotals, linePayer } from "@/lib/data/billing-math";
+import { BILLABLE_SUPPLIES, findInventoryItem } from "@/lib/codes/inventory-items";
+import { computeInvoiceTotals, priceLine } from "@/lib/data/billing-math";
 import { pad } from "@/lib/utils/ids";
 import { nextId, nextNumber, stamp, type SeedContext } from "./context";
 import { FAC } from "./organisation";
@@ -58,6 +59,7 @@ export function seedPriceList(ctx: SeedContext): void {
         add(proc.code, proc.name, "procedure", proc.priceKobo),
       );
     }
+    BILLABLE_SUPPLIES.forEach((s) => add(s.code, findInventoryItem(s.itemId)!.name, "consumable", s.naira * 100));
     ctx.db.wards
       .filter((w) => w.facilityId === facility.id)
       .forEach((ward) => add(`BED-${ward.id}`, `${ward.name}, per day`, "bed", ward.dailyRateKobo));
@@ -115,16 +117,19 @@ export function seedCharge(ctx: SeedContext, input: SeedChargeInput): ID {
   const coverage = ctx.db.coverages.find((c) => c.id === invoice.coverageId);
   const plan = ctx.db.insurancePlans.find((p) => p.id === coverage?.planId);
   const quantity = input.quantity ?? 1;
-  const unitPriceKobo = input.unitPriceKobo ?? priceOf(ctx, input.facilityId, input.code);
+  const listPriceKobo = input.unitPriceKobo ?? priceOf(ctx, input.facilityId, input.code);
+  // Same rules as live billing: the HMO's tariff and drug list
+  const tariff = coverage ? ctx.db.tariffs.find((t) => t.payerId === coverage.payerId && t.effectiveFrom <= input.at.slice(0, 10)) : undefined;
+  const payerCode = coverage ? ctx.db.payers.find((p) => p.id === coverage.payerId)?.code : undefined;
+  const priced = priceLine({ category: input.category, code: input.code, listPriceKobo, fixedPrice: input.unitPriceKobo !== undefined }, coverage, plan, tariff, payerCode);
   const line: InvoiceLine = {
     id: nextId(ctx, "line"),
     category: input.category,
     code: input.code,
     description: input.description,
     quantity,
-    unitPriceKobo,
-    totalKobo: unitPriceKobo * quantity,
-    payer: linePayer(input.category, coverage, plan),
+    ...priced,
+    totalKobo: priced.unitPriceKobo * quantity,
     sourceType: input.sourceType,
     sourceId: input.sourceId,
     addedAt: input.at,

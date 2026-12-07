@@ -81,7 +81,7 @@ export function PrescriptionCard({ consultation }: { consultation: Consultation 
       {canPrescribe && (
         <div className="space-y-3 border-t px-5 py-4">
           {drugId ? (
-            <PrescriptionForm encounterId={consultation.encounter.id} patientId={consultation.patient.id} drugId={drugId} onDone={() => setDrugId(null)} />
+            <PrescriptionForm encounterId={consultation.encounter.id} patientId={consultation.patient.id} facilityId={consultation.encounter.facilityId} drugId={drugId} onDone={() => setDrugId(null)} />
           ) : (
             <CodeSearch
               id="drug-search"

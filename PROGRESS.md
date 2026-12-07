@@ -414,6 +414,19 @@ Features being added, phase by phase:
 2. Open his chart: the Timeline tab shows today's vital signs flagged as abnormal. In Documents, write a medical report, then "Save and print".
 3. As front desk, upload a photo of a card on the Documents tab. Check you cannot see the medical report.
 
+## Phase 19: formularies, tariffs and supplies billing (done, 2026-12-07)
+
+- **HMO tariffs** (Billing, "HMO tariffs" tab): each HMO or NHIA can have agreed prices, as a percentage of the list price by category (for example NHIA pays 75% of list for lab tests) plus fixed prices for single services (NHIA: GP consultation ₦5,000). A "compare prices" list shows list price beside the HMO price. Facility and group admins can edit a tariff; cashiers can only look. Covered lines on a bill now use the HMO price and say "HMO tariff price". Bills made in the seed follow the same rules.
+- **Drug formularies** (Pharmacy, "Formulary" tab): the drugs each facility prices and stocks (Offa keeps fewer than Ilorin), with price, stock and each scheme's drug list. NHIA does not pay for six drugs (for example losartan, cefuroxime). Admins can switch a drug on or off a scheme's list.
+- **On the prescription form** the doctor sees whether the drug is on the formulary and in stock, and whether the patient's scheme pays for it. This never blocks. If the drug is off the scheme's list, it goes on the bill as the patient's to pay, with a note.
+- **Supplies used** card on the consultation and ward pages: a nurse or doctor enters cannulas, giving sets, syringes or gloves used. They come out of stock ("Used for a patient" in stock movements) and go on the bill in one step. If anything fails, nothing is taken.
+
+**Test by hand**
+
+1. As the facility admin, open Billing, then "HMO tariffs". Edit Zuma Rock, set consultation to 80% and save. Try 5% to see the refusal.
+2. As the specialist (Dr Chinedu Okafor, through Guided journey), open Tajudeen's consultation and add losartan: the form says NHIA does not pay for it. Then add one IV cannula in "Supplies used": it shows ₦720 (NHIA price).
+3. As the pharmacist, open Pharmacy, then "Formulary", and search "losartan".
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

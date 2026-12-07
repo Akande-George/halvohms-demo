@@ -1,5 +1,6 @@
 "use client";
 
+import { SuppliesCard } from "@/components/organisms/clinical/supplies-card";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, ArrowRightLeft, FileX2, HeartPulse, LogOut, Stethoscope, TriangleAlert } from "lucide-react";
@@ -135,6 +136,7 @@ export function InpatientView({ encounterId }: { encounterId: string }) {
         </div>
         <aside className="space-y-5 lg:sticky lg:top-4 lg:self-start">
           <VitalsPanel view={v} />
+          <SuppliesCard encounterId={v.encounter.id} facilityId={v.encounter.facilityId} open={v.encounter.encounterStatus !== "finished" && v.encounter.encounterStatus !== "cancelled"} />
           <PanelCard title="Diagnoses this stay">
             {v.diagnoses.length === 0 ? (
               <p className="px-5 pb-4 text-sm text-muted-foreground">None recorded yet</p>

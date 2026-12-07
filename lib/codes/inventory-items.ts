@@ -35,3 +35,14 @@ export const INVENTORY_ITEMS: InventoryItem[] = [
 export function findInventoryItem(id: string): InventoryItem | undefined {
   return INVENTORY_ITEMS.find((i) => i.id === id);
 }
+
+/**
+ * Supplies charged to the patient when used on them (store and consumables billing).
+ * Each is taken from the facility's stock in its own unit and billed per unit.
+ */
+export const BILLABLE_SUPPLIES: { itemId: string; code: string; naira: number }[] = [
+  { itemId: "item-syringe-5", code: "SUP-SYRINGE-5", naira: 200 },
+  { itemId: "item-cannula-20", code: "SUP-CANNULA-20", naira: 800 },
+  { itemId: "item-giving-set", code: "SUP-GIVING-SET", naira: 1000 },
+  { itemId: "item-surg-gloves", code: "SUP-SURG-GLOVES", naira: 1000 },
+];

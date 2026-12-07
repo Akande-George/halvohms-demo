@@ -692,6 +692,7 @@ export type ChargeCategory =
   | "procedure"
   | "bed"
   | "registration"
+  | "consumable"
   | "other";
 
 /** One price in a facility's price list. FHIR ChargeItemDefinition. */
@@ -715,9 +716,31 @@ export interface InvoiceLine {
   /** Who pays this line */
   payer: "self" | "insurance";
   /** What created the line, so modules stay linked */
-  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking";
+  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery";
   sourceId?: ID;
   addedAt: ISODateTime;
+  /** Where the price came from: the facility price list, or the HMO's agreed tariff */
+  priceSource?: "list" | "tariff";
+  /** Why a line the HMO would normally pay is the patient's, e.g. "Not on the NHIA drug list" */
+  payerNote?: string;
+}
+
+/**
+ * An HMO's or scheme's agreed prices and drug list (tariff and scheme management).
+ * Prices are a percentage of each facility's list price by category, with fixed
+ * prices for named items. Only covered lines use the tariff.
+ */
+export interface PayerTariff extends BaseRecord {
+  resourceType: "PayerTariff";
+  payerId: ID;
+  name: string;
+  effectiveFrom: ISODate;
+  /** Percent of the facility list price, by category. A missing category means list price. */
+  categoryPercent: Partial<Record<ChargeCategory, number>>;
+  /** Fixed agreed prices for single items (code from the price list), at every facility */
+  overrides: { code: string; name: string; priceKobo: Kobo }[];
+  /** Drugs the scheme pays for: "all", or a list of drug ids (the scheme's formulary) */
+  formulary: "all" | ID[];
 }
 
 export type InvoiceStatus = "draft" | "issued" | "part-paid" | "paid" | "void";
@@ -906,7 +929,7 @@ export interface StockBatch extends BaseRecord {
   receivedAt: ISODateTime;
 }
 
-export type StockMovementType = "receive" | "dispense" | "issue" | "transfer-out" | "transfer-in" | "adjust" | "expire";
+export type StockMovementType = "receive" | "dispense" | "issue" | "patient-use" | "transfer-out" | "transfer-in" | "adjust" | "expire";
 
 export interface StockMovement extends BaseRecord {
   facilityId: ID;
@@ -1150,6 +1173,7 @@ export interface Database {
   medicationAdministrations: MedicationAdministration[];
   theatreBookings: TheatreBooking[];
   priceList: PriceListItem[];
+  tariffs: PayerTariff[];
   invoices: Invoice[];
   payments: Payment[];
   payers: Payer[];

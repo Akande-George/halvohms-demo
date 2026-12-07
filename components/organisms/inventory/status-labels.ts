@@ -28,6 +28,7 @@ export const MOVEMENT_TYPE: Record<StockMovementType, { label: string; tone: Ton
   receive: { label: "Received", tone: "ok" },
   dispense: { label: "Dispensed", tone: "brand" },
   issue: { label: "Issued to ward", tone: "brand" },
+  "patient-use": { label: "Used for a patient", tone: "brand" },
   "transfer-out": { label: "Sent to facility", tone: "info" },
   "transfer-in": { label: "From facility", tone: "info" },
   adjust: { label: "Stock count", tone: "warn" },

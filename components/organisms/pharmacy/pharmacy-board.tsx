@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DispenseDialog } from "./dispense-dialog";
 import { QueryDialog } from "./query-dialog";
+import { FormularyPanel } from "./formulary-panel";
 import { StockTable } from "./stock-table";
 
 
@@ -104,6 +105,9 @@ export function PharmacyBoard() {
               <TabsTrigger value="today" className={BOARD_TAB}>
                 Dispensed today <TabCount n={data.today.length} />
               </TabsTrigger>
+              <TabsTrigger value="formulary" className={BOARD_TAB}>
+                Formulary
+              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -123,6 +127,10 @@ export function PharmacyBoard() {
 
           <TabsContent value="stock">
             <StockTable levels={data.stock} canWriteOff={canWriteOff} showFacility={scope === "all"} facilityNames={facilityNames} onError={setActionError} />
+          </TabsContent>
+
+          <TabsContent value="formulary">
+            <FormularyPanel scope={scope} />
           </TabsContent>
 
           <TabsContent value="today">

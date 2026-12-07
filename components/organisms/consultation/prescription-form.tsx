@@ -2,10 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { ShieldAlert } from "lucide-react";
-import { checkPrescriptionWarnings, drugLabel, findDrug, prescribe, prescriptionSchema } from "@/lib/data";
+import { checkPrescriptionWarnings, drugLabel, findDrug, getFormularyStatus, prescribe, prescriptionSchema } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { formatNairaWhole } from "@/lib/utils/money";
 import { CodeChip } from "@/components/atoms/code-chip";
+import { StatusBadge } from "@/components/atoms/status-badge";
 import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,10 @@ const FREQUENCIES = ["OD (once daily)", "BD (twice daily)", "TDS (three times da
  * medicines are checked. Each warning needs a reason to go ahead; the
  * reasons are saved with the prescription and in the audit log.
  */
-export function PrescriptionForm({ encounterId, patientId, drugId, onDone }: { encounterId: string; patientId: string; drugId: string; onDone: () => void }) {
+export function PrescriptionForm({ encounterId, patientId, facilityId, drugId, onDone }: { encounterId: string; patientId: string; facilityId: string; drugId: string; onDone: () => void }) {
   const drug = findDrug(drugId)!;
+  // Formulary: is it kept here, in stock, and does the patient's scheme pay for it? Information only, it never blocks.
+  const { data: formulary } = useData(() => getFormularyStatus(patientId, drugId, facilityId), [patientId, drugId, facilityId]);
   const { data: warnings = [] } = useData(() => checkPrescriptionWarnings(patientId, drugId), [patientId, drugId]);
   const [dose, setDose] = useState("");
   const [frequency, setFrequency] = useState(drug.defaultFrequency);
@@ -73,6 +76,19 @@ export function PrescriptionForm({ encounterId, patientId, drugId, onDone }: { e
           {drug.controlled ? " · controlled drug" : ""}
         </span>
       </div>
+
+      {formulary && (
+        <p className="flex flex-wrap gap-1.5 text-xs">
+          {!formulary.onFacilityFormulary ? (
+            <StatusBadge tone="warn">Not on this facility&rsquo;s formulary: the patient may need to buy it outside</StatusBadge>
+          ) : formulary.inStock === 0 ? (
+            <StatusBadge tone="warn">Out of stock here</StatusBadge>
+          ) : (
+            <StatusBadge tone="ok">On the formulary, {formulary.inStock} in stock</StatusBadge>
+          )}
+          {formulary.payerCode && (formulary.coveredByScheme ? <StatusBadge tone="info">{formulary.payerCode} pays for this drug</StatusBadge> : <StatusBadge tone="warn">Not on the {formulary.payerCode} drug list: the patient pays</StatusBadge>)}
+        </p>
+      )}
 
       {warnings.map((w, i) => (
         <Alert key={w.message} variant={w.kind === "allergy" ? "destructive" : "default"} className={w.kind === "allergy" ? "" : "border-warning/40 bg-warning-tint text-warning-foreground"}>

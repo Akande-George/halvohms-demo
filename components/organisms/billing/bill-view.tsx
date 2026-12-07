@@ -191,6 +191,8 @@ function GroupRows({ label, lines }: { label: string; lines: InvoiceLine[] }) {
                 HMO
               </StatusBadge>
             )}
+            {l.priceSource === "tariff" && <span className="block text-xs text-muted-foreground">HMO tariff price</span>}
+            {l.payerNote && <span className="block text-xs text-warning-foreground">{l.payerNote}: patient pays</span>}
           </TableCell>
           <TableCell className="text-right tabular-nums">{l.quantity}</TableCell>
           <TableCell className="hidden text-right tabular-nums sm:table-cell">{formatNaira(l.unitPriceKobo)}</TableCell>

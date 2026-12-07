@@ -1,5 +1,6 @@
 "use client";
 
+import { SuppliesCard } from "@/components/organisms/clinical/supplies-card";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -126,8 +127,9 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
           <OrdersCard consultation={c} />
           <PrescriptionCard consultation={c} />
         </div>
-        <aside className="lg:sticky lg:top-4 lg:self-start">
+        <aside className="space-y-5 lg:sticky lg:top-4 lg:self-start">
           <ContextPanel consultation={c} />
+          <SuppliesCard encounterId={encounter.id} facilityId={encounter.facilityId} open={encounter.encounterStatus !== "finished" && encounter.encounterStatus !== "cancelled"} />
         </aside>
       </div>
 

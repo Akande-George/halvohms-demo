@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Banknote, CircleDollarSign, HandCoins, Receipt, ShieldCheck } from "lucide-react";
 import { getBillingDesk, getFacility, PAYMENT_METHOD } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
+import { can } from "@/lib/permissions";
 import { formatDate, formatTime } from "@/lib/utils/time";
 import { formatNaira, formatNairaWhole } from "@/lib/utils/money";
 import { CodeChip } from "@/components/atoms/code-chip";
@@ -22,14 +23,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PriceListPanel } from "./price-list-panel";
 import { ReceiptDialog } from "./receipt-dialog";
+import { TariffsPanel } from "./tariffs-panel";
 
 /**
  * The cashier's desk: bills with something left to pay, today's payments
  * (the till), and the facility price list.
  */
 export function BillingDesk() {
-  const { session } = useSession();
+  const { session, user } = useSession();
   const scope = session?.activeFacility ?? "all";
+  const seesTariffs = !!user && can(user.role, "price-list");
   const [search, setSearch] = useState("");
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const { data, error } = useData(() => getBillingDesk(scope, search), [scope, search]);
@@ -70,6 +73,11 @@ export function BillingDesk() {
                 <TabsTrigger value="prices" className={BOARD_TAB}>
                   Price list
                 </TabsTrigger>
+                {seesTariffs && (
+                  <TabsTrigger value="tariffs" className={BOARD_TAB}>
+                    HMO tariffs
+                  </TabsTrigger>
+                )}
               </TabsList>
             </div>
 
@@ -169,6 +177,7 @@ export function BillingDesk() {
             <TabsContent value="prices">
               <PriceListPanel scope={scope} />
             </TabsContent>
+            <TabsContent value="tariffs">{seesTariffs && <TariffsPanel scope={scope} />}</TabsContent>
           </Tabs>
         </div>
       )}
