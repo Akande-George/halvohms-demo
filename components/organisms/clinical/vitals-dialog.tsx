@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { recordVitals, vitalsSchema } from "@/lib/data";
 import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { FormField } from "@/components/molecules/form-field";
@@ -38,11 +38,14 @@ export function VitalsDialog({
   onClose,
   afterSave,
   submitLabel = "Save vital signs",
+  extra,
 }: {
   subject: VitalsSubject | null;
   onClose: () => void;
   afterSave?: (encounterId: string) => void;
   submitLabel?: string;
+  /** Extra fields shown under the vital signs, e.g. the doctor picker at triage */
+  extra?: ReactNode;
 }) {
   const [values, setValues] = useState<Partial<Record<Key, string>>>({});
   const [error, setError] = useState<string>();
@@ -103,6 +106,7 @@ export function VitalsDialog({
               </FormField>
             ))}
           </div>
+          {extra}
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>

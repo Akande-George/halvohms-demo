@@ -60,7 +60,7 @@ export function getConsultation(encounterId: ID): Consultation {
   const conditions = can(user, "diagnoses", "view") ? mine(activeOnly(listRecords("conditions"))) : [];
   const medicines = can(user, "prescriptions", "view") ? mine(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active" || m.requestStatus === "on-hold") : [];
   const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === patient.id && c.coverageStatus === "active");
-  const doctor = findRecord("practitioners", encounter.practitionerId);
+  const doctor = encounter.practitionerId ? findRecord("practitioners", encounter.practitionerId) : undefined;
 
   return {
     encounter,

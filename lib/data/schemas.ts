@@ -99,7 +99,8 @@ export type PrescriptionInput = z.input<typeof prescriptionSchema>;
 
 export const bookAppointmentSchema = z.object({
   patientId: requiredText("Patient"),
-  practitionerId: requiredText("Doctor"),
+  /** Optional: front desk books to a department; a nurse or doctor assigns the doctor later. */
+  practitionerId: z.string().trim().optional(),
   departmentId: requiredText("Department"),
   start: isoDateTime,
   minutes: z.number().int().min(5).max(240).default(15),
@@ -470,18 +471,21 @@ export const postponeSchema = z.object({
 export const theatreBookingSchema = z
   .object({
     patientId: requiredText("Patient"),
+    departmentId: requiredText("Department"),
     procedureId: requiredText("Procedure"),
     theatreName: requiredText("Theatre"),
     date: isoDate,
     time: z.string().regex(/^\d{2}:\d{2}$/, "Choose a time"),
-    surgeonId: requiredText("Surgeon"),
-    assistantId: z.string().optional(),
-    anaesthetistId: z.string().optional(),
-    scrubNurseId: requiredText("Scrub nurse"),
-    circulatingNurseId: z.string().optional(),
+    /** Any number of people; several can share a role (e.g. two assistants, residents and interns) */
+    team: z.array(
+      z.object({
+        role: z.enum(["surgeon", "assistant", "resident", "intern", "anaesthetist", "scrub-nurse", "circulating-nurse"]),
+        practitionerId: requiredText("Team member"),
+      }),
+    ),
   })
-  .refine((v) => new Set([v.surgeonId, v.assistantId, v.anaesthetistId, v.scrubNurseId, v.circulatingNurseId].filter(Boolean)).size === [v.surgeonId, v.assistantId, v.anaesthetistId, v.scrubNurseId, v.circulatingNurseId].filter(Boolean).length, {
-    message: "One person cannot fill two places on the team",
-    path: ["assistantId"],
-  });
+  .refine((v) => v.team.some((t) => t.role === "surgeon" && t.practitionerId), { message: "Add a surgeon to the team", path: ["team"] })
+  .refine((v) => v.team.some((t) => t.role === "scrub-nurse" && t.practitionerId), { message: "Add a scrub nurse to the team", path: ["team"] })
+  .refine((v) => v.team.every((t) => t.practitionerId), { message: "Choose a person on every team row, or remove the empty row", path: ["team"] })
+  .refine((v) => new Set(v.team.map((t) => t.practitionerId)).size === v.team.length, { message: "One person cannot fill two places on the team", path: ["team"] });
 export type TheatreBookingInput = z.input<typeof theatreBookingSchema>;

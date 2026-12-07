@@ -8,8 +8,7 @@ import {
   getDemoUsers,
   getHospitalProfile,
   signInAs,
-  staffName,
-} from "@/lib/data";
+  staffName, deskLabel } from "@/lib/data";
 import { LEVEL_TRY, ROLE_GROUPS, ROLE_TRY } from "@/lib/demo-roles";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can, levelLabel } from "@/lib/permissions";
@@ -107,15 +106,23 @@ export function RolePicker() {
                   .sort(
                     (a, b) =>
                       LEVEL_ORDER[a.accessLevel ?? "staff"] -
-                      LEVEL_ORDER[b.accessLevel ?? "staff"],
+                        LEVEL_ORDER[b.accessLevel ?? "staff"] ||
+                      // Outpatient front desk before a departmental one
+                      Number(a.deskType === "departmental") -
+                        Number(b.deskType === "departmental"),
                   )
                   .map((person) => (
                     <li key={person.id}>
                       <RoleRow
-                        roleLabel={levelLabel(role, person.accessLevel)}
+                        roleLabel={
+                          deskLabel(person) ??
+                          levelLabel(role, person.accessLevel)
+                        }
                         blurb={
                           (person.accessLevel &&
                             LEVEL_TRY[`${role}:${person.accessLevel}`]) ||
+                          (person.deskType &&
+                            LEVEL_TRY[`${role}:${person.deskType}`]) ||
                           ROLE_TRY[role]
                         }
                         person={{

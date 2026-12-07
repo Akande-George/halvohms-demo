@@ -35,8 +35,10 @@ function nextSlot(): string {
 }
 
 /**
- * Book an appointment with a doctor. The data layer refuses times in the
- * past and double-booking the same doctor.
+ * Book an appointment in a department. Front desk books to the department
+ * only (a departmental desk to its own department); clinical staff may also
+ * pick the doctor. The data layer refuses times in the past and
+ * double-booking the same doctor.
  */
 export function BookDialog({ open, date, preset, onClose }: { open: boolean; date: string; preset?: BookingPreset; onClose: () => void }) {
   const { data: options } = useData(() => getBookingOptions(), []);
@@ -50,14 +52,17 @@ export function BookDialog({ open, date, preset, onClose }: { open: boolean; dat
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const doctors = (options?.doctors ?? []).filter((d) => !departmentId || d.departmentId === departmentId);
+  // A departmental front desk has one department: choose it for them
+  const onlyDepartment = options?.departments.length === 1 ? options.departments[0].id : "";
+  const chosenDepartment = departmentId || onlyDepartment;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const doctor = options?.doctors.find((d) => d.id === doctorId);
     const result = bookAppointmentSchema.safeParse({
       patientId: patient?.id ?? "",
-      practitionerId: doctorId,
-      departmentId: departmentId || doctor?.departmentId || "",
+      practitionerId: doctorId || undefined,
+      departmentId: chosenDepartment || doctor?.departmentId || "",
       start: day && time ? lagosToIso(day, time) : "",
       minutes: Number(minutes),
       reason,
@@ -66,7 +71,7 @@ export function BookDialog({ open, date, preset, onClose }: { open: boolean; dat
       const fields = result.error.flatten().fieldErrors;
       setErrors({
         patient: fields.patientId?.[0] ? "Find and pick the patient" : "",
-        doctor: fields.practitionerId?.[0] ? "Choose a doctor" : "",
+        department: fields.departmentId?.[0] ? "Choose the department" : "",
         when: fields.start?.[0] ? "Choose a date and time" : "",
         reason: fields.reason?.[0] ?? "",
       });
@@ -87,16 +92,20 @@ export function BookDialog({ open, date, preset, onClose }: { open: boolean; dat
         <form onSubmit={submit} noValidate className="space-y-4">
           <DialogHeader>
             <DialogTitle>Book an appointment</DialogTitle>
-            <DialogDescription>{preset?.referralId ? "Booking a referred patient also marks the referral as received." : "Times are Lagos time."}</DialogDescription>
+            <DialogDescription>
+              {preset?.referralId ? "Booking a referred patient also marks the referral as received." : "Times are Lagos time."}
+              {options && !options.canAssignDoctor && " On the day, the patient goes to the nurses and a doctor is assigned there."}
+            </DialogDescription>
           </DialogHeader>
           <FormField id="patient-search" label="Patient" error={errors.patient || undefined}>
             <PatientPicker value={patient} onChange={setPatient} invalid={!!errors.patient} />
           </FormField>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField id="book-department" label="Department" optional>
+            <FormField id="book-department" label="Department" error={errors.department || undefined}>
               <ChoiceSelect
                 id="book-department"
-                value={departmentId}
+                value={chosenDepartment}
+                invalid={!!errors.department}
                 onChange={(v) => {
                   setDepartmentId(v);
                   setDoctorId("");
@@ -104,9 +113,11 @@ export function BookDialog({ open, date, preset, onClose }: { open: boolean; dat
                 options={(options?.departments ?? []).map((d) => ({ value: d.id, label: d.name }))}
               />
             </FormField>
-            <FormField id="book-doctor" label="Doctor" error={errors.doctor || undefined}>
-              <ChoiceSelect id="book-doctor" value={doctorId} onChange={setDoctorId} invalid={!!errors.doctor} options={doctors.map((d) => ({ value: d.id, label: `${d.name}, ${d.title}` }))} />
-            </FormField>
+            {options?.canAssignDoctor && (
+              <FormField id="book-doctor" label="Doctor" optional>
+                <ChoiceSelect id="book-doctor" value={doctorId} onChange={setDoctorId} options={doctors.map((d) => ({ value: d.id, label: `${d.name}, ${d.title}` }))} />
+              </FormField>
+            )}
             <FormField id="book-date" label="Date" error={errors.when || undefined}>
               <Input id="book-date" type="date" min={lagosDate()} value={day} onChange={(e) => setDay(e.target.value)} />
             </FormField>

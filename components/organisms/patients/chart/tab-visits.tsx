@@ -33,7 +33,7 @@ function VisitCard({ encounter, chart, index }: { encounter: Encounter; chart: P
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-foreground">{encounter.reason}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {chart.names[encounter.practitionerId]} · {chart.names[encounter.facilityId]}
+              {(encounter.practitionerId ? chart.names[encounter.practitionerId] : "Doctor to be assigned")} · {chart.names[encounter.facilityId]}
             </p>
             {diagnoses.length > 0 && (
               <p className="mt-2 flex flex-wrap gap-1.5">

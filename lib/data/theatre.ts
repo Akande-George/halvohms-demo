@@ -50,7 +50,7 @@ export function findTheatreClashes(input: { facilityId: ID; theatreName: string;
 }
 
 export function bookTheatre(
-  input: { patientId: ID; encounterId?: ID; procedureId: ID; theatreName: string; scheduledStart: string; team: { practitionerId: ID; role: TheatreTeamRole }[] },
+  input: { patientId: ID; encounterId?: ID; procedureId: ID; departmentId?: ID; theatreName: string; scheduledStart: string; team: { practitionerId: ID; role: TheatreTeamRole }[] },
   facilityId?: ID,
 ): TheatreBooking {
   const user = assertCan("theatre", "create");
@@ -58,7 +58,15 @@ export function bookTheatre(
   const procedure = findProcedure(input.procedureId);
   if (!procedure) throw new NotFoundError("Procedure", input.procedureId);
   if (input.scheduledStart <= nowIso()) throw new RuleError("Choose a time in the future.");
+  if (input.departmentId) {
+    // The procedure must be one this department does, at this facility
+    const department = findRecord("departments", input.departmentId);
+    if (!department || department.facilityId !== facility) throw new RuleError("Choose a department at this facility.");
+    if (procedure.departmentCode.toLowerCase() !== department.code.toLowerCase()) throw new RuleError(`${department.name} does not do ${procedure.name.toLowerCase()}. Choose another department or procedure.`);
+  }
   if (!input.team.some((t) => t.role === "surgeon")) throw new RuleError("Add a surgeon to the team.");
+  // The team can be any size, but each person fills only one place on it
+  if (new Set(input.team.map((t) => t.practitionerId)).size !== input.team.length) throw new RuleError("One person cannot fill two places on the team.");
   if (procedure.category !== "minor" && !input.team.some((t) => t.role === "anaesthetist")) throw new RuleError("Add an anaesthetist for this procedure.");
   const clashes = findTheatreClashes({ ...input, facilityId: facility, durationMinutes: procedure.durationMinutes });
   if (clashes.some((c) => c.includes("already booked"))) throw new RuleError(clashes.join(" "));
@@ -70,6 +78,7 @@ export function bookTheatre(
       patientId: input.patientId,
       encounterId: input.encounterId,
       procedureId: procedure.id,
+      departmentId: input.departmentId,
       theatreName: input.theatreName,
       scheduledStart: input.scheduledStart,
       durationMinutes: procedure.durationMinutes,

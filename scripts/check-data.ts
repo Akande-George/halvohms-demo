@@ -48,7 +48,9 @@ check("no negative stock", seed.stockBatches.every((b) => b.quantity >= 0));
 
 // ─── 2. One patient through the hospital ────────────────────────────────
 const users = D.getDemoUsers();
-check("a demo user for every role, plus the Matron and the catering manager", users.length === 20 && new Set(users.map((u) => u.role)).size === 18, `${users.length}`);
+check("a demo user for every role, plus the Matron, the catering manager and a departmental front desk", users.length === 21 && new Set(users.map((u) => u.role)).size === 18, `${users.length}`);
+/** An active doctor at a facility, straight from the seed (front desk no longer sees a doctor list). */
+const doctorAt = (facilityId: string) => seed.practitioners.find((p) => p.role === "doctor" && p.employmentStatus === "active" && p.facilityIds.includes(facilityId))!;
 const signIn = (role: string) => {
   D.signInAs(users.find((u) => u.role === role)!.id);
   if (D.getSession()!.activeFacility === "all") D.setActiveFacility("fac-ilr");
@@ -63,7 +65,7 @@ check("registration gives an MPI id and an Ilorin MRN", /^MDH-\d+$/.test(patient
 check("phone stored in +234 format", patient.phone === "+2348095551234");
 check("duplicate check finds her again", D.findDuplicatePatients({ given: "Adaeze", family: "Nwankwo", birthDate: "1994-07-21" }).length === 1);
 const doctor = users.find((u) => u.role === "doctor")!;
-const { encounter, appointment } = D.walkIn({ patientId: patient.id, practitionerId: doctor.id, departmentId: doctor.departmentId!, reason: "Fever for 3 days" });
+const { encounter, appointment } = D.walkIn({ patientId: patient.id, departmentId: doctor.departmentId!, reason: "Fever for 3 days" });
 check("walk-in joins the queue", D.getQueue().some((q) => q.appointment.id === appointment.id), `queue no. ${appointment.queueNumber}`);
 
 signIn("nurse");
@@ -156,19 +158,36 @@ check("cashier's chart has no clinical notes", cashierChart.encounters.length ==
 D.resetDemoData();
 signIn("front-desk");
 const options = D.getBookingOptions();
-check("booking form offers doctors and clinical departments", options.doctors.length > 0 && options.departments.length > 0, `${options.doctors.length} doctors, ${options.departments.length} departments`);
+check("outpatient front desk can post to every clinical department, but sees no doctor list", options.departments.length > 1 && options.doctors.length === 0 && !options.canAssignDoctor && options.deskLabel === "Outpatient front desk", `${options.departments.length} departments`);
 const visitor = D.getPatientList()[0].patient;
-const doc = options.doctors[0];
+const doc = doctorAt("fac-ilr");
 const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-const booked = D.bookAppointment({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId ?? options.departments[0].id, start: `${tomorrow}T09:00:00.000Z`, minutes: 15, reason: "Blood pressure review" });
-check("booked appointment shows in tomorrow's book", D.getAppointmentBook({ date: tomorrow }).some((r) => r.appointment.id === booked.id));
-blocked("the same doctor cannot be double-booked", () => D.bookAppointment({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId ?? options.departments[0].id, start: `${tomorrow}T09:05:00.000Z`, minutes: 15, reason: "Second booking" }));
-const walk = D.walkIn({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId ?? options.departments[0].id, reason: "Headache since morning" });
+const booked = D.bookAppointment({ patientId: visitor.id, departmentId: doc.departmentId!, start: `${tomorrow}T09:00:00.000Z`, minutes: 15, reason: "Blood pressure review" });
+check("front desk books to a department, doctor to be assigned", !booked.practitionerId && D.getAppointmentBook({ date: tomorrow }).some((r) => r.appointment.id === booked.id && r.doctorName === "Doctor to be assigned"));
+blocked("front desk cannot assign a doctor when booking", () => D.bookAppointment({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId!, start: `${tomorrow}T10:00:00.000Z`, minutes: 15, reason: "With a doctor" }));
+blocked("front desk cannot assign a doctor to a walk-in", () => D.walkIn({ patientId: visitor.id, practitionerId: doc.id, departmentId: doc.departmentId!, reason: "With a doctor" }));
+const walk = D.walkIn({ patientId: visitor.id, departmentId: doc.departmentId!, reason: "Headache since morning" });
 const card = () => D.getQueueBoard().find((c) => c.encounter.id === walk.encounter.id);
-check("walk-in waits for vital signs on the board", card()?.stage === "waiting", `queue no. ${walk.appointment.queueNumber}`);
+check("walk-in waits for the nurses with no doctor yet", card()?.stage === "waiting" && !card()?.encounter.practitionerId, `queue no. ${walk.appointment.queueNumber}`);
+blocked("front desk cannot assign a doctor from the queue", () => D.assignDoctor(walk.encounter.id, doc.id));
+
+// A departmental front desk (antenatal and gynaecology clinic) posts to its own department only
+const clinicDesk = users.find((u) => u.role === "front-desk" && u.deskType === "departmental")!;
+D.signInAs(clinicDesk.id);
+const clinicOptions = D.getBookingOptions();
+check("departmental front desk sees only its own department", clinicOptions.departments.length === 1 && clinicOptions.departments[0].id === clinicDesk.departmentId, clinicOptions.deskLabel ?? "");
+const otherDepartment = options.departments.find((d) => d.id !== clinicDesk.departmentId)!;
+blocked("departmental front desk cannot post to another department", () => D.walkIn({ patientId: visitor.id, departmentId: otherDepartment.id, reason: "Cough" }));
+blocked("departmental front desk cannot book into another department", () => D.bookAppointment({ patientId: visitor.id, departmentId: otherDepartment.id, start: `${tomorrow}T11:00:00.000Z`, minutes: 15, reason: "Cough" }));
+blocked("departmental front desk cannot check in another department's booking", () => D.checkIn(booked.id));
+const anc = D.walkIn({ patientId: visitor.id, departmentId: clinicDesk.departmentId!, reason: "Antenatal booking visit" });
+check("departmental front desk posts to its own department", anc.encounter.departmentId === clinicDesk.departmentId && !anc.encounter.practitionerId);
+signIn("front-desk");
 
 signIn("nurse");
 D.recordVitals(walk.encounter.id, { systolic: 168, diastolic: 104, temperature: 37.0 });
+D.assignDoctor(walk.encounter.id, doc.id);
+check("the nurse assigns the doctor at triage", card()?.encounter.practitionerId === doc.id && D.getAppointments({ patientId: visitor.id }).some((a) => a.id === walk.appointment.id && a.practitionerId === doc.id));
 D.markTriaged(walk.encounter.id);
 check("after triage the patient is ready for the doctor, BP flagged", card()?.stage === "triaged" && card()!.vitals.some((v) => v.flag === "H"), card()?.vitals.map((v) => `${v.label} ${v.value} ${v.flag}`).join(", "));
 blocked("a nurse cannot start a consultation", () => D.startConsultation(walk.encounter.id));
@@ -187,8 +206,8 @@ check("the referral waits in the Lagos inbox", inbox.some((r) => r.patient.id ==
 // ─── Consultation (phase 5) ─────────────────────────────────────────────
 D.resetDemoData();
 signIn("front-desk");
-const ilrDoctor = D.getBookingOptions().doctors[0];
-const visit = D.walkIn({ patientId: STORY.KEMI, practitionerId: ilrDoctor.id, departmentId: ilrDoctor.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Sore throat and fever" });
+const ilrDoctor = doctorAt("fac-ilr");
+const visit = D.walkIn({ patientId: STORY.KEMI, departmentId: ilrDoctor.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Sore throat and fever" });
 D.signInAs(ilrDoctor.id);
 D.startConsultation(visit.encounter.id);
 D.saveSoapNote(visit.encounter.id, { subjective: "Sore throat 3 days", objective: "Inflamed tonsils with exudate", assessment: "Acute tonsillitis", plan: "Antibiotics, FBC" });
@@ -241,8 +260,8 @@ check("after sharing is withdrawn, the Lagos diagnosis is hidden", !lagosProblem
 // ─── Laboratory (phase 6) ───────────────────────────────────────────────
 D.resetDemoData();
 signIn("front-desk");
-const labDoc = D.getBookingOptions().doctors[0];
-const labVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, practitionerId: labDoc.id, departmentId: labDoc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Tiredness and dizziness" });
+const labDoc = doctorAt("fac-ilr");
+const labVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, departmentId: labDoc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Tiredness and dizziness" });
 D.signInAs(labDoc.id);
 D.startConsultation(labVisit.encounter.id);
 const hb = D.orderLabTest(labVisit.encounter.id, "718-7", { priority: "stat" });
@@ -294,8 +313,8 @@ blocked("a group admin with no lab licence cannot sign off", () => D.authoriseRe
 // ─── Pharmacy (phase 7) ─────────────────────────────────────────────────
 D.resetDemoData();
 signIn("front-desk");
-const rxDoc = D.getBookingOptions().doctors[0];
-const rxVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, practitionerId: rxDoc.id, departmentId: rxDoc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Cough and fever" });
+const rxDoc = doctorAt("fac-ilr");
+const rxVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, departmentId: rxDoc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Cough and fever" });
 D.signInAs(rxDoc.id);
 D.startConsultation(rxVisit.encounter.id);
 const paraRx = D.prescribe(rxVisit.encounter.id, { drugId: "drug-pcm-500", dose: "1 g", frequency: "TDS", durationDays: 3, quantity: 18 });
@@ -897,8 +916,8 @@ D.setActiveFacility("fac-ilr");
 
 // ─── Phase 15: imaging and theatre ──────────────────────────────────────
 signIn("front-desk");
-const imgDoctor = D.getBookingOptions().doctors[0];
-const imgVisit = D.walkIn({ patientId: STORY.KEMI, practitionerId: imgDoctor.id, departmentId: imgDoctor.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Cough for two weeks" });
+const imgDoctor = doctorAt("fac-ilr");
+const imgVisit = D.walkIn({ patientId: STORY.KEMI, departmentId: imgDoctor.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Cough for two weeks" });
 D.signInAs(imgDoctor.id);
 D.startConsultation(imgVisit.encounter.id);
 const scan2 = D.orderImaging(imgVisit.encounter.id, "img-cxr", { note: "Cough for two weeks, rule out pneumonia" });
@@ -931,10 +950,31 @@ const opTeam = [
   { practitionerId: anaesOpt!.id, role: "anaesthetist" as const },
   { practitionerId: scrubOpt.id, role: "scrub-nurse" as const },
 ];
+// A bigger team: two assistants, a resident and an intern on top of the core team
+const residentOpt = teamOpts.find((o) => o.roles.includes("resident"));
+const internOpt = teamOpts.find((o) => o.roles.includes("intern"));
+const assistantOpts = teamOpts.filter((o) => o.roles.includes("assistant") && o.id !== surgeonOpt.id && o.id !== residentOpt?.id).slice(0, 2);
+check("theatre: team options include a resident and an intern", !!residentOpt && !!internOpt);
+const bigTeam = [
+  ...opTeam,
+  ...assistantOpts.map((o) => ({ practitionerId: o.id, role: "assistant" as const })),
+  { practitionerId: residentOpt!.id, role: "resident" as const },
+  { practitionerId: internOpt!.id, role: "intern" as const },
+];
+check("theatre: the booking form accepts a team of any size", D.theatreBookingSchema.safeParse({ patientId: STORY.KEMI, departmentId: "dep-ilr-surg", procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", date: opDay, time: "13:00", team: bigTeam }).success, `${bigTeam.length} people`);
+check("theatre: each department lists only its own procedures", (() => {
+  const depts = D.getTheatreDepartments("fac-ilr");
+  const surgery = depts.find((d) => d.id === "dep-ilr-surg");
+  const obg = depts.find((d) => d.id === "dep-ilr-obg");
+  return !!surgery && !!obg && surgery.procedures.some((p) => p.id === "proc-hernia") && !surgery.procedures.some((p) => p.id === "proc-cs") && obg.procedures.some((p) => p.id === "proc-cs");
+})());
+blocked("theatre: a department cannot book another department's procedure", () => D.bookTheatre({ patientId: STORY.KEMI, departmentId: "dep-ilr-obg", procedureId: "proc-hernia", theatreName: "Theatre 2 (obstetric)", scheduledStart: lagosToIso(opDay, "13:00"), team: opTeam }, "fac-ilr"));
+blocked("theatre: one person cannot fill two places on the team", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 2", scheduledStart: lagosToIso(opDay, "13:00"), team: [...opTeam, { practitionerId: surgeonOpt.id, role: "assistant" }] }, "fac-ilr"));
 const opStart = lagosToIso(opDay, "07:00");
 blocked("theatre: a major operation needs an anaesthetist", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: opStart, team: opTeam.filter((t) => t.role !== "anaesthetist") }, "fac-ilr"));
 blocked("theatre: an operation cannot be booked in the past", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: lagosToIso(addDays(todayIso, -1), "07:00"), team: opTeam }, "fac-ilr"));
-const op = D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: opStart, team: opTeam }, "fac-ilr");
+const op = D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: opStart, team: bigTeam }, "fac-ilr");
+check("theatre: the whole bigger team is saved, with resident and intern", D.getTheatreDesk("fac-ilr", opDay).rows.find((r) => r.booking.id === op.id)?.team.length === bigTeam.length);
 check("theatre: the booking shows on tomorrow's list", D.getTheatreDesk("fac-ilr", opDay).rows.some((r) => r.booking.id === op.id));
 blocked("theatre: the same theatre cannot be double-booked", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-i-and-d", theatreName: "Theatre 1 (general)", scheduledStart: lagosToIso(opDay, "07:30"), team: [opTeam[0], opTeam[2]] }, "fac-ilr"));
 blocked("theatre: the patient cannot go in before the pre-op checklist is done", () => D.startOperation(op.id));

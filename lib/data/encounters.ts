@@ -12,6 +12,7 @@ import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { ensureMrnAt } from "./patients";
 import { soapSchema } from "./schemas";
+import { assertIsDoctorAt, assertMayAssignDoctor } from "./front-desk-rules";
 
 /** Load an encounter and check the user may see its patient. */
 export function loadEncounter(id: ID): Encounter {
@@ -46,7 +47,8 @@ export function getEncounters(filter: { scope?: FacilityScope; patientId?: ID; s
 
 export interface OpenEncounterInput {
   patientId: ID;
-  practitionerId: ID;
+  /** Empty when the front desk posts the patient: a nurse or doctor assigns one later */
+  practitionerId?: ID;
   departmentId: ID;
   class: EncounterClass;
   reason: string;
@@ -57,7 +59,7 @@ export interface OpenEncounterInput {
 /** Fee code for the visit: emergency, specialist or general. */
 function consultationFee(input: OpenEncounterInput): { code: string; description: string } {
   if (input.class === "EMER") return { code: "CONS-EMER", description: "Emergency consultation" };
-  const practitioner = findRecord("practitioners", input.practitionerId);
+  const practitioner = input.practitionerId ? findRecord("practitioners", input.practitionerId) : undefined;
   if (practitioner?.role === "specialist") return { code: "CONS-SPEC", description: "Specialist consultation" };
   return { code: "CONS-GP", description: "General outpatient consultation" };
 }
@@ -116,10 +118,32 @@ export function markTriaged(id: ID): Encounter {
   return setStatus(id, "triaged");
 }
 
+/**
+ * A nurse (usually at triage) or a doctor picks the doctor who will see the
+ * patient. Front desk cannot do this. The booking is updated to match.
+ */
+export function assignDoctor(id: ID, practitionerId: ID): Encounter {
+  const user = assertCan("encounters", "update");
+  assertMayAssignDoctor(user, practitionerId);
+  const encounter = loadEncounter(id);
+  if (encounter.encounterStatus === "finished" || encounter.encounterStatus === "cancelled") throw new RuleError("This encounter is already closed.");
+  assertIsDoctorAt(practitionerId, encounter.facilityId);
+  const updated = updateRecord("encounters", id, { practitionerId }, user.id);
+  if (encounter.appointmentId) updateRecord("appointments", encounter.appointmentId, { practitionerId }, user.id);
+  const doctor = findRecord("practitioners", practitionerId)!;
+  logAudit({ action: "update", resourceType: "Encounter", resourceId: id, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Assigned to ${doctor.name.prefix ?? ""} ${doctor.name.given} ${doctor.name.family}`.replace("  ", " ") });
+  return updated;
+}
+
 /** The doctor calls the patient in. The doctor becomes the encounter's practitioner. */
 export function startConsultation(id: ID): Encounter {
   const user = assertCan("clinical-notes", "update");
-  return setStatus(id, "in-progress", { practitionerId: user.role === "doctor" || user.role === "specialist" ? user.id : loadEncounter(id).practitionerId });
+  const encounter = loadEncounter(id);
+  const practitionerId = user.role === "doctor" || user.role === "specialist" ? user.id : encounter.practitionerId;
+  const updated = setStatus(id, "in-progress", { practitionerId });
+  // Keep the booking in step when a doctor picks up a patient nobody was assigned to
+  if (encounter.appointmentId && practitionerId) updateRecord("appointments", encounter.appointmentId, { practitionerId }, user.id);
+  return updated;
 }
 
 export function saveSoapNote(id: ID, soap: SoapNote): Encounter {

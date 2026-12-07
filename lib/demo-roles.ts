@@ -36,6 +36,9 @@ export const ROLE_TRY: Record<RoleId, string> = {
 
 /** Extra text for sign-ins at a senior or head level, keyed "role:level". */
 export const LEVEL_TRY: Record<string, string> = {
+  // Front desk: keyed by desk type instead of level
+  "front-desk:outpatient": "The main front desk: register patients, book them into any department and send them to the nurses. The nurses or doctors assign the doctor.",
+  "front-desk:departmental": "A clinic's own front desk: book and check in patients for obstetrics and gynaecology only, then send them to the nurses.",
   "catering-officer:head": "The catering manager: everything the catering officer does, plus menu prices, voiding sales and the kitchen team's rota and leave.",
   "nurse:head": "The Matron: everything a nurse does, plus the nurses' rota, their leave requests, staff records and attendance, and her department's supply requests.",
 };

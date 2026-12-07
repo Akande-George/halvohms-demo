@@ -353,7 +353,7 @@ export const LEVEL_EXTRAS: Partial<Record<RoleId, Partial<Record<Exclude<AccessL
     head: { label: "Head of radiology", adds: RUNS_TEAM_ADDS, extra: RUNS_TEAM },
   },
   "front-desk": {
-    senior: { label: "Senior records officer", adds: ["Book appointments for every clinic"], extra: { appointments: VCUA } },
+    senior: { label: "Senior records officer", adds: ["Approve booking changes for the desk"], extra: { appointments: VCUA } },
     head: { label: "Head of health records", adds: RUNS_TEAM_ADDS, extra: { ...RUNS_TEAM, appointments: VCUA } },
   },
   cashier: {

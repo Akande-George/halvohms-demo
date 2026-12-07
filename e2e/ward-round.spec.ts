@@ -2,8 +2,18 @@
  * Ward round: a doctor goes bed by bed, sees the early warning score and
  * records a review; a nurse can read the round but not write the review.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { choose, expectNoSidewaysScroll, open, signInAs } from "./helpers";
+
+/**
+ * How many jobs are open now. The seeded story shifts with the real time of
+ * day, so tests compare with this number instead of a fixed one.
+ */
+async function openJobCount(page: Page): Promise<number> {
+  const tab = page.getByRole("main").getByRole("tab", { name: /Jobs list \(\d+\)/ });
+  await expect(tab).toBeVisible();
+  return Number((await tab.textContent())?.match(/\((\d+)\)/)?.[1] ?? NaN);
+}
 
 test("a doctor records a ward round review", async ({ page }) => {
   await signInAs(page, "Kehinde Oyelaran");
@@ -19,6 +29,7 @@ test("a doctor records a ward round review", async ({ page }) => {
   await expect(main).toContainText("Early warning score (NEWS2)");
   await expectNoSidewaysScroll(page);
 
+  const jobsBefore = await openJobCount(page);
   await page.getByRole("button", { name: "Record review" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Plan (P)").fill("Blood cultures, start oxygen, review antibiotics.");
@@ -31,7 +42,8 @@ test("a doctor records a ward round review", async ({ page }) => {
   await page.getByRole("dialog").filter({ hasText: "Save this review?" }).getByRole("button", { name: "Save review" }).click();
 
   await expect(main).toContainText("Seen 1 of 6");
-  await expect(main.getByRole("tab", { name: /Jobs list \(8\)/ })).toBeVisible();
+  // The review added one job
+  await expect(main.getByRole("tab", { name: `Jobs list (${jobsBefore + 1})` })).toBeVisible();
 });
 
 test("a nurse reads the round but cannot write the review", async ({ page }) => {
@@ -40,8 +52,9 @@ test("a nurse reads the round but cannot write the review", async ({ page }) => 
   await expect(page.getByRole("main")).toContainText("Early warning score (NEWS2)");
   await expect(page.getByRole("button", { name: "Record review" })).toHaveCount(0);
   // Nurses tick off jobs from the jobs list
+  const jobsBefore = await openJobCount(page);
   await page.getByRole("tab", { name: /Jobs list/ }).click();
   const job = page.getByRole("checkbox").first();
   await job.click();
-  await expect(page.getByRole("tab", { name: /Jobs list \(6\)/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: `Jobs list (${jobsBefore - 1})` })).toBeVisible();
 });

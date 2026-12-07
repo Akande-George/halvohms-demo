@@ -205,6 +205,16 @@ export interface ProfessionalLicence {
  */
 export type AccessLevel = "staff" | "senior" | "head";
 
+/**
+ * Which front desk a front desk officer works at.
+ * - outpatient: the main front desk. Posts patients to any department.
+ * - departmental: a desk inside one department (e.g. the antenatal clinic).
+ *   Posts patients to that department only (the officer's departmentId).
+ * Neither kind picks the doctor: they send the patient to the nurses, and
+ * a nurse or doctor assigns the doctor later.
+ */
+export type FrontDeskType = "outpatient" | "departmental";
+
 export interface Practitioner extends BaseRecord {
   resourceType: "Practitioner";
   /** Staff number, e.g. "MDH-0012" */
@@ -226,6 +236,8 @@ export interface Practitioner extends BaseRecord {
   /** Facilities this person may work in. Group super admins list every facility. */
   facilityIds: ID[];
   departmentId?: ID;
+  /** Front desk officers only. Missing means "outpatient". */
+  deskType?: FrontDeskType;
   licence?: ProfessionalLicence;
   /** Clinicians must have two-factor sign-in. */
   twoFactorEnabled: boolean;
@@ -322,7 +334,8 @@ export interface Appointment extends BaseRecord {
   resourceType: "Appointment";
   facilityId: ID;
   patientId: ID;
-  practitionerId: ID;
+  /** The doctor. Empty until a nurse or doctor assigns one (front desk never does). */
+  practitionerId?: ID;
   departmentId: ID;
   start: ISODateTime;
   end: ISODateTime;
@@ -374,7 +387,8 @@ export interface Encounter extends BaseRecord {
   resourceType: "Encounter";
   facilityId: ID;
   patientId: ID;
-  practitionerId: ID;
+  /** The doctor seeing the patient. Empty while the visit waits for one. */
+  practitionerId?: ID;
   departmentId: ID;
   class: EncounterClass;
   encounterStatus: EncounterStatus;
@@ -739,6 +753,8 @@ export interface ProcedureDef {
   system: "CPT" | "ICD-10-PCS" | "LOCAL";
   name: string;
   category: "minor" | "major" | "obstetric" | "diagnostic";
+  /** Code of the department that does it ("surg", "obg", "med"), matched to Department.code */
+  departmentCode: string;
   priceKobo: Kobo;
   durationMinutes: number;
 }
@@ -752,7 +768,8 @@ export interface ChecklistItem {
   doneAt?: ISODateTime;
 }
 
-export type TheatreTeamRole = "surgeon" | "assistant" | "anaesthetist" | "scrub-nurse" | "circulating-nurse";
+/** A place on the surgical team. A team can have several people in the same role (e.g. two assistants). */
+export type TheatreTeamRole = "surgeon" | "assistant" | "resident" | "intern" | "anaesthetist" | "scrub-nurse" | "circulating-nurse";
 
 /** A planned operation. FHIR Appointment (surgery) + Procedure. */
 export interface TheatreBooking extends BaseRecord {
@@ -760,6 +777,8 @@ export interface TheatreBooking extends BaseRecord {
   patientId: ID;
   encounterId?: ID;
   procedureId: ID;
+  /** The department doing the operation (e.g. surgery, obstetrics and gynaecology) */
+  departmentId?: ID;
   theatreName: string;
   scheduledStart: ISODateTime;
   durationMinutes: number;

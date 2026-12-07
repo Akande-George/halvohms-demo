@@ -153,14 +153,14 @@ export function addCondition(
   const condition: Condition = {
     id: nextId(ctx, "cond"),
     resourceType: "Condition",
-    ...stamp(encounter.facilityId, encounter.periodStart, encounter.practitionerId),
+    ...stamp(encounter.facilityId, encounter.periodStart, encounter.practitionerId ?? encounter.createdBy),
     patientId: encounter.patientId,
     encounterId: encounter.id,
     code: icd10(code),
     clinicalStatus: options.clinicalStatus ?? "active",
     verificationStatus: options.verification ?? "confirmed",
     onsetDate: encounter.periodStart.slice(0, 10),
-    recorderId: encounter.practitionerId,
+    recorderId: encounter.practitionerId ?? encounter.createdBy,
     note: options.note,
   };
   ctx.db.conditions.push(condition);
@@ -212,20 +212,20 @@ export function addLabOrder(
     sourceType: "ServiceRequest",
     sourceId: requestId,
     at: options.at,
-    by: encounter.practitionerId,
+    by: encounter.practitionerId ?? encounter.createdBy,
   });
 
   const request: ServiceRequest = {
     id: requestId,
     resourceType: "ServiceRequest",
-    ...stamp(encounter.facilityId, options.at, encounter.practitionerId),
+    ...stamp(encounter.facilityId, options.at, encounter.practitionerId ?? encounter.createdBy),
     patientId: encounter.patientId,
     encounterId: encounter.id,
     category: "laboratory",
     code: labCoding(test),
     priority: options.priority ?? "routine",
     stage: options.stage,
-    requesterId: encounter.practitionerId,
+    requesterId: encounter.practitionerId ?? encounter.createdBy,
     requestedAt: options.at,
     invoiceId,
     specimen: reached(options.stage, "sample-collected")
@@ -307,20 +307,20 @@ export function addImagingOrder(
     sourceType: "ServiceRequest",
     sourceId: requestId,
     at: options.at,
-    by: encounter.practitionerId,
+    by: encounter.practitionerId ?? encounter.createdBy,
   });
 
   ctx.db.serviceRequests.push({
     id: requestId,
     resourceType: "ServiceRequest",
-    ...stamp(encounter.facilityId, options.at, encounter.practitionerId),
+    ...stamp(encounter.facilityId, options.at, encounter.practitionerId ?? encounter.createdBy),
     patientId: encounter.patientId,
     encounterId: encounter.id,
     category: "imaging",
     code: imagingCoding(test),
     priority: options.priority ?? "routine",
     stage: options.stage,
-    requesterId: encounter.practitionerId,
+    requesterId: encounter.practitionerId ?? encounter.createdBy,
     requestedAt: options.at,
     imaging,
     invoiceId,
@@ -379,7 +379,7 @@ export function addPrescription(ctx: SeedContext, encounter: Encounter, drugId: 
   const request: MedicationRequest = {
     id: nextId(ctx, "mr"),
     resourceType: "MedicationRequest",
-    ...stamp(encounter.facilityId, input.at, encounter.practitionerId),
+    ...stamp(encounter.facilityId, input.at, encounter.practitionerId ?? encounter.createdBy),
     patientId: encounter.patientId,
     encounterId: encounter.id,
     drugId: drug.id,
@@ -395,7 +395,7 @@ export function addPrescription(ctx: SeedContext, encounter: Encounter, drugId: 
     instructions: input.instructions,
     requestStatus: input.dispensed && !input.longTerm ? "completed" : "active",
     dispenseStatus: "pending",
-    requesterId: encounter.practitionerId,
+    requesterId: encounter.practitionerId ?? encounter.createdBy,
     authoredAt: input.at,
   };
   ctx.db.medicationRequests.push(request);
@@ -531,7 +531,7 @@ export function admit(ctx: SeedContext, encounter: Encounter, wardCode: string, 
   return patchEncounter(ctx, encounter.id, {
     class: "IMP",
     encounterStatus: "in-progress",
-    hospitalisation: { wardId: ward, bedId: bed.id, admittedAt: at, admittedBy: encounter.practitionerId, admissionReason: reason },
+    hospitalisation: { wardId: ward, bedId: bed.id, admittedAt: at, admittedBy: encounter.practitionerId ?? encounter.createdBy, admissionReason: reason },
   });
 }
 

@@ -121,6 +121,72 @@ function addAdministrator(ctx: SeedContext): void {
 
 
 /**
+ * Front desk officers. The ones in the list above work at the main
+ * (outpatient) front desk and post patients to any department. This one sits
+ * at the antenatal and gynaecology clinic desk in Ilorin and can only post to
+ * obstetrics and gynaecology. Fixed details (no random numbers), so other
+ * seeded records stay the same.
+ */
+function addDepartmentalDesk(ctx: SeedContext): void {
+  for (const p of ctx.db.practitioners) if (p.role === "front-desk") p.deskType = "outpatient";
+  const n = ctx.db.practitioners.length + 1;
+  const hireDate = "2023-06-05";
+  ctx.db.practitioners.push({
+    id: `stf-${pad(n, 3)}`,
+    resourceType: "Practitioner",
+    ...stamp(FAC.ILR, new Date(`${hireDate}T08:00:00Z`).toISOString()),
+    staffNumber: `${ctx.profile.code}-${pad(n, 4)}`,
+    name: { prefix: "Mrs", given: "Hafsat", family: "Olaniyan" },
+    gender: "female",
+    phone: "+2348067452310",
+    email: `hafsat.olaniyan@${emailDomain(ctx.profile)}`,
+    role: "front-desk",
+    title: "Clinic clerk, antenatal and gynaecology clinic",
+    facilityIds: [FAC.ILR],
+    departmentId: dep(FAC.ILR, "obg"),
+    deskType: "departmental",
+    twoFactorEnabled: false,
+    employmentStatus: "active",
+    hireDate,
+    // A second front desk sign-in on the role picker, next to the outpatient desk
+    demoVariant: true,
+  });
+}
+
+/**
+ * A surgical resident and an intern (house officer) at Ilorin, so the
+ * theatre team can include doctors in training. Fixed details (no random
+ * numbers), so other seeded records stay the same.
+ */
+function addDoctorsInTraining(ctx: SeedContext): void {
+  const people = [
+    { prefix: "Dr", given: "Ifeoluwa", family: "Adewale", gender: "female" as const, title: "Surgical resident (senior registrar)", phone: "+2348034417821", licence: "MDCN/R/48213", hireDate: "2023-01-09", licenceDays: 210 },
+    { prefix: "Dr", given: "Nasiru", family: "Abubakar", gender: "male" as const, title: "House officer (intern), surgery", phone: "+2349052238146", licence: "MDCN/R/61507", hireDate: "2026-03-02", licenceDays: 300 },
+  ];
+  for (const person of people) {
+    const n = ctx.db.practitioners.length + 1;
+    ctx.db.practitioners.push({
+      id: `stf-${pad(n, 3)}`,
+      resourceType: "Practitioner",
+      ...stamp(FAC.ILR, new Date(`${person.hireDate}T08:00:00Z`).toISOString()),
+      staffNumber: `${ctx.profile.code}-${pad(n, 4)}`,
+      name: { prefix: person.prefix, given: person.given, family: person.family },
+      gender: person.gender,
+      phone: person.phone,
+      email: `${person.given}.${person.family}@${emailDomain(ctx.profile)}`.toLowerCase(),
+      role: "doctor",
+      title: person.title,
+      facilityIds: [FAC.ILR],
+      departmentId: dep(FAC.ILR, "surg"),
+      licence: { number: person.licence, regulator: "MDCN", issuedDate: dateFromNow(ctx, person.licenceDays - 365), expiryDate: dateFromNow(ctx, person.licenceDays) },
+      twoFactorEnabled: true,
+      employmentStatus: "active",
+      hireDate: person.hireDate,
+    });
+  }
+}
+
+/**
  * Seniority and heads of department. Fixed choices (no random numbers), so
  * other seeded records do not move. Heads of department get the "head" level.
  */
@@ -203,6 +269,8 @@ export function seedStaff(ctx: SeedContext): void {
     ctx.db.practitioners.push(practitioner);
   });
   addAdministrator(ctx);
+  addDepartmentalDesk(ctx);
+  addDoctorsInTraining(ctx);
   // One sign-in account per role for the role picker, preferring the main hospital.
   // Marked here so later role changes by an admin cannot swap the demo accounts.
   const byRole = new Map<string, Practitioner>();

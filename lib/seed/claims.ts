@@ -137,7 +137,7 @@ function seedExtraPreAuths(ctx: SeedContext): void {
     const rep = ctx.db.practitioners.find((p) => p.role === "hmo-rep" && p.payerId === coverage.payerId);
     ctx.db.preAuthorisations.push({
       id: nextId(ctx, "pa"),
-      ...stamp(encounter.facilityId, requestedAt, encounter.practitionerId),
+      ...stamp(encounter.facilityId, requestedAt, encounter.practitionerId ?? encounter.createdBy),
       patientId: coverage.patientId,
       coverageId: coverage.id,
       payerId: coverage.payerId,
@@ -146,7 +146,7 @@ function seedExtraPreAuths(ctx: SeedContext): void {
       totalKobo: amountKobo,
       diagnosis: [icd10(plan.icd)],
       preAuthStatus: plan.status,
-      requestedBy: encounter.practitionerId,
+      requestedBy: encounter.practitionerId ?? encounter.createdBy,
       requestedAt,
       respondedBy: plan.status === "requested" ? undefined : (rep?.id ?? "system"),
       respondedAt: plan.status === "requested" ? undefined : notAfterNow(ctx, addMinutesIso(requestedAt, 180)),

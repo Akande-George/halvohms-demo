@@ -141,7 +141,7 @@ export function SummaryTab({ chart }: { chart: PatientChart }) {
                   <li key={a.id} className="px-5 py-3">
                     <p className="text-sm font-medium text-foreground">{formatDateTime(a.start)}</p>
                     <p className="text-xs text-muted-foreground">
-                      {a.reason} · {chart.names[a.practitionerId]} · {chart.names[a.facilityId]}
+                      {a.reason} · {(a.practitionerId ? chart.names[a.practitionerId] : "Doctor to be assigned")} · {chart.names[a.facilityId]}
                     </p>
                   </li>
                 ))}

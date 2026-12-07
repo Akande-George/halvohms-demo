@@ -22,9 +22,10 @@ export function FormField({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label htmlFor={id}>
+      {/* Wraps in narrow columns so "(optional)" never runs into the next label */}
+      <Label htmlFor={id} className="flex-wrap gap-x-1.5 gap-y-0.5 leading-snug">
         {label}
-        {optional && <span className="font-normal text-faint-foreground">(optional)</span>}
+        {optional && <span className="font-normal whitespace-nowrap text-faint-foreground">(optional)</span>}
       </Label>
       {children}
       {hint && !error && (

@@ -13,6 +13,7 @@ import { getIncomingReferrals } from "./encounters";
 import { mrnAt, patientName } from "./patients";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { staffName } from "./staff";
+import { canAssignDoctor, deskLabel, postableDepartments } from "./front-desk-rules";
 
 /** Short patient facts shown on every row and card. */
 export interface PatientBrief {
@@ -35,9 +36,10 @@ export function patientBrief(patient: Patient, facilityId: ID): PatientBrief {
   };
 }
 
-const nameOfStaff = (id: ID) => {
-  const p = findRecord("practitioners", id);
-  return p ? staffName(p) : "Unassigned";
+/** Staff name, or "Doctor to be assigned" when no doctor is set yet (front desk never picks one). */
+const nameOfStaff = (id?: ID) => {
+  const p = id ? findRecord("practitioners", id) : undefined;
+  return p ? staffName(p) : "Doctor to be assigned";
 };
 const nameOfDepartment = (id: ID) => findRecord("departments", id)?.name ?? "";
 const nameOfFacility = (id: ID) => findRecord("facilities", id)?.name ?? "";
@@ -152,13 +154,21 @@ export function getReferralInbox(scope?: FacilityScope): ReferralRow[] {
 
 export interface BookingOptions {
   facilityId: ID;
+  /** Empty for front desk: they post to a department and the nurses take it from there */
   doctors: { id: ID; name: string; title: string; departmentId?: ID }[];
+  /** Departments this user may post to (only their own for a departmental front desk) */
   departments: { id: ID; name: string }[];
+  /** False for front desk officers */
+  canAssignDoctor: boolean;
+  /** "Outpatient front desk" or "<Department> front desk"; null for other roles */
+  deskLabel: string | null;
 }
 
 /** Doctors and clinical departments at one facility (the one being viewed by default). */
 export function getBookingOptions(facilityId?: ID): BookingOptions {
-  assertCan("appointments", "view");
+  const user = assertCan("appointments", "view");
+  const allowed = postableDepartments(user);
+  const mayAssign = canAssignDoctor(user);
   const facility = requireFacility(facilityId);
   const doctors = activeOnly(listRecords("practitioners"))
     .filter((p) => (p.role === "doctor" || p.role === "specialist") && p.employmentStatus === "active" && p.facilityIds.includes(facility))
@@ -166,8 +176,9 @@ export function getBookingOptions(facilityId?: ID): BookingOptions {
     .map((p) => ({ id: p.id, name: staffName(p), title: p.title, departmentId: p.departmentId }));
   const departments = activeOnly(listRecords("departments"))
     .filter((d) => d.facilityId === facility && d.kind === "clinical")
+    .filter((d) => allowed === "any" || allowed.includes(d.id))
     .map((d) => ({ id: d.id, name: d.name }));
-  return { facilityId: facility, doctors, departments };
+  return { facilityId: facility, doctors: mayAssign ? doctors : [], departments, canAssignDoctor: mayAssign, deskLabel: deskLabel(user) };
 }
 
 /** Facilities a patient can be referred to from here (the rest of the group). */

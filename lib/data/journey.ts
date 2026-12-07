@@ -72,7 +72,7 @@ export function getJourney(): Journey {
   const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === patient.id && c.coverageStatus === "active");
   const payer = coverage ? findRecord("payers", coverage.payerId) : undefined;
   const finished = visit?.encounterStatus === "finished";
-  const doctor = visit ? findRecord("practitioners", visit.practitionerId) : undefined;
+  const doctor = visit?.practitionerId ? findRecord("practitioners", visit.practitionerId) : undefined;
   const hmoRep = activeOnly(listRecords("practitioners")).find((p) => p.role === "hmo-rep" && p.payerId === coverage?.payerId && p.employmentStatus === "active");
 
   const labsDone = labs.length > 0 && labs.every((l) => l.stage === "authorised");

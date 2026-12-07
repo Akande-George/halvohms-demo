@@ -552,6 +552,18 @@ Features being added, phase by phase:
   - `access.spec.ts`: menus and blocked pages for the catering officer, cashier, Matron and HMO representative.
 - **How to run:** `npm run test:e2e`, or as step 5 of `bash scripts/verify.sh`. Stop `npm run dev` first, because the build replaces files the dev server uses.
 
+## Front desk types, bigger theatre teams, procedures by department (done, 2026-12-07)
+
+- **Two kinds of front desk officer** (`deskType` on the staff record):
+  - **Outpatient front desk** (Ruqayyah Olatunji): posts patients to any department.
+  - **Departmental front desk** (new: Hafsat Olaniyan, obstetrics and gynaecology clinic, Ilorin): posts and checks in patients for her own department only. She is a second front desk sign-in on the role picker.
+- **Front desk never picks the doctor.** Booking and walk-in forms ask for the department only. The patient waits for the nurses with "Doctor to be assigned". The nurse can pick the doctor at triage, or a doctor picks the patient up when calling them in. "Only my patients" shows a doctor their own patients plus unassigned ones in their department. The rules live in `lib/data/front-desk-rules.ts` and are enforced in the data layer, not just hidden in the screens.
+- **Theatre team of any size:** the booking form is now a list. Add as many surgeons, assistants, **residents**, **interns**, anaesthetists and nurses as needed; nobody can be listed twice. A surgical resident (Dr Ifeoluwa Adewale) and an intern (Dr Nasiru Abubakar) were added at Ilorin. Doctors in training are recognised by job title.
+- **Department before procedure:** booking an operation asks for the department first (surgery, obstetrics and gynaecology) and then lists only that department's procedures. The booking stores the department.
+- **UI fix:** form labels wrap instead of overlapping "(optional)" in narrow columns.
+- **Test fix:** the ward round tests compared with fixed job counts that change with the time of day; they now compare with the count on screen.
+- **Checks:** new data checks for every front desk and theatre rule, and `e2e/front-desk-and-theatre.spec.ts`. `bash scripts/verify.sh` passes (39 browser runs).
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

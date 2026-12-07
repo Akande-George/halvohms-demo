@@ -52,7 +52,7 @@ function preAuth(
   const responded = status !== "requested";
   ctx.db.preAuthorisations.push({
     id: nextId(ctx, "pa"),
-    ...stamp(encounter.facilityId, requestedAt, encounter.practitionerId),
+    ...stamp(encounter.facilityId, requestedAt, encounter.practitionerId ?? encounter.createdBy),
     patientId: encounter.patientId,
     coverageId: coverage.id,
     payerId: coverage.payerId,
@@ -62,7 +62,7 @@ function preAuth(
     diagnosis: [icd10(diagnosisCode)],
     preAuthStatus: status,
     authCode: status === "approved" ? `PA-${ctx.rng.int(100_000, 999_999)}` : undefined,
-    requestedBy: encounter.practitionerId,
+    requestedBy: encounter.practitionerId ?? encounter.createdBy,
     requestedAt,
     respondedBy: responded ? (rep?.id ?? "system") : undefined,
     respondedAt: responded ? addMinutesIso(requestedAt, 95) : undefined,

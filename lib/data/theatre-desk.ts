@@ -16,6 +16,8 @@ import { findTheatreClashes, getTheatreSchedule, THEATRES } from "./theatre";
 export const TEAM_ROLE_LABEL: Record<TheatreTeamRole, string> = {
   surgeon: "Surgeon",
   assistant: "Assistant",
+  resident: "Resident",
+  intern: "Intern",
   anaesthetist: "Anaesthetist",
   "scrub-nurse": "Scrub nurse",
   "circulating-nurse": "Circulating nurse",
@@ -51,10 +53,17 @@ export interface TheatreDesk {
 
 const active = (p: Practitioner) => p.recordStatus === "active" && p.employmentStatus === "active";
 
-/** Which theatre roles a staff member can fill. */
+/**
+ * Which theatre roles a staff member can fill. Doctors in training are
+ * recognised by job title: house officers and interns join as interns,
+ * residents and registrars as residents (and can assist).
+ */
 function teamRolesFor(p: Practitioner): TheatreTeamRole[] {
   if (p.role === "doctor" || p.role === "specialist") {
     if (p.specialty === "Anaesthesia") return ["anaesthetist"];
+    const title = p.title.toLowerCase();
+    if (title.includes("house officer") || title.includes("intern")) return ["intern"];
+    if (title.includes("resident") || title.includes("registrar")) return ["resident", "assistant"];
     return ["surgeon", "assistant"];
   }
   if (p.role === "nurse" || p.role === "theatre-coordinator") return ["scrub-nurse", "circulating-nurse"];
@@ -91,6 +100,25 @@ export function getTheatreDesk(scope: FacilityScope | undefined, date: string): 
     theatres: THEATRES,
     procedures: PROCEDURES.filter((p) => p.category !== "diagnostic"),
   };
+}
+
+/** True if the procedure is done by this department (matched on the department code). */
+export function procedureBelongsTo(procedure: ProcedureDef, departmentCode: string): boolean {
+  return procedure.departmentCode.toLowerCase() === departmentCode.toLowerCase();
+}
+
+/**
+ * Departments at this facility that book operations, each with its own
+ * procedures. The booking form asks for the department first, then lists
+ * only that department's procedures.
+ */
+export function getTheatreDepartments(facilityId: ID): { id: ID; name: string; procedures: ProcedureDef[] }[] {
+  assertCan("theatre", "view");
+  const bookable = PROCEDURES.filter((p) => p.category !== "diagnostic");
+  return activeOnly(listRecords("departments"))
+    .filter((d) => d.facilityId === facilityId && d.kind === "clinical")
+    .map((d) => ({ id: d.id, name: d.name, procedures: bookable.filter((p) => procedureBelongsTo(p, d.code)) }))
+    .filter((d) => d.procedures.length > 0);
 }
 
 /** Staff at this facility who can join a theatre team. No phone numbers or licence details. */

@@ -2,9 +2,8 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { TriangleAlert } from "lucide-react";
-import { bookTheatre, findTheatreClashes, getTheatreTeamOptions, theatreBookingSchema, type TheatreDesk } from "@/lib/data";
+import { bookTheatre, findTheatreClashes, getTheatreDepartments, getTheatreTeamOptions, theatreBookingSchema, type TheatreDesk } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
-import type { TheatreTeamRole } from "@/lib/types";
 import { lagosToIso } from "@/lib/utils/time";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
@@ -13,8 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PatientPicker, type PickedPatient } from "../patients/patient-picker";
-
-const NONE = "none";
+import { newTeamRow, TeamEditor, type TeamRow } from "./team-editor";
 
 /** Book an operation at the facility chosen in the switcher. */
 export function BookTheatreDialog({ open, facilityId, date, desk, onClose, onBooked }: { open: boolean; facilityId: string; date: string; desk: TheatreDesk; onClose: () => void; onBooked: (date: string) => void }) {
@@ -28,30 +26,21 @@ export function BookTheatreDialog({ open, facilityId, date, desk, onClose, onBoo
 function BookForm({ facilityId, date: startDate, desk, onClose, onBooked }: { facilityId: string; date: string; desk: TheatreDesk; onClose: () => void; onBooked: (date: string) => void }) {
   const { data: staff = [] } = useData(() => getTheatreTeamOptions(facilityId), [facilityId]);
   const [patient, setPatient] = useState<PickedPatient | null>(null);
+  const { data: departments = [] } = useData(() => getTheatreDepartments(facilityId), [facilityId]);
+  const [departmentId, setDepartment] = useState("");
   const [procedureId, setProcedure] = useState("");
   const [theatreName, setTheatre] = useState(desk.theatres[0]);
   const [date, setDate] = useState(startDate);
   const [time, setTime] = useState("09:00");
-  const [team, setTeam] = useState<Record<string, string>>({ surgeonId: "", assistantId: NONE, anaesthetistId: NONE, scrubNurseId: "", circulatingNurseId: NONE });
+  // Start with the usual core team; more people (assistants, residents, interns, nurses) can be added
+  const [team, setTeam] = useState<TeamRow[]>(() => [newTeamRow("surgeon"), newTeamRow("anaesthetist"), newTeamRow("scrub-nurse")]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const procedure = desk.procedures.find((p) => p.id === procedureId);
+  // Only the chosen department's procedures are offered
+  const departmentProcedures = departments.find((d) => d.id === departmentId)?.procedures ?? [];
+  const procedure = departmentProcedures.find((p) => p.id === procedureId);
 
-  const pick = (key: string) => (value: string) => setTeam((t) => ({ ...t, [key]: value }));
-  const optionsFor = (role: TheatreTeamRole, optional = false) => [
-    ...(optional ? [{ value: NONE, label: "Nobody" }] : []),
-    ...staff.filter((s) => s.roles.includes(role)).map((s) => ({ value: s.id, label: `${s.name} · ${s.detail}` })),
-  ];
-  const chosen = (key: string) => (team[key] && team[key] !== NONE ? team[key] : undefined);
-  const teamList = (): { practitionerId: string; role: TheatreTeamRole }[] =>
-    (
-      [
-        ["surgeonId", "surgeon"],
-        ["assistantId", "assistant"],
-        ["anaesthetistId", "anaesthetist"],
-        ["scrubNurseId", "scrub-nurse"],
-        ["circulatingNurseId", "circulating-nurse"],
-      ] as const
-    ).flatMap(([key, role]) => (chosen(key) ? [{ practitionerId: chosen(key)!, role }] : []));
+  // Only rows with a person chosen count towards clashes
+  const teamList = () => team.filter((r) => r.practitionerId).map(({ role, practitionerId }) => ({ role, practitionerId }));
 
   // Warn early about a busy theatre or a team member already in another operation
   const clashes = useMemo(
@@ -64,15 +53,12 @@ function BookForm({ facilityId, date: startDate, desk, onClose, onBooked }: { fa
     event.preventDefault();
     const parsed = theatreBookingSchema.safeParse({
       patientId: patient?.id ?? "",
+      departmentId,
       procedureId,
       theatreName,
       date,
       time,
-      surgeonId: team.surgeonId,
-      assistantId: chosen("assistantId"),
-      anaesthetistId: chosen("anaesthetistId"),
-      scrubNurseId: team.scrubNurseId,
-      circulatingNurseId: chosen("circulatingNurseId"),
+      team: team.map(({ role, practitionerId }) => ({ role, practitionerId })),
     });
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -80,7 +66,7 @@ function BookForm({ facilityId, date: startDate, desk, onClose, onBooked }: { fa
       return setErrors(next);
     }
     try {
-      bookTheatre({ patientId: parsed.data.patientId, procedureId, theatreName, scheduledStart: lagosToIso(date, time), team: teamList() }, facilityId);
+      bookTheatre({ patientId: parsed.data.patientId, departmentId, procedureId, theatreName, scheduledStart: lagosToIso(date, time), team: parsed.data.team }, facilityId);
       onBooked(date);
     } catch (e) {
       setErrors({ form: (e as Error).message });
@@ -93,12 +79,26 @@ function BookForm({ facilityId, date: startDate, desk, onClose, onBooked }: { fa
         <DialogTitle>Book an operation</DialogTitle>
         <DialogDescription>The pre-op and post-op checklists are added for you. The fee goes on the bill when the operation is completed.</DialogDescription>
       </DialogHeader>
-      <FormSection title="Patient and procedure">
+      <FormSection title="Patient and procedure" description="Choose the department first; it lists the procedures that department does.">
         <FormField id="tb-patient" label="Patient" error={errors.patientId}>
           <PatientPicker value={patient} onChange={setPatient} invalid={!!errors.patientId} />
         </FormField>
-        <FormField id="tb-proc" label="Procedure" error={errors.procedureId} hint={procedure ? `${procedure.system} ${procedure.code} · about ${procedure.durationMinutes} minutes` : undefined}>
-          <ChoiceSelect id="tb-proc" value={procedureId} onChange={setProcedure} placeholder="Choose a procedure" invalid={!!errors.procedureId} options={desk.procedures.map((p) => ({ value: p.id, label: p.name }))} />
+        <FormField id="tb-dept" label="Department" error={errors.departmentId}>
+          <ChoiceSelect
+            id="tb-dept"
+            value={departmentId}
+            onChange={(v) => {
+              setDepartment(v);
+              // A different department has different procedures
+              setProcedure("");
+            }}
+            placeholder="Choose a department"
+            invalid={!!errors.departmentId}
+            options={departments.map((d) => ({ value: d.id, label: d.name }))}
+          />
+        </FormField>
+        <FormField id="tb-proc" label="Procedure" error={errors.procedureId} hint={procedure ? `${procedure.system} ${procedure.code} · about ${procedure.durationMinutes} minutes` : !departmentId ? "Choose a department first" : undefined}>
+          <ChoiceSelect id="tb-proc" value={procedureId} onChange={setProcedure} placeholder={departmentId ? "Choose a procedure" : "Department first"} invalid={!!errors.procedureId} options={departmentProcedures.map((p) => ({ value: p.id, label: p.name }))} />
         </FormField>
       </FormSection>
       <FormSection title="Where and when">
@@ -114,24 +114,11 @@ function BookForm({ facilityId, date: startDate, desk, onClose, onBooked }: { fa
           </FormField>
         </div>
       </FormSection>
-      <FormSection title="Surgical team" description={procedure?.category === "minor" ? "A minor procedure can go ahead without an anaesthetist." : "Major and obstetric procedures need an anaesthetist."}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <FormField id="tb-surgeon" label="Surgeon" error={errors.surgeonId}>
-            <ChoiceSelect id="tb-surgeon" value={team.surgeonId} onChange={pick("surgeonId")} placeholder="Choose" invalid={!!errors.surgeonId} options={optionsFor("surgeon")} />
-          </FormField>
-          <FormField id="tb-assistant" label="Assistant" optional error={errors.assistantId}>
-            <ChoiceSelect id="tb-assistant" value={team.assistantId} onChange={pick("assistantId")} options={optionsFor("assistant", true)} />
-          </FormField>
-          <FormField id="tb-anaes" label="Anaesthetist" optional={procedure?.category === "minor"}>
-            <ChoiceSelect id="tb-anaes" value={team.anaesthetistId} onChange={pick("anaesthetistId")} options={optionsFor("anaesthetist", true)} />
-          </FormField>
-          <FormField id="tb-scrub" label="Scrub nurse" error={errors.scrubNurseId}>
-            <ChoiceSelect id="tb-scrub" value={team.scrubNurseId} onChange={pick("scrubNurseId")} placeholder="Choose" invalid={!!errors.scrubNurseId} options={optionsFor("scrub-nurse")} />
-          </FormField>
-          <FormField id="tb-circ" label="Circulating nurse" optional>
-            <ChoiceSelect id="tb-circ" value={team.circulatingNurseId} onChange={pick("circulatingNurseId")} options={optionsFor("circulating-nurse", true)} />
-          </FormField>
-        </div>
+      <FormSection
+        title="Surgical team"
+        description={`Add as many people as the operation needs, including residents and interns. ${procedure?.category === "minor" ? "A minor procedure can go ahead without an anaesthetist." : "Major and obstetric procedures need an anaesthetist."}`}
+      >
+        <TeamEditor staff={staff} rows={team} onChange={setTeam} error={errors.team} />
       </FormSection>
       {clashes.length > 0 && (
         <ul className="space-y-1 rounded-lg bg-warning-tint px-3 py-2 text-sm text-warning-foreground" aria-live="polite">

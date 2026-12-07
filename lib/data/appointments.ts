@@ -14,6 +14,7 @@ import { ensureMrnAt } from "./patients";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { bookAppointmentSchema, type BookAppointmentInput } from "./schemas";
+import { assertCanPostTo, assertIsDoctorAt, assertMayAssignDoctor } from "./front-desk-rules";
 
 export interface AppointmentFilter {
   scope?: FacilityScope;
@@ -44,6 +45,12 @@ export function getSchedules(filter: { scope?: FacilityScope; practitionerId?: I
     .filter((s) => !filter.practitionerId || s.practitionerId === filter.practitionerId);
 }
 
+/** The department must be a clinical department at this facility. */
+function assertDepartmentAt(departmentId: ID, facilityId: ID): void {
+  const department = findRecord("departments", departmentId);
+  if (!department || department.facilityId !== facilityId || department.kind !== "clinical") throw new RuleError("Choose a clinical department at this facility.");
+}
+
 function loadPatient(id: ID): Patient {
   const patient = findRecord("patients", id);
   if (!patient) throw new NotFoundError("Patient", id);
@@ -58,17 +65,24 @@ export function bookAppointment(input: BookAppointmentInput, facilityId?: ID): A
   const patient = loadPatient(data.patientId);
   const end = addMinutesIso(data.start, data.minutes);
   if (data.start < nowIso()) throw new RuleError("Pick a time in the future.");
+  const practitionerId = data.practitionerId || undefined;
+  assertDepartmentAt(data.departmentId, facility);
+  assertCanPostTo(user, data.departmentId);
+  assertMayAssignDoctor(user, practitionerId);
 
-  // Same doctor already booked at an overlapping time?
-  const clash = activeOnly(listRecords("appointments")).find(
-    (a) => a.practitionerId === data.practitionerId && ["booked", "arrived", "checked-in"].includes(a.appointmentStatus) && a.start < end && data.start < a.end,
-  );
-  if (clash) throw new RuleError("The doctor already has an appointment at that time. Choose another slot.");
+  if (practitionerId) {
+    assertIsDoctorAt(practitionerId, facility);
+    // Same doctor already booked at an overlapping time?
+    const clash = activeOnly(listRecords("appointments")).find(
+      (a) => a.practitionerId === practitionerId && ["booked", "arrived", "checked-in"].includes(a.appointmentStatus) && a.start < end && data.start < a.end,
+    );
+    if (clash) throw new RuleError("The doctor already has an appointment at that time. Choose another slot.");
+  }
 
   ensureMrnAt(patient.id, facility, user.id);
   const appointment = insertRecord(
     "appointments",
-    { resourceType: "Appointment", facilityId: facility, patientId: data.patientId, practitionerId: data.practitionerId, departmentId: data.departmentId, start: data.start, end, appointmentStatus: "booked", reason: data.reason },
+    { resourceType: "Appointment", facilityId: facility, patientId: data.patientId, practitionerId, departmentId: data.departmentId, start: data.start, end, appointmentStatus: "booked", reason: data.reason },
     user.id,
     "appt",
   );
@@ -112,6 +126,8 @@ export function checkIn(appointmentId: ID, encounterClass: EncounterClass = "AMB
   if (!appt) throw new NotFoundError("Appointment", appointmentId);
   if (appt.appointmentStatus !== "booked" && appt.appointmentStatus !== "arrived") throw new RuleError("This appointment has already been checked in or closed.");
   loadPatient(appt.patientId);
+  // A departmental front desk only checks in patients for its own department
+  assertCanPostTo(user, appt.departmentId);
 
   const encounter = openEncounter(
     { patientId: appt.patientId, practitionerId: appt.practitionerId, departmentId: appt.departmentId, class: encounterClass, reason: appt.reason, appointmentId, facilityId: appt.facilityId },
@@ -121,10 +137,17 @@ export function checkIn(appointmentId: ID, encounterClass: EncounterClass = "AMB
   return { appointment, encounter };
 }
 
-/** A patient without a booking. Creates an appointment now and checks them in. */
-export function walkIn(input: { patientId: ID; practitionerId: ID; departmentId: ID; reason: string; emergency?: boolean }, facilityId?: ID) {
+/**
+ * A patient without a booking. Creates an appointment now and checks them in.
+ * The patient waits for the nurses; the doctor is optional (front desk never sets one).
+ */
+export function walkIn(input: { patientId: ID; practitionerId?: ID; departmentId: ID; reason: string; emergency?: boolean }, facilityId?: ID) {
   const user = assertCan("queue", "create");
   const facility = requireFacility(facilityId);
+  assertDepartmentAt(input.departmentId, facility);
+  assertCanPostTo(user, input.departmentId);
+  assertMayAssignDoctor(user, input.practitionerId);
+  if (input.practitionerId) assertIsDoctorAt(input.practitionerId, facility);
   const patient = loadPatient(input.patientId);
   ensureMrnAt(patient.id, facility, user.id);
   const start = nowIso();
@@ -135,6 +158,15 @@ export function walkIn(input: { patientId: ID; practitionerId: ID; departmentId:
     "appt",
   );
   return checkIn(appt.id, input.emergency ? "EMER" : "AMB");
+}
+
+/**
+ * "My patients" for a doctor: visits assigned to them, plus visits in their
+ * department that are still waiting for a doctor (so they can pick them up).
+ */
+function isMineOrUnclaimed(encounter: Encounter, practitionerId: ID): boolean {
+  if (encounter.practitionerId) return encounter.practitionerId === practitionerId;
+  return findRecord("practitioners", practitionerId)?.departmentId === encounter.departmentId;
 }
 
 export interface QueueEntry {
@@ -157,8 +189,8 @@ export function getQueue(filter: { scope?: FacilityScope; practitionerId?: ID } 
   const entries: QueueEntry[] = [];
   for (const appointment of activeOnly(listRecords("appointments"))) {
     if (!ids.includes(appointment.facilityId) || lagosDate(appointment.start) !== today || !appointment.encounterId) continue;
-    if (filter.practitionerId && appointment.practitionerId !== filter.practitionerId) continue;
     const encounter = findRecord("encounters", appointment.encounterId);
+    if (filter.practitionerId && encounter && !isMineOrUnclaimed(encounter, filter.practitionerId)) continue;
     if (!encounter || encounter.recordStatus !== "active" || encounter.class === "IMP") continue;
     if (encounter.encounterStatus === "finished" || encounter.encounterStatus === "cancelled") continue;
     entries.push({
