@@ -32,7 +32,9 @@ export function FacilityPicker({ options, value, allowAll, onChange }: { options
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start" className="rounded-xl">
-        {allowAll && <SelectItem value="all">All facilities (group view)</SelectItem>}
+        {allowAll && <SelectItem value="all">
+            All facilities<span className="max-sm:hidden"> (group view)</span>
+          </SelectItem>}
         {options.map((f) => (
           <SelectItem key={f.id} value={f.id}>
             {f.name}

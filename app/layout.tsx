@@ -17,10 +17,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-NG" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
       {/* Fixed-height page: the banner stays on top, the area below scrolls */}
-      <body className="flex h-svh flex-col">
+      <body className="flex h-svh flex-col print:block print:h-auto">
         <TooltipProvider delayDuration={300}>
           <DemoBanner />
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">{children}</div>
         </TooltipProvider>
       </body>
     </html>

@@ -382,6 +382,38 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 2. Run `npm run verify` and wait for "All checks passed."
 3. On a tablet (or a browser window about 800px wide), open the dashboard, a patient chart and the guided journey, and scroll through each.
 
+## Review against CLAUDE.md and Helium OS (2026-12-07)
+
+**CLAUDE.md**: all 15 modules have working pages, the seed minimums pass (81 patients, 40 staff, 3 facilities, 72 drugs, 51 lab tests, 88 ICD-10 codes, 6 HMOs, claims in every status), and the rules (kobo, UTC, no hard delete, audit, break glass, two-factor flag, facility scope) are covered by the data checks.
+
+**Helium OS** (heliumhealth.com/helium-os): features MEDhub already had: scheduling and calendar, outpatient flow, queue control, nursing notes and vitals, e-prescribing, e-labs, order tracking, inpatient care and beds, discharge billing, payments by cash, transfer, POS and insurance, claims and reconciliation, operational reports and analytics, role-based access, audit trail, multi-location, inventory, imaging ready for PACS, procedures in theatre, team management.
+
+Features being added, phase by phase:
+
+| Helium OS feature | MEDhub phase |
+| --- | --- |
+| Timeline charting, document management (uploads), medical reports, smart encounter forms, AI scribe | 18 |
+| Drug formularies, tariff and scheme management, store and consumables billing | 19 |
+| Immunisation, antenatal care and labour, antenatal risk scoring | 20 |
+| Chemotherapy, clinical tasks across teams | 21 |
+| Telemedicine, patient portal, sign-in code for two-factor | 22 |
+| SMS, WhatsApp and email messages, integrations (QuickBooks, Zoho CRM, LIS, PACS), HR payroll | 23 |
+
+## Phase 18: phone layout and clinical records (done, 2026-12-07)
+
+- **Phones**: every page checked at 390px wide (none scrolls sideways). Stat tiles stack the icon above the number on phones; swipeable tab strips no longer show a scrollbar; the facility switcher says "All facilities" on phones.
+- **Timeline** tab on the patient chart: visits, admissions, vital signs, diagnoses, results, medicines and documents on one dated line, newest first, with abnormal readings flagged and filters by type.
+- **Documents**: upload a PDF or image (up to 400 KB, kept in the browser; the upload is refused cleanly if storage is nearly full). Front desk and records staff file scans and consent forms but cannot open clinical letters. "Filed in error" hides a document but keeps it, with the reason, in the audit log.
+- **Medical reports and sick notes**: a draft is built from the chart (diagnoses with ICD-10 codes, current medicines, last visit); the doctor edits, saves and prints it on the facility letterhead with their licence number (`/print/documents/<id>`, no menu on paper).
+- **Smart encounter forms**: seven specialty forms (general, fever and malaria, hypertension and diabetes, paediatrics, obstetrics, surgery, eye clinic). A form fills only the empty parts of the SOAP note and offers one-click ICD-10 diagnoses and lab orders.
+- **Scribe**: dictate with the browser's speech service (Chrome, Edge), or use the sample, then "Sort into the note" puts each sentence into subjective, objective, assessment or plan. It works on simple word rules, so it needs no AI service; a warning says Chrome sends audio to Google.
+
+**Test by hand**
+
+1. As the doctor, open Tajudeen's consultation from Guided journey. Choose "Hypertension and diabetes review", add E11.9 with one click, press "Use a sample dictation", then "Sort into the note".
+2. Open his chart: the Timeline tab shows today's vital signs flagged as abnormal. In Documents, write a medical report, then "Save and print".
+3. As front desk, upload a photo of a card on the Documents tab. Check you cannot see the medical report.
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

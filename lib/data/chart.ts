@@ -81,6 +81,9 @@ function lookupNames(): Record<ID, string> {
   return names;
 }
 
+/** Documents that are paperwork rather than clinical letters */
+export const PAPERWORK_KINDS: DocumentReference["kind"][] = ["scan", "consent-form", "other"];
+
 const newestFirst = <T>(key: (row: T) => string) => (a: T, b: T) => key(b).localeCompare(key(a));
 
 export function getPatientChart(patientId: ID): PatientChart {
@@ -141,7 +144,10 @@ export function getPatientChart(patientId: ID): PatientChart {
     dispenses: can(role, "prescriptions", "view") ? visible(listRecords("medicationDispenses")).sort(newestFirst((d) => d.handedOverAt)) : [],
     invoices: can(role, "billing", "view") ? visible(listRecords("invoices")).sort(newestFirst((i) => i.createdAt)) : [],
     claims: can(role, "claims", "view") ? claims : [],
-    documents: clinical ? visible(listRecords("documents")).sort(newestFirst((d) => d.createdAt)) : [],
+    // Front desk and records staff file paperwork, but do not read clinical letters (minimum access)
+    documents: visible(listRecords("documents"))
+      .filter((d) => clinical || (can(role, "patients", "update") && PAPERWORK_KINDS.includes(d.kind)))
+      .sort(newestFirst((d) => d.createdAt)),
     sharedAcrossFacilities: shared,
     hiddenRecordCount: hidden,
     limitedView: false,

@@ -16,7 +16,7 @@ export function DemoBanner() {
   }
 
   return (
-    <div role="region" aria-label="Demo notice" className="border-b border-warning/60 bg-warning-tint text-warning-foreground">
+    <div role="region" aria-label="Demo notice" className="border-b border-warning/60 bg-warning-tint text-warning-foreground print:hidden">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 text-xs">
         <p className="flex items-center gap-1.5">
           <TriangleAlert aria-hidden className="size-3.5" />

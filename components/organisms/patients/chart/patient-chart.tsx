@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, EyeOff, UserX } from "lucide-react";
-import { getPatientChart } from "@/lib/data";
+import { canUploadDocuments, getPatientChart } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can, canBreakGlass } from "@/lib/permissions";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BillingTab } from "./tab-billing";
 import { BreakGlassPanel } from "./break-glass-panel";
 import { DocumentsTab } from "./tab-documents";
+import { TimelineTab } from "./tab-timeline";
 import { MedicinesTab } from "./tab-medicines";
 import { PatientBanner } from "./patient-banner";
 import { PrivacyTab } from "./tab-privacy";
@@ -66,11 +67,12 @@ export function PatientChartView({ patientId }: { patientId: string }) {
   // Tabs this role may open
   const tabs = [
     { id: "summary", label: "Summary", show: true },
+    { id: "timeline", label: "Timeline", show: !chart.limitedView && can(role, "encounters") },
     { id: "visits", label: `Visits (${chart.encounters.length})`, show: !chart.limitedView && can(role, "encounters") },
     { id: "results", label: "Results", show: !chart.limitedView && (can(role, "lab-results") || can(role, "imaging")) },
     { id: "medicines", label: "Medicines", show: !chart.limitedView && can(role, "prescriptions") },
     { id: "billing", label: chart.limitedView ? "Claims" : "Billing", show: chart.limitedView || can(role, "billing") || can(role, "claims") },
-    { id: "documents", label: "Documents", show: !chart.limitedView && can(role, "encounters") },
+    { id: "documents", label: "Documents", show: !chart.limitedView && (can(role, "encounters") || can(role, "patients", "update")) },
     { id: "privacy", label: "Privacy and consent", show: !chart.limitedView && can(role, "consent") },
   ].filter((t) => t.show);
 
@@ -90,7 +92,7 @@ export function PatientChartView({ patientId }: { patientId: string }) {
 
       <Tabs defaultValue="summary" className="mt-5 gap-4">
         {/* Scrolls sideways on narrow screens; padding leaves room for the focus ring */}
-        <div className="-m-1 overflow-x-auto overflow-y-hidden p-1">
+        <div className="scroll-quiet -m-1 overflow-x-auto overflow-y-hidden p-1">
           <TabsList className="h-11 rounded-xl bg-card p-1 shadow-soft ring-1 ring-border">
             {tabs.map((t) => (
               <TabsTrigger key={t.id} value={t.id} className="h-9 rounded-lg px-3.5 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none">
@@ -101,6 +103,9 @@ export function PatientChartView({ patientId }: { patientId: string }) {
         </div>
         <TabsContent value="summary">
           <SummaryTab chart={chart} />
+        </TabsContent>
+        <TabsContent value="timeline">
+          <TimelineTab chart={chart} canOpenVisits={can(role, "encounters")} />
         </TabsContent>
         <TabsContent value="visits">
           <VisitsTab chart={chart} />
@@ -115,7 +120,7 @@ export function PatientChartView({ patientId }: { patientId: string }) {
           <BillingTab chart={chart} canOpenClaims={can(role, "claims")} />
         </TabsContent>
         <TabsContent value="documents">
-          <DocumentsTab chart={chart} />
+          <DocumentsTab chart={chart} canUpload={canUploadDocuments(user)} canWrite={can(role, "clinical-notes", "create")} />
         </TabsContent>
         <TabsContent value="privacy">{tabs.some((t) => t.id === "privacy") && <PrivacyTab chart={chart} />}</TabsContent>
       </Tabs>

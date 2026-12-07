@@ -188,3 +188,14 @@ if (isBrowser()) {
     notify();
   });
 }
+
+/** Roughly how many bytes the demo keeps in this browser (localStorage stores 2 bytes a character). */
+export function storageBytesUsed(): number {
+  if (!isBrowser()) return 0;
+  let chars = 0;
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (key?.startsWith(PREFIX)) chars += key.length + (window.localStorage.getItem(key)?.length ?? 0);
+  }
+  return chars * 2;
+}

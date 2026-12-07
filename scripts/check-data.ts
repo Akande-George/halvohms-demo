@@ -12,6 +12,8 @@ import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
 import { lagosDate, lagosToIso } from "@/lib/utils/time";
+import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
+import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
 
 const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
 
@@ -988,6 +990,47 @@ check("journey: a submitted claim is reviewed by the NHIA officer", D.getPractit
 D.actAsForJourney(reviewStep.actorId!);
 D.reviewClaim(jClaim.id, { outcome: "approved" });
 check("journey: all seven steps done", D.getJourney().steps.every((s) => s.status === "done"));
+
+// ─── Phase 19: forms, scribe, timeline, documents and reports ───────────
+D.resetDemoData();
+{
+  const badCodes = ENCOUNTER_FORMS.flatMap((f) => [...f.diagnoses.filter((c) => !D.ICD10_CODES.some((i) => i.code === c)), ...f.tests.filter((t) => !D.LAB_TESTS.some((l) => l.loinc === t))]);
+  check("every encounter form uses known ICD-10 and LOINC codes", badCodes.length === 0, badCodes.join(", ") || `${ENCOUNTER_FORMS.length} forms`);
+  const sorted = draftSoapFromTranscript(SAMPLE_DICTATION);
+  check("scribe sorts the sample into all four SOAP parts", !!(sorted.subjective && sorted.objective && sorted.assessment && sorted.plan));
+  check("scribe keeps 'pain started two days ago' with the history", /started/.test(draftSoapFromTranscript("The pain started two days ago. Impression is gastritis.").subjective));
+
+  signIn("doctor");
+  const chart = D.getPatientChart(STORY_ID_TAJUDEEN);
+  const line = D.buildTimeline(chart);
+  check("timeline has visits, vital signs and results", ["visit", "vitals", "result"].every((k) => line.some((i) => i.kind === k)), `${line.length} entries`);
+  check("timeline is newest first", line.every((item, i) => i === 0 || line[i - 1].at >= item.at));
+  check("timeline flags abnormal readings", line.some((i) => i.flagged));
+
+  const draft = D.draftMedicalReport(chart, { kind: "medical-report", recipient: "The HR manager", purpose: "For his employer" });
+  check("medical report draft lists ICD-10 diagnoses", /ICD-10 I10/.test(draft.body), draft.body.split("\n")[2]?.slice(0, 50));
+  const report = D.saveMedicalReport(STORY_ID_TAJUDEEN, { kind: "medical-report", ...draft });
+  const sick = D.draftMedicalReport(chart, { kind: "sick-note", recipient: "", purpose: "", daysOff: 2 });
+  check("sick note says how many days off", /2 days/.test(sick.body) && sick.title.includes("2 days"));
+  const printed = D.getPrintableDocument(report.id);
+  check("a saved report prints on the facility's letterhead", printed.facility.id === "fac-ilr" && !!printed.author?.licence && !printed.author.licence.includes("MDCN MDCN"), printed.author?.licence);
+
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  signIn("front-desk");
+  const scan = D.uploadDocument(STORY_ID_TAJUDEEN, { title: "NHIA card", kind: "scan", file: { fileName: "nhia-card.png", contentType: "image/png", sizeBytes: 68, dataUrl: png } });
+  const deskDocs = D.getPatientChart(STORY_ID_TAJUDEEN).documents;
+  check("front desk can upload a scan and see it", deskDocs.some((d) => d.id === scan.id && !!d.attachment));
+  check("front desk does not see clinical letters", !deskDocs.some((d) => d.kind === "medical-report" || d.kind === "discharge-summary"));
+  blocked("front desk cannot print a medical report", () => D.getPrintableDocument(report.id));
+  blocked("an upload over the size limit is refused", () => D.uploadDocument(STORY_ID_TAJUDEEN, { title: "Big", kind: "scan", file: { fileName: "big.png", contentType: "image/png", sizeBytes: D.MAX_UPLOAD_BYTES + 1, dataUrl: png } }));
+  blocked("an upload that is not a PDF or image is refused", () => D.uploadDocument(STORY_ID_TAJUDEEN, { title: "Script", kind: "other", file: { fileName: "x.html", contentType: "text/html", sizeBytes: 10, dataUrl: "data:text/html;base64,PGI+" } }));
+  D.markDocumentInError(scan.id, "Uploaded to the wrong patient");
+  check("a document filed in error leaves the chart", !D.getPatientChart(STORY_ID_TAJUDEEN).documents.some((d) => d.id === scan.id));
+  signIn("facility-admin");
+  check("the reason for filing in error is in the audit log", D.getAuditEvents({}).some((e) => e.resourceId === scan.id && !!e.reason));
+  signIn("cashier");
+  blocked("the cashier cannot upload documents", () => D.uploadDocument(STORY_ID_TAJUDEEN, { title: "x", kind: "scan", file: { fileName: "a.png", contentType: "image/png", sizeBytes: 68, dataUrl: png } }));
+}
 signIn("doctor"); // later sections expect a clinical user
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

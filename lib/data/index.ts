@@ -58,3 +58,5 @@ export * from "./audit-desk";
 export * from "./imaging";
 export * from "./theatre-desk";
 export * from "./journey";
+export * from "./timeline";
+export * from "./documents";

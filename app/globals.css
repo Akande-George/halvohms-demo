@@ -203,3 +203,11 @@
     border: none;
   }
 }
+
+/* Swipeable strips (tabs on phones): keep scrolling, hide the bar */
+@utility scroll-quiet {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -122,7 +122,7 @@ export function LabBoard() {
         <LabSkeleton />
       ) : (
         <Tabs defaultValue="collect" className="gap-4">
-          <div className="-m-1 overflow-x-auto overflow-y-hidden p-1">
+          <div className="scroll-quiet -m-1 overflow-x-auto overflow-y-hidden p-1">
             <TabsList className="h-11 rounded-xl bg-card p-1 shadow-soft ring-1 ring-border">
               {STEPS.map((s) => (
                 <TabsTrigger key={s.step} value={s.step} className="h-9 gap-2 rounded-lg px-3.5 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none">

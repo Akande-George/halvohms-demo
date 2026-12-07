@@ -65,7 +65,7 @@ export function InsuranceDesk({ initialTab }: { initialTab?: string }) {
         )}
 
         <Tabs defaultValue={start} className="gap-4">
-          <div className="-m-1 overflow-x-auto overflow-y-hidden p-1">
+          <div className="scroll-quiet -m-1 overflow-x-auto overflow-y-hidden p-1">
             <TabsList className="h-11 rounded-xl bg-card p-1 shadow-soft ring-1 ring-border">
               {tabs.includes("claims") && (
                 <TabsTrigger value="claims" className={BOARD_TAB}>

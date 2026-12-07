@@ -52,7 +52,7 @@ export function HrDesk({ initialTab }: { initialTab?: string }) {
         </div>
 
         <Tabs defaultValue={start} className="gap-4" onValueChange={() => setActionError(null)}>
-          <div className="-m-1 overflow-x-auto overflow-y-hidden p-1">
+          <div className="scroll-quiet -m-1 overflow-x-auto overflow-y-hidden p-1">
             <TabsList className="h-11 rounded-xl bg-card p-1 shadow-soft ring-1 ring-border">
               <TabsTrigger value="staff" className={BOARD_TAB}>
                 Staff <TabCount n={totals.staff} />

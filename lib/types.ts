@@ -433,9 +433,22 @@ export interface DocumentReference extends BaseRecord {
   patientId: ID;
   encounterId?: ID;
   title: string;
-  kind: "referral-letter" | "consent-form" | "discharge-summary" | "scan" | "other";
-  /** Demo only: we store a short text body instead of a file */
+  kind: DocumentKind;
+  /** The letter's text, or a short description of an uploaded file */
   body: string;
+  /** An uploaded file (scan, photo or PDF). The demo keeps it in the browser as a data URL. */
+  attachment?: DocumentAttachment;
+}
+
+export type DocumentKind = "referral-letter" | "consent-form" | "discharge-summary" | "medical-report" | "sick-note" | "external-result" | "scan" | "other";
+
+export interface DocumentAttachment {
+  fileName: string;
+  /** MIME type, e.g. application/pdf */
+  contentType: string;
+  sizeBytes: number;
+  /** data: URL. A real backend would keep the file in object storage and store a link here. */
+  dataUrl: string;
 }
 
 // ─── Orders (lab, imaging, procedures, referrals) ───────────────────────

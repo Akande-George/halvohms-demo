@@ -4,10 +4,13 @@ import { useState, type FormEvent } from "react";
 import { saveSoapNote, type Consultation } from "@/lib/data";
 import type { SoapNote } from "@/lib/types";
 import { formatTime } from "@/lib/utils/time";
+import { findEncounterForm } from "@/lib/codes/encounter-forms";
+import { mergeSoap } from "@/lib/utils/scribe";
 import { FormField } from "@/components/molecules/form-field";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { FormPicker, FormSuggestions, ScribePanel } from "./note-tools";
 
 const PARTS: { key: keyof SoapNote; label: string; hint: string }[] = [
   { key: "subjective", label: "Subjective: what the patient says", hint: "Complaint, history, how long, what they have taken" },
@@ -24,7 +27,16 @@ export function SoapCard({ consultation }: { consultation: Consultation }) {
   const [note, setNote] = useState<SoapNote>(encounter.soap ?? EMPTY);
   const [savedAt, setSavedAt] = useState<string>();
   const [error, setError] = useState<string>();
+  const [formId, setFormId] = useState("");
+  const form = findEncounterForm(formId);
   const changed = JSON.stringify(note) !== JSON.stringify(encounter.soap ?? EMPTY);
+
+  // A form fills only the parts still empty, so nothing already typed is lost
+  function applyForm(id: string) {
+    setFormId(id);
+    const chosen = findEncounterForm(id);
+    if (chosen) setNote((n) => ({ subjective: n.subjective || chosen.soap.subjective, objective: n.objective || chosen.soap.objective, assessment: n.assessment || chosen.soap.assessment, plan: n.plan || chosen.soap.plan }));
+  }
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -55,6 +67,11 @@ export function SoapCard({ consultation }: { consultation: Consultation }) {
   return (
     <PanelCard title="Consultation note" description="SOAP format">
       <form onSubmit={save} className="space-y-4 px-5 pb-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <FormPicker value={formId} onChange={applyForm} />
+        </div>
+        {form && <FormSuggestions consultation={consultation} form={form} />}
+        <ScribePanel onDraft={(draft) => setNote((n) => mergeSoap(n, draft))} />
         <div className="grid gap-4 md:grid-cols-2">
           {PARTS.map((p) => (
             <FormField key={p.key} id={`soap-${p.key}`} label={p.label} hint={p.hint}>
