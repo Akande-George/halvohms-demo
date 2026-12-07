@@ -4,16 +4,23 @@
  * so the head manages leave and the rota for their department's staff.
  */
 import type { Department, ID, Practitioner } from "@/lib/types";
-import { can, LEVEL_EXTRAS, levelLabel, levelsFor, ROLE_LABELS } from "@/lib/permissions";
-import { assertCan, assertFacilityAccess, resolveScope } from "./access";
+import { can, canGrantRole, LEVEL_EXTRAS, levelLabel, levelsFor, ROLE_LABELS } from "@/lib/permissions";
+import { allowedFacilityIds, assertCan, assertFacilityAccess, resolveScope } from "./access";
 import { logAudit } from "./audit";
-import { NotFoundError, RuleError } from "./errors";
+import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { getAllFacilities } from "./facilities";
 import { activeOnly, findRecord, listRecords, updateRecord } from "./records";
 import { getDemoUsers, staffName } from "./staff";
 
 /** Roles that cannot head a department (they do task work or are external). */
 const NOT_A_HEAD = new Set(["cleaner", "porter", "hmo-rep"]);
+
+/** The same limits as "Change access": only roles below your own, only people wholly in your facilities. */
+function assertManagesAccess(admin: Practitioner, target: Practitioner): void {
+  if (!canGrantRole(admin.role, target.role)) throw new PermissionError(`You cannot change the access of ${staffName(target)} (${ROLE_LABELS[target.role].toLowerCase()}).`);
+  const mine = allowedFacilityIds(admin);
+  if (!target.facilityIds.every((f) => mine.includes(f))) throw new PermissionError(`${staffName(target)} also works at a facility you do not manage. Ask a group admin.`);
+}
 
 export interface DepartmentRow {
   department: Department;
@@ -86,6 +93,7 @@ export function setDepartmentHead(departmentId: ID, practitionerId: ID | null, r
     if (NOT_A_HEAD.has(head.role)) throw new RuleError(`${ROLE_LABELS[head.role]}s cannot head a department.`);
     if (!head.facilityIds.includes(department.facilityId)) throw new RuleError(`${staffName(head)} does not work at this facility.`);
     if (head.id === user.id) throw new RuleError("You cannot make yourself head of a department.");
+    assertManagesAccess(user, head);
     // Roles with a head level get it; the demo's sign-in accounts keep their access fixed
     const promote = levelsFor(head.role).includes("head") && head.accessLevel !== "head";
     if (promote && demoIds.has(head.id)) throw new RuleError("This account is used by the demo's role picker, so its access stays fixed. Choose someone else.");
@@ -94,6 +102,8 @@ export function setDepartmentHead(departmentId: ID, practitionerId: ID | null, r
 
   // The person replaced drops back one level if they no longer head anything
   const previous = department.headId ? findRecord("practitioners", department.headId) : undefined;
+  // Replacing a head changes their access level too, so the admin must be allowed to manage them
+  if (previous && previous.recordStatus === "active") assertManagesAccess(user, previous);
   const updated = updateRecord("departments", departmentId, { headId: practitionerId ?? undefined }, user.id);
   let dropped = "";
   if (previous && !demoIds.has(previous.id) && previous.accessLevel === "head" && !activeOnly(listRecords("departments")).some((d) => d.headId === previous.id)) {

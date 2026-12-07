@@ -291,14 +291,16 @@ export interface LevelInfo {
   extra: PermissionMap;
 }
 
-// Heads run their team: rota, leave, staff list and reports
-const RUNS_TEAM: PermissionMap = { roster: VCUA, leave: VCUA, hr: V, reports: V };
-const RUNS_TEAM_ADDS = ["Draw up and approve the team rota and swaps", "Approve or reject leave for their team", "See the team's staff records and reports"];
+// Heads run their team: rota, leave and the team's staff records (team only, see lib/data/teams.ts)
+const RUNS_TEAM: PermissionMap = { roster: VCUA, leave: VCUA, hr: V };
+const RUNS_TEAM_ADDS = ["Draw up and approve the team rota and swaps", "Approve or reject leave for their team", "See the team's staff records and attendance"];
+// Approve supply requests from their own department only; issuing, counting and transfers stay with the store
+const APPROVES_SUPPLIES: PermissionMap = { inventory: ["view", "create", "approve"] };
 
 export const LEVEL_EXTRAS: Partial<Record<RoleId, Partial<Record<Exclude<AccessLevel, "staff">, LevelInfo>>>> = {
   nurse: {
-    senior: { label: "Senior nurse (nurse in charge)", adds: ["Draw up the ward rota", "Approve ward supply requests"], extra: { roster: VCU, inventory: VCUA } },
-    head: { label: "Matron (chief nurse)", adds: [...RUNS_TEAM_ADDS, "Approve ward supply requests"], extra: { ...RUNS_TEAM, inventory: VCUA } },
+    senior: { label: "Senior nurse (nurse in charge)", adds: ["Draw up the ward rota", "Approve ward supply requests"], extra: { roster: VCU, ...APPROVES_SUPPLIES } },
+    head: { label: "Matron (chief nurse)", adds: [...RUNS_TEAM_ADDS, "Approve ward supply requests"], extra: { ...RUNS_TEAM, ...APPROVES_SUPPLIES } },
   },
   doctor: {
     senior: { label: "Senior registrar", adds: ["Book theatre cases", "Request HMO pre-authorisation"], extra: { theatre: VCU, preauth: VCU } },
@@ -310,11 +312,11 @@ export const LEVEL_EXTRAS: Partial<Record<RoleId, Partial<Record<Exclude<AccessL
   },
   pharmacist: {
     senior: { label: "Senior pharmacist", adds: ["Raise purchase orders for the pharmacy"], extra: { procurement: VCU } },
-    head: { label: "Chief pharmacist", adds: [...RUNS_TEAM_ADDS, "Approve pharmacy purchase orders"], extra: { ...RUNS_TEAM, procurement: VCUA, inventory: VCUA } },
+    head: { label: "Chief pharmacist", adds: [...RUNS_TEAM_ADDS, "Raise and update pharmacy purchase orders"], extra: { ...RUNS_TEAM, procurement: VCU } },
   },
   "lab-scientist": {
     senior: { label: "Senior lab scientist", adds: ["Change lab orders"], extra: { "lab-orders": VCU } },
-    head: { label: "Chief medical lab scientist", adds: [...RUNS_TEAM_ADDS, "Approve lab supply requests"], extra: { ...RUNS_TEAM, "lab-orders": VCU, inventory: VCUA } },
+    head: { label: "Chief medical lab scientist", adds: [...RUNS_TEAM_ADDS, "Approve lab supply requests"], extra: { ...RUNS_TEAM, "lab-orders": VCU, ...APPROVES_SUPPLIES } },
   },
   radiographer: {
     head: { label: "Head of radiology", adds: RUNS_TEAM_ADDS, extra: RUNS_TEAM },
@@ -324,7 +326,7 @@ export const LEVEL_EXTRAS: Partial<Record<RoleId, Partial<Record<Exclude<AccessL
     head: { label: "Head of health records", adds: RUNS_TEAM_ADDS, extra: { ...RUNS_TEAM, appointments: VCUA } },
   },
   cashier: {
-    senior: { label: "Senior cashier", adds: ["See the price list and billing reports"], extra: { reports: V } },
+    senior: { label: "Senior cashier", adds: ["See the price list"], extra: { "price-list": V } },
     head: { label: "Head of revenue", adds: [...RUNS_TEAM_ADDS, "Change prices on the price list"], extra: { ...RUNS_TEAM, "price-list": VCU } },
   },
   "store-officer": {

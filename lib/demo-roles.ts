@@ -34,5 +34,5 @@ export const ROLE_TRY: Record<RoleId, string> = {
 
 /** Extra text for sign-ins at a senior or head level, keyed "role:level". */
 export const LEVEL_TRY: Record<string, string> = {
-  "nurse:head": "The Matron: everything a nurse does, plus the nurses' rota, their leave requests and staff records, and ward supply approvals.",
+  "nurse:head": "The Matron: everything a nurse does, plus the nurses' rota, their leave requests, staff records and attendance, and her department's supply requests.",
 };

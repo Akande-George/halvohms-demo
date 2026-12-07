@@ -5,11 +5,11 @@
  */
 import type { FacilityScope, ID, Kobo, PurchaseOrder, Requisition, StockMovement, StockTransfer } from "@/lib/types";
 import { findInventoryItem } from "./catalogue";
-import { can } from "@/lib/permissions";
+import { can, roleCan } from "@/lib/permissions";
 import { sumKobo } from "@/lib/utils/money";
 import { inFacilities, resolveScope } from "./access";
 import { availableQuantity, getStockLevels, getStockMovements, itemName, itemUnit, type StockLevel } from "./inventory";
-import { getPurchaseOrders, getRequisitions, getTransfers, outstandingQuantity } from "./procurement";
+import { getPurchaseOrders, getRequisitions, getTransfers, outstandingQuantity, ownDepartments } from "./procurement";
 import { findRecord } from "./records";
 import { requireUser } from "./session";
 import { staffName } from "./staff";
@@ -54,6 +54,8 @@ export interface RequisitionRow {
   lines: LineView[];
   /** Every line can be issued from stock now */
   canFill: boolean;
+  /** This user may approve or reject it (seniors and heads: own department only) */
+  canDecide: boolean;
 }
 
 export interface OrderRow {
@@ -122,7 +124,8 @@ export function getInventoryDesk(scope: FacilityScope): InventoryDesk {
     sendOrder: can(user, "procurement", "approve"),
     receiveOrder: can(user, "procurement", "update"),
     requestTransfer: can(user, "inventory", "update"),
-    dispatchTransfer: can(user, "inventory", "approve"),
+    // Transfers are store work, not something a senior level adds
+    dispatchTransfer: roleCan(user.role, "inventory", "approve"),
     receiveTransfer: can(user, "inventory", "update"),
   };
   const ids = resolveScope(scope);
@@ -142,6 +145,7 @@ export function getInventoryDesk(scope: FacilityScope): InventoryDesk {
     byName: person(m.createdBy),
   }));
 
+  const mine = ownDepartments(user);
   const requisitions: RequisitionRow[] = getRequisitions(scope).map((r) => {
     const lines = linesFor(r.facilityId, r.lines);
     return {
@@ -152,6 +156,7 @@ export function getInventoryDesk(scope: FacilityScope): InventoryDesk {
       decidedByName: person(r.decidedBy),
       lines,
       canFill: lines.every((l) => l.inStock >= l.quantity),
+      canDecide: roleCan(user.role, "inventory", "approve") || (can(user, "inventory", "approve") && mine.includes(r.departmentId)),
     };
   });
 

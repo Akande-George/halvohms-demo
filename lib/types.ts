@@ -442,6 +442,69 @@ export interface NursingNote extends BaseRecord {
   text: string;
 }
 
+/** Who should do a job from the ward round. */
+export type RoundJobOwner = "doctor" | "nurse" | "pharmacist" | "lab" | "physiotherapy" | "dietitian" | "social-work";
+
+/** A job agreed on the ward round, ticked off by the team during the day. */
+export interface RoundJob {
+  id: ID;
+  text: string;
+  owner: RoundJobOwner;
+  urgent: boolean;
+  done: boolean;
+  doneBy?: ID;
+  doneAt?: ISODateTime;
+}
+
+/** The ward round safety checklist. true = reviewed and fine, false = needs action. */
+export interface RoundChecklist {
+  vte: boolean;
+  antibiotics: boolean;
+  lines: boolean;
+  fluids: boolean;
+  nutrition: boolean;
+  pain: boolean;
+  mobility: boolean;
+  pressureAreas: boolean;
+}
+
+export type EscalationPlan = "full" | "ward-based" | "dnacpr";
+export type RoundDecision = "continue" | "step-up" | "discharge-soon" | "discharge-today";
+
+/**
+ * One patient's review on a ward round. FHIR ClinicalImpression (status
+ * completed), linked to the admission. Never deleted; mistakes are marked
+ * entered-in-error.
+ */
+export interface WardRoundReview extends BaseRecord {
+  resourceType: "ClinicalImpression";
+  facilityId: ID;
+  patientId: ID;
+  encounterId: ID;
+  wardId: ID;
+  /** Lagos date of the round, e.g. "2026-12-07" */
+  roundDate: ISODate;
+  reviewedAt: ISODateTime;
+  leadId: ID;
+  /** Others present: nurse in charge, pharmacist, students */
+  teamIds: ID[];
+  /** S: how the patient says they are; overnight events */
+  progress: string;
+  /** O: examination findings */
+  examination: string;
+  /** A: the clinical impression */
+  impression: string;
+  /** P: the plan */
+  plan: string;
+  checklist: RoundChecklist;
+  escalation: EscalationPlan;
+  decision: RoundDecision;
+  expectedDischarge?: ISODate;
+  /** NEWS2 at the time of review, for the record */
+  news2?: number;
+  jobs: RoundJob[];
+}
+
 /** FHIR DocumentReference: referral letters, consent forms, discharge summaries. */
 export interface DocumentReference extends BaseRecord {
   resourceType: "DocumentReference";
@@ -1336,6 +1399,7 @@ export interface Database {
   observations: Observation[];
   conditions: Condition[];
   nursingNotes: NursingNote[];
+  wardRounds: WardRoundReview[];
   documents: DocumentReference[];
   serviceRequests: ServiceRequest[];
   diagnosticReports: DiagnosticReport[];

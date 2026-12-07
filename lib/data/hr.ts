@@ -151,10 +151,12 @@ export function isOnLeave(practitionerId: ID, date: string): boolean {
 // ─── Attendance ─────────────────────────────────────────────────────────
 
 export function getAttendance(filter: { scope?: FacilityScope; date?: string; practitionerId?: ID } = {}): AttendanceRecord[] {
-  assertCan("hr", "view");
+  const user = assertCan("hr", "view");
   const ids = resolveScope(filter.scope);
+  // A head sees attendance for their own team only
+  const team = teamIds(user, "hr");
   return activeOnly(listRecords("attendance"))
-    .filter((a) => ids.includes(a.facilityId))
+    .filter((a) => ids.includes(a.facilityId) && (!team || team.has(a.practitionerId)))
     .filter((a) => !filter.date || a.date === filter.date)
     .filter((a) => !filter.practitionerId || a.practitionerId === filter.practitionerId)
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -218,12 +220,14 @@ export interface AttendanceRow {
  * absent unless the person was on approved leave.
  */
 export function getAttendanceBoard(scope: FacilityScope, date: string = lagosDate()): AttendanceRow[] {
-  assertCan("hr", "view");
+  const user = assertCan("hr", "view");
   const ids = resolveScope(scope);
   const today = lagosDate();
   if (date > today) throw new RuleError("Attendance is only kept for today and earlier.");
+  const team = teamIds(user, "hr");
   return activeOnly(listRecords("practitioners"))
     .filter((p) => p.role !== "hmo-rep" && p.role !== "group-super-admin" && p.employmentStatus !== "exited")
+    .filter((p) => !team || team.has(p.id))
     .filter((p) => ids.includes(p.facilityIds[0]) && p.hireDate <= date)
     .map((p) => {
       const record = attendanceOf(p.id, date);

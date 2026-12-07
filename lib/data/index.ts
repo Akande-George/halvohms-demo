@@ -71,3 +71,4 @@ export * from "./maternity";
 export * from "./labour";
 export * from "./teams";
 export * from "./departments-desk";
+export * from "./ward-round-schemas";

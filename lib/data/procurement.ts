@@ -10,13 +10,15 @@
  * Stock is checked for every line before anything moves, so nothing is half done.
  */
 import type { FacilityScope, ID, PurchaseOrder, RequestLine, Requisition, StockTransfer } from "@/lib/types";
+import { roleCan } from "@/lib/permissions";
+import { headedDepartments } from "./teams";
 import { findDrug, findInventoryItem } from "./catalogue";
 import { pad } from "@/lib/utils/ids";
 import { formatNaira, nairaToKobo, sumKobo } from "@/lib/utils/money";
 import { addDaysIso, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
-import { NotFoundError, RuleError } from "./errors";
+import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { assertEnoughStock, itemName, receiveStock, takeStock, usualUnitCost } from "./inventory";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import {
@@ -75,6 +77,18 @@ function loadRequisition(id: ID): Requisition {
   return req;
 }
 
+/** Transfers between facilities are store work: the role must allow it, not just a senior level. */
+function assertStoreRole() {
+  const user = assertCan("inventory", "approve");
+  if (!roleCan(user.role, "inventory", "approve")) throw new PermissionError("Only the store can dispatch or reject transfers.");
+  return user;
+}
+
+/** A person's home department plus any they head. */
+export function ownDepartments(user: { id: ID; departmentId?: ID }): ID[] {
+  return [...(user.departmentId ? [user.departmentId] : []), ...headedDepartments(user.id)];
+}
+
 /** Store approves or rejects. Nobody approves their own request; a rejection says why. */
 export function decideRequisition(id: ID, input: { approve: boolean; reason?: string }): Requisition {
   const user = assertCan("inventory", "approve");
@@ -82,6 +96,8 @@ export function decideRequisition(id: ID, input: { approve: boolean; reason?: st
   assertFacilityAccess(user, req.facilityId, "That requisition");
   if (req.requisitionStatus !== "submitted") throw new RuleError("This requisition has already been decided.");
   if (req.requestedBy === user.id) throw new RuleError("You cannot approve or reject your own requisition.");
+  // A senior or head (not the store) may only decide requests from their own department(s)
+  if (!roleCan(user.role, "inventory", "approve") && !ownDepartments(user).includes(req.departmentId)) throw new PermissionError("You can only decide supply requests from your own department.");
   const reason = input.approve ? undefined : stockReasonSchema.parse({ reason: input.reason ?? "" }).reason;
   const updated = updateRecord("requisitions", id, { requisitionStatus: input.approve ? "approved" : "rejected", decidedBy: user.id, decidedAt: nowIso(), decisionNote: reason }, user.id);
   logAudit({ action: "status-change", resourceType: "Requisition", resourceId: id, facilityId: req.facilityId, reason, summary: `${req.requisitionNumber} ${input.approve ? "approved" : "rejected"}` });
@@ -251,7 +267,7 @@ function loadTransfer(id: ID): StockTransfer {
 
 /** The sending store packs the items: stock leaves the sender, and the batches sent are written on the transfer. */
 export function dispatchTransfer(id: ID): StockTransfer {
-  const user = assertCan("inventory", "approve");
+  const user = assertStoreRole();
   const transfer = loadTransfer(id);
   assertFacilityAccess(user, transfer.facilityId, "Only the sending facility can dispatch. This transfer");
   if (transfer.transferStatus !== "requested") throw new RuleError("Only requested transfers can be dispatched.");
@@ -273,7 +289,7 @@ export function dispatchTransfer(id: ID): StockTransfer {
 
 /** The sending store says no (e.g. it is short itself). */
 export function rejectTransfer(id: ID, input: { reason: string }): StockTransfer {
-  const user = assertCan("inventory", "approve");
+  const user = assertStoreRole();
   const { reason } = stockReasonSchema.parse(input);
   const transfer = loadTransfer(id);
   assertFacilityAccess(user, transfer.facilityId, "Only the sending facility can reject. This transfer");

@@ -32,7 +32,7 @@ export function RequisitionsPanel({ rows, can, scope, onError }: { rows: Requisi
   };
   // The store's turn: approve new ones (not your own), issue approved ones
   const needsMe = (r: RequisitionRow) =>
-    (can.decideRequisition && r.requisition.requisitionStatus === "submitted" && r.requisition.requestedBy !== user?.id) || (can.issue && r.requisition.requisitionStatus === "approved");
+    (r.canDecide && r.requisition.requisitionStatus === "submitted" && r.requisition.requestedBy !== user?.id) || (can.issue && r.requisition.requisitionStatus === "approved");
   const sorted = [...rows].sort((a, b) => Number(needsMe(b)) - Number(needsMe(a)));
 
   return (
@@ -79,7 +79,7 @@ export function RequisitionsPanel({ rows, can, scope, onError }: { rows: Requisi
                   }
                   actions={
                     <>
-                      {status === "submitted" && can.decideRequisition && !own && (
+                      {status === "submitted" && r.canDecide && !own && (
                         <>
                           <Button size="sm" onClick={() => run(() => decideRequisition(req.id, { approve: true }))}>
                             Approve
@@ -89,7 +89,7 @@ export function RequisitionsPanel({ rows, can, scope, onError }: { rows: Requisi
                           </Button>
                         </>
                       )}
-                      {status === "submitted" && can.decideRequisition && own && <span className="text-xs text-muted-foreground">Another store officer must approve your own request.</span>}
+                      {status === "submitted" && r.canDecide && own && <span className="text-xs text-muted-foreground">Another store officer must approve your own request.</span>}
                       {status === "approved" && can.issue && (
                         <>
                           <Button size="sm" disabled={!r.canFill} onClick={() => run(() => issueRequisition(req.id))}>

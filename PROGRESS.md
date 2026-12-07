@@ -484,17 +484,17 @@ Features being added, phase by phase:
 ## Access levels and heads of department (done, 2026-12-07)
 
 - **Access levels within a role.** Every staff member has a level: standard, senior or head. A senior or head keeps everything their role allows and gets extra powers for their own team (the same role, or a department they head). For example:
-  - Nurse → Senior nurse (draws up the ward rota, approves ward supply requests) → **Matron** (also approves nurses' leave, sees their staff records and reports).
+  - Nurse → Senior nurse (draws up the ward rota, approves ward supply requests) → **Matron** (also approves nurses' leave and sees their staff records and attendance).
   - Doctor → Senior registrar → Head of department. Pharmacist → Chief pharmacist. Lab scientist → Chief medical lab scientist, and so on.
   - The full list is in Users and roles → "Roles and permissions" → "Access levels within a role".
 - **Changing a level.** In Users and roles, "Change access" and "Add staff member" now have an "Access level" box that shows what the level adds. The change goes in the audit log.
-- **Team only.** A Matron sees and decides leave for nurses only; the rota form only offers her own team; the HR page lists only her team. HR and admins still see everyone at their facilities.
+- **Team only.** Supply approvals by a senior or head cover their own department only; stock transfers stay with the store. A Matron sees and decides leave for nurses only; the rota form only offers her own team; the HR page lists only her team. HR and admins still see everyone at their facilities.
 - **Departments page** (Administration → Departments): every department at each facility, its head, its staff and wards, and which have no head yet. Admins, HR and Administrators can choose or change a head (with a reason). The new head gets the head level; the person replaced drops back to senior.
 - **Demo:** the role picker now has two nurse sign-ins: Mrs Grace Eze (nurse) and Mrs Bukola Afolabi (Matron). Departments at Ilorin, Lagos and Offa have seeded heads.
 
 **Test by hand**
 
-1. Sign in as "Matron (chief nurse)". The menu has Staff and HR, Roster, Departments and Reports. Sign in as the plain "Nurse": those are gone.
+1. Sign in as "Matron (chief nurse)". The menu has Staff and HR, Roster and Departments. Sign in as the plain "Nurse": those are gone.
 2. As the Matron open Staff and HR: only nurses and Nursing services staff are listed.
 3. As the facility admin open Departments, press "Choose head" on General outpatient, pick Dr Aisha Abdullahi and give a reason. In Users and roles she now shows "Head of department".
 

@@ -40,6 +40,7 @@ export function emptyDatabase(): Database {
     observations: [],
     conditions: [],
     nursingNotes: [],
+    wardRounds: [],
     documents: [],
     serviceRequests: [],
     diagnosticReports: [],
