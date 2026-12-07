@@ -1156,6 +1156,77 @@ D.resetDemoData();
 }
 signIn("doctor"); // later sections expect a clinical user
 
+// ─── Phase 20: immunisation, antenatal care, labour and risk scoring ────
+D.resetDemoData();
+{
+  const db = buildSeed();
+  check("seed has pregnancies in antenatal care", db.pregnancies.filter((p) => p.episodeStatus === "active").length >= 8, `${db.pregnancies.length} in all`);
+  check("seed has women in labour and recent births", db.labourRecords.filter((l) => l.labourStatus === "in-labour").length === 2 && db.labourRecords.some((l) => l.delivery));
+  check("babies born in the seed are linked to their mothers", db.patients.filter((p) => p.motherId).length === 4);
+  check("vaccines given in the seed carry a batch number", db.immunizations.filter((i) => i.immunizationStatus === "completed").every((i) => !!i.lotNumber), `${db.immunizations.length} doses`);
+  check("vaccine codes are CVX (or local for MenAfriVac)", db.immunizations.every((i) => i.vaccineCode.system === "CVX" || i.vaccineCode.code === "MENA"));
+
+  signIn("nurse");
+  const board = D.getMaternityBoard("fac-ilr");
+  const fat = board.antenatal.find((a) => a.pregnancy.patientId === STORY.FATIMAH);
+  check("Fatimah is in the antenatal register at 38 weeks", fat?.weeks === 38, fat?.gestation);
+  check("her breech baby and anaemia make her moderate risk", fat?.risk.level === "moderate" && fat.risk.factors.some((f) => /breech/i.test(f.label)), fat?.risk.factors.map((f) => f.label).join("; "));
+  check("the register lists the highest risk first", board.antenatal[0]?.risk.level !== "low");
+  check("slow labour in Ilorin shows an alert-line warning", board.inLabour.some((l) => l.warnings.some((w) => /alert line/.test(w.message))));
+  check("Ibrahim's missed measles 2 shows as missed", D.getImmunisationRecord(STORY.IBRAHIM).rows.find((r) => r.dose.id === "measles-2")?.status === "missed");
+  signIn("group-super-admin"); // overdue children are in Lagos and Offa
+  const clinic = D.getImmunisationClinic("all");
+  check("the clinic list shows children with overdue vaccines", clinic.some((r) => r.group === "child" && r.overdue.length > 0), `${clinic.length} on the list`);
+
+  signIn("front-desk");
+  const mum = D.registerPatient({ given: "Hadiza", family: "Olaniyan", gender: "female", birthDate: "1997-03-02", phone: "0812 444 7788", addressLine: "9 Taiwo Road", city: "Ilorin", state: "Kwara", consentTreatment: true });
+  signIn("nurse");
+  const daysAgo = (n: number) => lagosDate(new Date(Date.now() - n * 86_400_000));
+  const man = D.getPatients().find((p) => p.gender === "male" && !p.motherId)!;
+  blocked("a man cannot be booked for antenatal care", () => D.bookPregnancy(man.id, { lmp: daysAgo(100), gravida: 1, parity: 0 } as D.BookPregnancyInput));
+  blocked("an LMP in the future is refused", () => D.bookPregnancy(mum.id, { lmp: daysAgo(-5), gravida: 1, parity: 0 } as D.BookPregnancyInput));
+  blocked("parity must be less than gravida", () => D.bookPregnancy(mum.id, { lmp: daysAgo(100), gravida: 2, parity: 2 } as D.BookPregnancyInput));
+  const preg = D.bookPregnancy(mum.id, { lmp: daysAgo(266), gravida: 2, parity: 1 } as D.BookPregnancyInput);
+  check("booking works out the expected delivery date (LMP + 280 days)", preg.edd === daysAgo(266 - 280), preg.edd);
+  blocked("a second open pregnancy is refused", () => D.bookPregnancy(mum.id, { lmp: preg.lmp, gravida: 2, parity: 1 } as D.BookPregnancyInput));
+  check("Td 1 is due once she is booked", D.getImmunisationRecord(mum.id).rows.find((r) => r.dose.id === "td-1")?.status === "due");
+  const { risk } = D.recordAntenatalVisit(preg.id, { systolic: 150, diastolic: 100, proteinuria: "2+", weightKg: 74 } as D.AntenatalVisitInput);
+  check("high BP with protein makes her high risk (pre-eclampsia)", risk.level === "high", `score ${risk.score}`);
+  check("the visit's blood pressure is saved as a vital sign", D.getPatientChart(mum.id).vitals.some((v) => v.code.code === "8480-6" && v.valueQuantity?.value === 150));
+
+  const labour = D.startLabour(preg.id, { dilatationCm: 4, fetalHeartRate: 140, contractionsPer10Min: 3 } as D.PartographInput);
+  check("starting labour moves her to the labour ward", D.getMaternityBoard("fac-ilr").inLabour.some((l) => l.labour.id === labour.id) && !!labour.activePhaseAt);
+  blocked("the cervix cannot be recorded as closing", () => D.addPartographEntry(labour.id, { dilatationCm: 3, fetalHeartRate: 140, contractionsPer10Min: 3 } as D.PartographInput));
+  D.addPartographEntry(labour.id, { dilatationCm: 9, fetalHeartRate: 100, contractionsPer10Min: 5, liquor: "meconium" } as D.PartographInput);
+  check("a slow fetal heart and meconium raise warnings", D.getPregnancy(preg.id).warnings.length >= 2);
+  blocked("a stillborn baby with Apgar scores is refused", () => D.recordDelivery(labour.id, { mode: "spontaneous-vaginal", bloodLossMl: 300, perineum: "intact", babies: [{ sex: "female", weightGrams: 3000, apgar1: 5, apgar5: 7, outcome: "stillbirth" }] } as D.DeliveryInput));
+  const birth = D.recordDelivery(labour.id, { mode: "spontaneous-vaginal", bloodLossMl: 650, perineum: "second-degree-tear", babies: [{ sex: "female", weightGrams: 3200, apgar1: 8, apgar5: 9, outcome: "live-birth" }] } as D.DeliveryInput);
+  const baby = birth.babies[0];
+  check("the baby gets her own MPI id and an Ilorin MRN, linked to her mother", !!baby && baby.motherId === mum.id && baby.mpiId !== mum.mpiId && baby.mrns.some((m) => m.mrn.startsWith("ILR-")), baby?.mrns[0]?.mrn);
+  check("650 mL after a vaginal birth counts as postpartum haemorrhage", birth.haemorrhage);
+  check("the pregnancy is closed as delivered", D.getPregnancy(preg.id).summary.pregnancy.episodeStatus === "delivered");
+  check("the baby's three birth vaccines are due", D.getImmunisationRecord(baby.id).due === 3, `${D.getImmunisationRecord(baby.id).due} due`);
+  signIn("cashier");
+  check("the delivery fee is on the mother's bill", D.getInvoices({ patientId: mum.id }).some((i) => i.lines.some((l) => l.code === "59400")));
+  signIn("nurse");
+  const nextYear = daysAgo(-365);
+  blocked("a vaccine needs its batch number", () => D.recordImmunization(baby.id, { scheduleDoseId: "bcg-1", given: true, expirationDate: nextYear }));
+  blocked("an expired vial is refused", () => D.recordImmunization(baby.id, { scheduleDoseId: "bcg-1", given: true, lotNumber: "BCG1234A", expirationDate: "2020-01-01" }));
+  blocked("Penta 1 cannot be given at birth", () => D.recordImmunization(baby.id, { scheduleDoseId: "penta-1", given: true, lotNumber: "PEN1111A", expirationDate: nextYear }));
+  blocked("a dose not given needs a reason", () => D.recordImmunization(baby.id, { scheduleDoseId: "opv-0", given: false }));
+  D.recordImmunization(baby.id, { scheduleDoseId: "bcg-1", given: true, lotNumber: "bcg1234a", expirationDate: nextYear });
+  check("giving BCG marks it given", D.getImmunisationRecord(baby.id).rows.find((r) => r.dose.id === "bcg-1")?.status === "given");
+  blocked("the same dose cannot be given twice", () => D.recordImmunization(baby.id, { scheduleDoseId: "bcg-1", given: true, lotNumber: "BCG9", expirationDate: nextYear }));
+  signIn("group-super-admin"); // only admins can read the audit log
+  check("giving a vaccine is in the audit log", D.getAuditEvents().some((e) => e.patientId === baby.id && e.resourceType === "Immunization"));
+
+  signIn("pharmacist");
+  blocked("a pharmacist cannot open the maternity board", () => D.getMaternityBoard("all"));
+  blocked("a pharmacist cannot record a vaccine", () => D.recordImmunization(baby.id, { scheduleDoseId: "opv-0", given: false, reason: "Testing the rule" }));
+  check("storage still fits in the browser after a birth", storageKb() < 4_000, `${storageKb()} KB`);
+}
+signIn("doctor");
+
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));
 check("hospital code is suggested from the name", D.suggestHospitalCode("Lagoon Hospitals") === "LAG" && D.suggestHospitalCode("St. Nicholas Hospital") === "SN");

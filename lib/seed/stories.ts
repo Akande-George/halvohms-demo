@@ -83,7 +83,8 @@ export function seedStories(ctx: SeedContext): void {
   musa(ctx);
 }
 
-// Pregnant, anaemic, breech at 36 weeks: elective caesarean section booked for tomorrow.
+// Pregnant (38 weeks today), anaemic, breech at 36 weeks: elective caesarean section booked for tomorrow.
+// Her antenatal register entry and visits are in maternity.ts.
 function fatimah(ctx: SeedContext): void {
   const doctor = staff(ctx, "Folasade");
   const nurse = staff(ctx, "Grace");
@@ -91,9 +92,9 @@ function fatimah(ctx: SeedContext): void {
     patientId: STORY.FATIMAH, facilityId: FAC.ILR, practitionerId: doctor.id, department: "obg", status: "finished",
     start: daysAgo(ctx, 70, "09:30"), end: daysAgo(ctx, 70, "10:20"), reason: "Antenatal booking visit", fee: "CONS-SPEC",
     soap: {
-      subjective: "G2P1, booking at 22 weeks. No bleeding or pain. Feels tired lately.",
-      objective: "Pale conjunctivae. Fundal height 22 cm. Fetal heart heard.",
-      assessment: "Normal singleton pregnancy at 22 weeks with anaemia.",
+      subjective: "G2P1, booking at 28 weeks. No bleeding or pain. Feels tired lately.",
+      objective: "Pale conjunctivae. Fundal height 28 cm. Fetal heart heard.",
+      assessment: "Singleton pregnancy at 28 weeks with anaemia.",
       plan: "Routine antenatal tests, obstetric scan, haematinics and IPTp. Review in 4 weeks.",
     },
   });
@@ -107,7 +108,7 @@ function fatimah(ctx: SeedContext): void {
   addLabOrder(ctx, booking, "31201-7", { stage: "authorised", at });
   addLabOrder(ctx, booking, "5196-1", { stage: "authorised", at });
   addLabOrder(ctx, booking, "5804-0", { stage: "authorised", at });
-  addImagingOrder(ctx, booking, "img-us-obs", { stage: "authorised", at, conclusion: "Single live intrauterine fetus. Gestational age 22 weeks 3 days by biometry. Normal liquor volume. Placenta fundal." });
+  addImagingOrder(ctx, booking, "img-us-obs", { stage: "authorised", at, conclusion: "Single live intrauterine fetus. Gestational age 28 weeks 2 days by biometry. Normal liquor volume. Placenta fundal." });
   addPrescription(ctx, booking, "drug-ferrous", { quantity: 30, frequency: "Daily", durationDays: 30, dispensed: true, at });
   addPrescription(ctx, booking, "drug-folic", { quantity: 30, frequency: "Daily", durationDays: 30, dispensed: true, at });
   addPrescription(ctx, booking, "drug-sp", { quantity: 1, frequency: "Single dose (IPTp)", durationDays: 1, dispensed: true, at });
@@ -119,7 +120,7 @@ function fatimah(ctx: SeedContext): void {
       subjective: "No complaints. Good fetal movements.",
       objective: "BP 128/82. Fundal height 35 cm. Head felt at the fundus.",
       assessment: "Breech presentation at 36 weeks. Anaemia improving.",
-      plan: "Scan confirms breech. Counselled; she chose elective caesarean section at 39 weeks. Pre-authorisation requested.",
+      plan: "Scan confirms breech. Counselled; she chose elective caesarean section at 38 weeks. Pre-authorisation requested.",
     },
   });
   addVitals(ctx, review, { systolic: 128, diastolic: 82, heartRate: 86, temperature: 36.6, weight: 78 }, daysAgo(ctx, 14, "09:40"), nurse.id);

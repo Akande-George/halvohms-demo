@@ -1,5 +1,5 @@
 import { HeartPulse, Phone, ShieldCheck, Siren, TriangleAlert } from "lucide-react";
-import type { CoverageDetail } from "@/lib/data";
+import { formatAge, type CoverageDetail } from "@/lib/data";
 import type { Patient } from "@/lib/types";
 import { ageInYears } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
@@ -39,7 +39,7 @@ export function PatientBanner({
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PatientIdentity given={patient.name.given} family={patient.name.family} name={name} age={ageInYears(patient.birthDate)} gender={patient.gender} mpiId={patient.mpiId} size="lg" />
+        <PatientIdentity given={patient.name.given} family={patient.name.family} name={name} age={ageInYears(patient.birthDate)} ageLabel={formatAge(patient.birthDate)} gender={patient.gender} mpiId={patient.mpiId} size="lg" />
         <div className="flex flex-wrap gap-1.5">
           {admittedTo && <StatusBadge tone="info">Admitted · {admittedTo}</StatusBadge>}
           {patient.recordStatus !== "active" && <StatusBadge tone="neutral">Record {patient.recordStatus}</StatusBadge>}

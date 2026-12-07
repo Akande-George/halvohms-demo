@@ -442,6 +442,27 @@ Features being added, phase by phase:
 3. As the pharmacist, add "Dihydroartemisinin + piperaquine" in "Drug catalogue", then archive it and switch on "Show archived".
 4. As the facility admin, add a service on Billing, Price list, then remove it and restore it.
 
+## Phase 20: immunisation, antenatal care, labour and risk scoring (done, 2026-12-07)
+
+- **Immunisation** (new menu item): Nigeria's routine schedule (NPI): birth doses, 6, 10 and 14 weeks, 9 and 15 months, HPV for girls aged 9 to 14, and Td in pregnancy. Vaccines use CVX codes (MenAfriVac has a local code). The clinic list shows who is due or overdue (overdue first) and who is coming up in the next 30 days.
+- **Immunisation card** (patient chart, "Immunisations" tab): every dose grouped by visit with Given, Due, Overdue, Not yet due or Missed. Record a dose given today (batch number and vial expiry, an expired vial is refused), copied from the child health card (with its date), or not given (a reason is required). Doses cannot be given too early, twice, or out of order.
+- **Maternity** (new menu item) has three tabs. The antenatal register is sorted highest risk first and shows missed visits. The labour ward lists women in labour with warnings. Recent births covers the last 6 weeks.
+- **Pregnancy record**: book from the board or the chart's "Pregnancies" tab. The expected delivery date is worked out from the last period (LMP + 280 days). Record antenatal visits (BP, weight, fundal height, fetal heart, urine protein, Hb, presentation). BP and weight also go into vital signs.
+- **Antenatal risk score**: points for age, parity, past caesarean, stillbirth or heavy bleeding, height, twins, diabetes, high BP, HIV, sickle cell, pre-eclampsia, breech at 36 weeks or later, anaemia, bleeding and being overdue. 0 to 1 is low, 2 to 3 moderate, 4 or more high. Each factor shows its points, with advice. A high-risk woman booked at a primary care clinic is told to be referred.
+- **Labour and partograph**: "Start labour", then checks of cervix, fetal heart, contractions, liquor and BP. The WHO partograph chart has alert and action lines and a table of every check. Warnings appear for falling behind the alert line, crossing the action line, an abnormal fetal heart, meconium, blood-stained liquor and very high BP.
+- **Birth**: record the mode, blood loss, perineum and each baby (twins allowed). A live baby becomes a new patient straight away, with its own MPI id and MRN, linked to the mother and with her consents. Birth vaccines are then due. A vaginal birth puts the delivery fee (59400) on her bill. Blood loss of 500 mL or more (1000 mL for a caesarean) is flagged as postpartum haemorrhage.
+- **Who can use it**: doctors, specialists and nurses (midwives) can view and record; admins can too. Pharmacists, cashiers and other roles cannot see either menu.
+- Babies now show their age in days, weeks or months (not "0 years") on the chart, the patient list and the consultation page.
+- Seed: 14 pregnancies (Fatimah at 38 weeks with a breech baby and anaemia, pre-eclampsia in Lagos, a 40-year-old para 6 in Offa, and more), 2 women in labour (one behind the alert line), 3 recent births including Lagos twins, and about 180 vaccine doses with some children overdue.
+- Note: since the move to Next.js 16.5 (earlier today), the development server shows a "Could not validate instant" message on every page. It is only a development check: our shared layout waits for the browser's demo data before drawing a page. The production build is not affected.
+
+**Test by hand**
+
+1. As the specialist (Dr Folasade Ogunbiyi), open Maternity, then "Labour ward", then Chiamaka Igwe's partograph. Add a check (cervix 7, fetal heart 138, contractions 4), then "Record birth" with a boy of 3150 g. Open the baby's record: BCG, OPV 0 and hepatitis B are due.
+2. On the "Antenatal register" tab, open Fatimah: moderate risk, because of the breech baby and anaemia. Record a visit with BP 150/100 and urine protein 2+, and see her move to high risk.
+3. Open Immunisation, pick the 7-week-old baby and record Penta 1 with batch PEN4821B. Try an expiry date in the past to see the refusal.
+4. Sign in as the pharmacist: neither Maternity nor Immunisation is in the menu.
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

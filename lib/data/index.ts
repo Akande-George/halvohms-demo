@@ -64,3 +64,8 @@ export * from "./tariffs";
 export * from "./supplies";
 export * from "./catalogue-admin";
 export * from "./setup-admin";
+export * from "./immunisations";
+export * from "./maternity-schemas";
+export * from "./antenatal-risk";
+export * from "./maternity";
+export * from "./labour";

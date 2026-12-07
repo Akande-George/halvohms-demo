@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TriangleAlert, UserPlus, Users } from "lucide-react";
-import { getFacility, getPatientList } from "@/lib/data";
+import { formatAge, getFacility, getPatientList } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
 import { formatDate } from "@/lib/utils/time";
@@ -81,7 +81,7 @@ export function PatientList() {
                   <TableCell className="py-3 pl-5">
                     {/* The link makes the row reachable by keyboard; the row click is for mouse and touch */}
                     <Link href={`/patients/${row.patient.id}`} className="rounded-md" onClick={(e) => e.stopPropagation()}>
-                      <PatientIdentity given={row.patient.name.given} family={row.patient.name.family} name={row.name} age={row.age} gender={row.patient.gender} mpiId={row.patient.mpiId} />
+                      <PatientIdentity given={row.patient.name.given} family={row.patient.name.family} name={row.name} age={row.age} ageLabel={formatAge(row.patient.birthDate)} gender={row.patient.gender} mpiId={row.patient.mpiId} />
                     </Link>
                   </TableCell>
                   <TableCell>

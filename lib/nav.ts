@@ -5,6 +5,7 @@
  */
 import type { LucideIcon } from "lucide-react";
 import {
+  Baby,
   BedDouble,
   Boxes,
   Building2,
@@ -22,6 +23,7 @@ import {
   Route,
   ScanLine,
   Scissors,
+  Syringe,
   ScrollText,
   ShieldCheck,
   UserCog,
@@ -63,6 +65,8 @@ export const NAV: NavGroup[] = [
       { label: "Pharmacy", href: "/pharmacy", resource: "dispensing", icon: Pill, ready: true },
       { label: "Wards and beds", href: "/wards", resource: "inpatient", icon: BedDouble, ready: true },
       { label: "Theatre", href: "/theatre", resource: "theatre", icon: Scissors, ready: true },
+      { label: "Maternity", href: "/maternity", resource: "maternity", icon: Baby, ready: true },
+      { label: "Immunisation", href: "/immunisations", resource: "immunisations", icon: Syringe, ready: true },
     ],
   },
   {

@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft, EyeOff, UserX } from "lucide-react";
 import { canUploadDocuments, getPatientChart } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
+import { ageInYears } from "@/lib/utils/time";
+import { ImmunisationCard } from "@/components/organisms/immunisations/immunisation-card";
 import { can, canBreakGlass } from "@/lib/permissions";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
@@ -16,6 +19,7 @@ import { DocumentsTab } from "./tab-documents";
 import { TimelineTab } from "./tab-timeline";
 import { MedicinesTab } from "./tab-medicines";
 import { PatientBanner } from "./patient-banner";
+import { PregnancyTab } from "./tab-pregnancy";
 import { PrivacyTab } from "./tab-privacy";
 import { ResultsTab } from "./tab-results";
 import { SummaryTab } from "./tab-summary";
@@ -29,6 +33,8 @@ import { VisitsTab } from "./tab-visits";
 export function PatientChartView({ patientId }: { patientId: string }) {
   const { user } = useSession();
   const { data: chart, error } = useData(() => getPatientChart(patientId), [patientId]);
+  // Links can open a tab directly, e.g. /patients/pat-0001?tab=immunisations
+  const wantedTab = useSearchParams().get("tab");
   if (!user) return null;
 
   const back = (
@@ -71,6 +77,8 @@ export function PatientChartView({ patientId }: { patientId: string }) {
     { id: "visits", label: `Visits (${chart.encounters.length})`, show: !chart.limitedView && can(role, "encounters") },
     { id: "results", label: "Results", show: !chart.limitedView && (can(role, "lab-results") || can(role, "imaging")) },
     { id: "medicines", label: "Medicines", show: !chart.limitedView && can(role, "prescriptions") },
+    { id: "immunisations", label: "Immunisations", show: !chart.limitedView && can(role, "immunisations") },
+    { id: "pregnancy", label: "Pregnancies", show: !chart.limitedView && can(role, "maternity") && chart.patient.gender === "female" && ageInYears(chart.patient.birthDate) >= 10 },
     { id: "billing", label: chart.limitedView ? "Claims" : "Billing", show: chart.limitedView || can(role, "billing") || can(role, "claims") },
     { id: "documents", label: "Documents", show: !chart.limitedView && (can(role, "encounters") || can(role, "patients", "update")) },
     { id: "privacy", label: "Privacy and consent", show: !chart.limitedView && can(role, "consent") },
@@ -90,7 +98,7 @@ export function PatientChartView({ patientId }: { patientId: string }) {
         </Alert>
       )}
 
-      <Tabs defaultValue="summary" className="mt-5 gap-4">
+      <Tabs defaultValue={tabs.some((t) => t.id === wantedTab) ? wantedTab! : "summary"} className="mt-5 gap-4">
         {/* Scrolls sideways on narrow screens; padding leaves room for the focus ring */}
         <div className="scroll-quiet -m-1 overflow-x-auto overflow-y-hidden p-1">
           <TabsList className="h-11 rounded-xl bg-card p-1 shadow-soft ring-1 ring-border">
@@ -116,6 +124,8 @@ export function PatientChartView({ patientId }: { patientId: string }) {
         <TabsContent value="medicines">
           <MedicinesTab chart={chart} />
         </TabsContent>
+        <TabsContent value="immunisations">{tabs.some((t) => t.id === "immunisations") && <ImmunisationCard patientId={chart.patient.id} patientName={`${chart.patient.name.given} ${chart.patient.name.family}`} canRecord={can(role, "immunisations", "create")} />}</TabsContent>
+        <TabsContent value="pregnancy">{tabs.some((t) => t.id === "pregnancy") && <PregnancyTab chart={chart} canBook={can(role, "maternity", "create")} />}</TabsContent>
         <TabsContent value="billing">
           <BillingTab chart={chart} canOpenClaims={can(role, "claims")} />
         </TabsContent>

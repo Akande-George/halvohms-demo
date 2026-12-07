@@ -41,7 +41,8 @@ export interface BaseRecord {
 }
 
 /** Code systems used in Coding.system */
-export type CodeSystem = "ICD-10" | "LOINC" | "ATC" | "CPT" | "ICD-10-PCS" | "UCUM" | "LOCAL";
+/** CVX is the CDC vaccine code list that FHIR Immunization uses. */
+export type CodeSystem = "ICD-10" | "LOINC" | "ATC" | "CPT" | "ICD-10-PCS" | "UCUM" | "CVX" | "LOCAL";
 
 /** FHIR Coding: a code plus its human-readable text. */
 export interface Coding {
@@ -270,6 +271,8 @@ export interface Patient extends BaseRecord {
   active: boolean;
   /** Set when this record was merged into another after a duplicate check */
   mergedIntoId?: ID;
+  /** Babies born here: the mother's patient id (FHIR RelatedPerson, relationship MTH) */
+  motherId?: ID;
 }
 
 // ─── Privacy (Nigeria Data Protection Act 2023) ─────────────────────────
@@ -688,6 +691,147 @@ export interface TheatreBooking extends BaseRecord {
   operationNote?: string;
 }
 
+// ─── Maternal and child health ──────────────────────────────────────────
+
+/** FHIR Immunization: one vaccine dose given (or recorded as not given, with a reason). */
+export interface Immunization extends BaseRecord {
+  resourceType: "Immunization";
+  facilityId: ID;
+  patientId: ID;
+  /** CVX code of the vaccine */
+  vaccineCode: Coding;
+  /** Which dose on the NPI schedule this is, e.g. "penta-2" (see lib/codes/vaccines.ts) */
+  scheduleDoseId: string;
+  immunizationStatus: "completed" | "not-done";
+  /** Why a dose was not given, e.g. "Child has a high fever today" */
+  statusReason?: string;
+  occurrenceAt: ISODateTime;
+  lotNumber?: string;
+  expirationDate?: ISODate;
+  site?: string;
+  route?: string;
+  doseQuantity?: string;
+  performerId: ID;
+  /** True when copied from a child health card (given elsewhere) */
+  reportedFromCard?: boolean;
+  note?: string;
+}
+
+/** Things from her history and booking tests that raise the risk of a pregnancy */
+export interface PregnancyHistory {
+  previousCaesarean: boolean;
+  previousStillbirthOrLoss: boolean;
+  previousPostpartumHaemorrhage: boolean;
+  multiplePregnancy: boolean;
+  diabetes: boolean;
+  chronicHypertension: boolean;
+  hivPositive: boolean;
+  sickleCellDisease: boolean;
+  heightCm?: number;
+}
+
+/**
+ * One pregnancy, from booking to delivery. FHIR EpisodeOfCare (type: pregnancy).
+ * Gestational age and the expected delivery date are worked out from the LMP.
+ */
+export interface Pregnancy extends BaseRecord {
+  resourceType: "EpisodeOfCare";
+  facilityId: ID;
+  patientId: ID;
+  /** First day of the last menstrual period */
+  lmp: ISODate;
+  /** Expected date of delivery: LMP + 280 days (Naegele's rule), or from an early scan */
+  edd: ISODate;
+  /** Number of pregnancies including this one */
+  gravida: number;
+  /** Births after 28 weeks before this pregnancy */
+  parity: number;
+  history: PregnancyHistory;
+  bookedAt: ISODateTime;
+  bookedBy: ID;
+  episodeStatus: "active" | "in-labour" | "delivered" | "ended";
+  /** Why it ended without a delivery here, e.g. "Miscarriage at 10 weeks" */
+  endReason?: string;
+  labourRecordId?: ID;
+}
+
+export type Proteinuria = "nil" | "trace" | "1+" | "2+" | "3+";
+export type FetalPresentation = "cephalic" | "breech" | "transverse" | "not-sure";
+
+/** One antenatal clinic visit. FHIR Encounter (ANC contact) with its Observations folded in. */
+export interface AntenatalVisit extends BaseRecord {
+  resourceType: "AntenatalVisit";
+  facilityId: ID;
+  patientId: ID;
+  pregnancyId: ID;
+  visitAt: ISODateTime;
+  gestationWeeks: number;
+  systolic: number;
+  diastolic: number;
+  weightKg?: number;
+  /** Symphysis-fundal height in centimetres */
+  fundalHeightCm?: number;
+  /** Fetal heart rate, beats a minute */
+  fetalHeartRate?: number;
+  presentation?: FetalPresentation;
+  proteinuria: Proteinuria;
+  oedema: boolean;
+  haemoglobin?: number;
+  vaginalBleeding: boolean;
+  reducedFetalMovements: boolean;
+  note?: string;
+  nextVisitDate?: ISODate;
+  seenBy: ID;
+}
+
+/** One partograph check during labour (WHO partograph, modified) */
+export interface PartographEntry {
+  at: ISODateTime;
+  /** Cervical dilatation, 0 to 10 cm */
+  dilatationCm: number;
+  fetalHeartRate: number;
+  /** Contractions in 10 minutes */
+  contractionsPer10Min: number;
+  liquor?: "intact" | "clear" | "meconium" | "blood-stained";
+  systolic?: number;
+  diastolic?: number;
+  recordedBy: ID;
+}
+
+export type DeliveryMode = "spontaneous-vaginal" | "assisted-vaginal" | "caesarean";
+
+export interface BabyOutcome {
+  sex: "male" | "female";
+  weightGrams: number;
+  apgar1: number;
+  apgar5: number;
+  outcome: "live-birth" | "stillbirth";
+  /** The baby's own patient record, for live births */
+  patientId?: ID;
+}
+
+/** Labour and delivery. FHIR Encounter (labour) + Procedure (delivery). */
+export interface LabourRecord extends BaseRecord {
+  resourceType: "LabourRecord";
+  facilityId: ID;
+  patientId: ID;
+  pregnancyId: ID;
+  admittedAt: ISODateTime;
+  /** When active labour started (cervix 4 cm or more). The alert line runs from here. */
+  activePhaseAt?: ISODateTime;
+  entries: PartographEntry[];
+  labourStatus: "in-labour" | "delivered";
+  delivery?: {
+    at: ISODateTime;
+    mode: DeliveryMode;
+    bloodLossMl: number;
+    perineum: "intact" | "first-degree-tear" | "second-degree-tear" | "episiotomy" | "not-applicable";
+    babies: BabyOutcome[];
+    deliveredBy: ID;
+    note?: string;
+  };
+}
+
 // ─── Billing ────────────────────────────────────────────────────────────
 
 export type ChargeCategory =
@@ -722,7 +866,7 @@ export interface InvoiceLine {
   /** Who pays this line */
   payer: "self" | "insurance";
   /** What created the line, so modules stay linked */
-  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery";
+  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery" | "LabourRecord";
   sourceId?: ID;
   addedAt: ISODateTime;
   /** Where the price came from: the facility price list, or the HMO's agreed tariff */
@@ -1186,6 +1330,10 @@ export interface Database {
   medicationDispenses: MedicationDispense[];
   medicationAdministrations: MedicationAdministration[];
   theatreBookings: TheatreBooking[];
+  immunizations: Immunization[];
+  pregnancies: Pregnancy[];
+  antenatalVisits: AntenatalVisit[];
+  labourRecords: LabourRecord[];
   priceList: PriceListItem[];
   tariffs: PayerTariff[];
   invoices: Invoice[];

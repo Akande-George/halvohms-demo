@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, BedDouble, CircleCheck, FileX2, Send } from "lucide-react";
-import { finishEncounter, getConsultation, startConsultation } from "@/lib/data";
+import { finishEncounter, formatAge, getConsultation, startConsultation } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils/time";
@@ -87,7 +87,7 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
       <Card className="shadow-soft mb-5 gap-4 p-5 ring-border">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <Link href={`/patients/${patient.id}`} className="rounded-lg hover:opacity-90" aria-label={`Open ${c.name}'s chart`}>
-            <PatientIdentity given={patient.name.given} family={patient.name.family} name={c.name} age={c.age} gender={patient.gender} mpiId={patient.mpiId} size="lg" />
+            <PatientIdentity given={patient.name.given} family={patient.name.family} name={c.name} age={c.age} ageLabel={formatAge(patient.birthDate)} gender={patient.gender} mpiId={patient.mpiId} size="lg" />
           </Link>
           <div className="flex flex-wrap gap-2">
             <StatusBadge tone={ENCOUNTER_CLASS[encounter.class].tone}>{ENCOUNTER_CLASS[encounter.class].label}</StatusBadge>

@@ -225,6 +225,44 @@ export function registerPatient(input: RegisterPatientInput, facilityId?: ID): P
   return patient;
 }
 
+/**
+ * Register a baby born here: own MPI id and MRN, linked to the mother, with
+ * her phone and address. Named "Baby girl <surname>" until the naming
+ * ceremony; front desk updates the name later. No registration fee.
+ * No permission check: recording the delivery was already checked.
+ */
+export function registerNewborn(mother: Patient, baby: { gender: "male" | "female"; birthDate: string }, facilityId: ID, actorId: ID): Patient {
+  const at = nowIso();
+  const newborn = insertRecord(
+    "patients",
+    {
+      resourceType: "Patient",
+      facilityId,
+      mpiId: nextMpiId(),
+      mrns: [{ facilityId, mrn: nextMrn(facilityId), assignedAt: at }],
+      name: { given: baby.gender === "female" ? "Baby girl" : "Baby boy", family: mother.name.family },
+      gender: baby.gender,
+      birthDate: baby.birthDate,
+      phone: mother.phone,
+      address: mother.address,
+      maritalStatus: "single",
+      allergies: [],
+      nextOfKin: { name: patientName(mother), relationship: "Mother", phone: mother.phone },
+      active: true,
+      motherId: mother.id,
+    },
+    actorId,
+    "pat",
+  );
+  // The mother consents for her baby: treatment, and the same sharing choices she made for herself
+  addConsentRecord(newborn.id, "treatment", "verbal", facilityId, actorId);
+  for (const c of listRecords("consents")) {
+    if (c.patientId === mother.id && c.consentStatus === "active" && c.purpose !== "treatment" && c.purpose !== "research") addConsentRecord(newborn.id, c.purpose, "verbal", facilityId, actorId);
+  }
+  logAudit({ action: "create", resourceType: "Patient", resourceId: newborn.id, patientId: newborn.id, facilityId, summary: `Registered newborn ${patientName(newborn)}, child of ${patientName(mother)}` });
+  return newborn;
+}
+
 /** Shared by registration and the privacy module. */
 export function addConsentRecord(
   patientId: ID,

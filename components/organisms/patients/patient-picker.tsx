@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useState } from "react";
-import { getPatientList, type PatientListRow } from "@/lib/data";
+import { formatAge, getPatientList, type PatientListRow } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { PatientIdentity } from "@/components/molecules/patient-identity";
@@ -48,7 +48,7 @@ export function PatientPicker({ value, onChange, invalid }: { value: PickedPatie
           {rows.map((row) => (
             <li key={row.patient.id}>
               <button type="button" onClick={() => pick(row)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
-                <PatientIdentity given={row.patient.name.given} family={row.patient.name.family} name={row.name} age={row.age} gender={row.patient.gender} />
+                <PatientIdentity given={row.patient.name.given} family={row.patient.name.family} name={row.name} age={row.age} ageLabel={formatAge(row.patient.birthDate)} gender={row.patient.gender} />
                 {row.mrn && <CodeChip>{row.mrn}</CodeChip>}
               </button>
             </li>

@@ -10,6 +10,7 @@ export function PatientIdentity({
   family,
   name,
   age,
+  ageLabel,
   gender,
   mpiId,
   size = "md",
@@ -18,6 +19,8 @@ export function PatientIdentity({
   family: string;
   name: string;
   age: number;
+  /** Age in words, e.g. "7 weeks" for a baby. Falls back to whole years. */
+  ageLabel?: string;
   gender: string;
   mpiId?: string;
   size?: "md" | "lg";
@@ -31,7 +34,7 @@ export function PatientIdentity({
       <Box className="min-w-0">
         <Name className={cn("block truncate font-semibold text-foreground", size === "lg" ? "text-xl tracking-tight md:text-2xl" : "text-sm")}>{name}</Name>
         <Box className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          {age} {age === 1 ? "year" : "years"} · {SEX[gender] ?? gender}
+          {ageLabel ?? `${age} ${age === 1 ? "year" : "years"}`} · {SEX[gender] ?? gender}
           {mpiId && <CodeChip>{mpiId}</CodeChip>}
         </Box>
       </Box>
