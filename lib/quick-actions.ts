@@ -9,6 +9,7 @@ import {
   BedDouble,
   Building2,
   ClipboardList,
+  ClipboardPen,
   CalendarPlus,
   ClipboardCheck,
   FilePlus2,
@@ -48,6 +49,7 @@ const A = {
   imagingQueue: { label: "Imaging work list", description: "Report studies", href: "/imaging", icon: ScanLine, tone: "violet", ready: true },
   dispense: { label: "Dispense", description: "Prescriptions waiting", href: "/pharmacy", icon: Pill, tone: "ok", ready: true },
   wards: { label: "Wards and beds", description: "Admit, transfer, discharge", href: "/wards", icon: BedDouble, tone: "violet", ready: true },
+  wardRound: { label: "Ward round", description: "Bed by bed: NEWS2, results, plan", href: "/wards/round", icon: ClipboardPen, tone: "brand", ready: true },
   theatre: { label: "Theatre list", description: "Checklists and team", href: "/theatre", icon: Scissors, tone: "danger", ready: true },
   payment: { label: "Take a payment", description: "Full or part payment", href: "/billing", icon: Banknote, tone: "ok", ready: true },
   claim: { label: "Prepare a claim", description: "For an HMO or NHIA", href: "/insurance", icon: FilePlus2, tone: "info", ready: true },
@@ -79,11 +81,11 @@ function actionsForRole(role: RoleId): QuickAction[] {
     case "facility-admin":
       return [A.findPatient, A.wards, A.stock, A.roster];
     case "doctor":
-      return [A.nextPatient, A.findPatient, A.labQueue, A.wards];
+      return [A.nextPatient, A.wardRound, A.findPatient, A.labQueue];
     case "specialist":
-      return [A.nextPatient, A.theatre, A.findPatient, A.labQueue];
+      return [A.nextPatient, A.wardRound, A.theatre, A.findPatient];
     case "nurse":
-      return [A.triage, A.wards, A.findPatient, A.askStore];
+      return [A.triage, A.wards, A.wardRound, A.askStore];
     case "pharmacist":
       return [A.dispense, A.askStore];
     case "lab-scientist":

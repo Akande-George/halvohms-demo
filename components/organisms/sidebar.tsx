@@ -31,6 +31,11 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
   const { data: stats } = useData(() => (can(user, "dashboard") ? getDashboardStats(scope) : null), [scope, user.role]);
   const home = can(user, "dashboard") ? "/dashboard" : "/tasks";
   const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => can(user, item.resource, "view")) })).filter((g) => g.items.length > 0);
+  // The most specific link wins, so /wards/round lights up "Ward rounds" and not "Wards and beds" too
+  const activeHref = groups
+    .flatMap((g) => g.items.map((i) => i.href))
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <div className="flex h-full flex-col">
@@ -58,7 +63,7 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
                       icon={item.icon}
                       ready={item.ready}
                       count={item.ready && stats ? (COUNTS[item.href]?.(stats) ?? 0) : 0}
-                      active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+                      active={item.href === activeHref}
                       onNavigate={onNavigate}
                     />
                   </li>

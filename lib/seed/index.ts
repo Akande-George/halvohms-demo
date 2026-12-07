@@ -22,6 +22,7 @@ import { seedClinical } from "./clinical";
 import { seedClaims } from "./claims";
 import { seedMaternity } from "./maternity";
 import { seedImmunisations } from "./immunisations";
+import { seedWardRounds } from "./ward-rounds";
 
 export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEFAULT_HOSPITAL): Database {
   const ctx = createContext(now, profile);
@@ -39,6 +40,7 @@ export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEF
   // Last, so the random choices above stay the same as before these were added
   seedMaternity(ctx);
   seedImmunisations(ctx);
+  seedWardRounds(ctx);
   return ctx.db;
 }
 

@@ -3,7 +3,7 @@
 import { SuppliesCard } from "@/components/organisms/clinical/supplies-card";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, ArrowRightLeft, FileX2, HeartPulse, LogOut, Stethoscope, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, ClipboardPen, FileX2, HeartPulse, LogOut, Stethoscope, TriangleAlert } from "lucide-react";
 import { getInpatientView, unitLabel, type InpatientView as View } from "@/lib/data";
 import { VITAL_SHORT_NAMES } from "@/lib/codes/loinc";
 import { useData } from "@/lib/hooks/use-data";
@@ -94,11 +94,18 @@ export function InpatientView({ encounterId }: { encounterId: string }) {
             <span className="font-semibold">Allergies:</span> {v.allergies.map((a) => `${a.substance} (${a.reaction})`).join("; ")}
           </p>
         )}
-        {(v.can.vitals || v.can.wardRound || v.can.move || v.can.discharge) && (
+        {(v.can.vitals || v.can.wardRound || v.can.move || v.can.discharge || (v.ward && !v.discharged)) && (
           <div className="flex flex-wrap gap-2 border-t pt-3">
             {v.can.vitals && (
               <Button variant="outline" size="sm" onClick={() => setDialog("vitals")}>
                 <HeartPulse aria-hidden /> Take vital signs
+              </Button>
+            )}
+            {v.ward && !v.discharged && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/wards/round/${v.ward.id}`}>
+                  <ClipboardPen aria-hidden /> Ward round view
+                </Link>
               </Button>
             )}
             {v.can.wardRound && (

@@ -498,6 +498,36 @@ Features being added, phase by phase:
 2. As the Matron open Staff and HR: only nurses and Nursing services staff are listed.
 3. As the facility admin open Departments, press "Choose head" on General outpatient, pick Dr Aisha Abdullahi and give a reason. In Users and roles she now shows "Head of department".
 
+## Detailed ward round view (done, 2026-12-07)
+
+- **Where:** "Ward rounds" in the menu (Patient care), a button on the Wards and beds page, a "Ward round view" button on each admitted patient's page, and a shortcut on doctors', specialists' and nurses' dashboards.
+- **Ward list** (`/wards/round`): every ward with its patient count, how many have been seen today, and how many have an early warning score (NEWS2) of 5 or more.
+- **Bed by bed** (`/wards/round/[wardId]`): the round opens on the first patient not yet seen. Each patient shows:
+  - allergies, diagnoses with ICD-10 codes, day of stay and the doctor in charge
+  - flags such as "NEWS2 up from 1" and "Urgent job open"
+  - the NEWS2 score with its points per vital sign, how it changed and what to do
+  - a vital signs trend (last four readings, abnormal ones in red)
+  - medicines (doses given, not given and overdue in 24 hours) and doses missed or refused, with the reason
+  - latest lab results with abnormal flags, and tests still waiting
+  - nursing notes from the last 24 hours
+  - yesterday's consultant review, with its jobs as tick boxes
+- **Record review** (doctors and specialists only):
+  - who was on the round
+  - a SOAP note: progress, examination, impression and plan
+  - an 8-item safety checklist (clots, antibiotics, lines, fluids, nutrition, pain, mobility, pressure areas)
+  - an escalation plan (full, ward-based only, or DNACPR)
+  - today's decision (continue, step up, discharge planned with a date, or discharge today)
+  - a list of jobs, each with an owner and an urgent flag
+  - after saving it can move straight to the next bed
+- **Jobs list tab:** every open job on the ward, grouped by who does it (doctor, nurse, lab, dietitian…). Nurses and others tick jobs off. Only the person who ticked a job can undo it.
+- **Data:**
+  - a review is stored as a FHIR `ClinicalImpression` (`lib/data/ward-round*.ts`)
+  - the NEWS2 score is worked out in `lib/utils/news2.ts`
+  - opening a patient on the round and saving a review are both written to the audit log
+- **Seed:** yesterday's consultant round by Dr Chinedu Okafor on the Ilorin male and female medical wards, with jobs (some done). Bed MMW-A1 got worse overnight (NEWS2 went from 1 to 6), and bed MMW-A2 refused a dose overnight.
+- **Also fixed:** the side menu now lights up only the closest match (Ward rounds, not Wards and beds as well).
+- **Checks:** 20 new data checks (NEWS2 maths, the round contents, saving, permissions, ticking jobs, audit). `bash scripts/verify.sh` passes.
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

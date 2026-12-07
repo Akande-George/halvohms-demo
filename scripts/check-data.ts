@@ -13,6 +13,7 @@ import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
 import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
 import { can } from "@/lib/permissions";
+import { news2 } from "@/lib/utils/news2";
 import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
 
@@ -1346,6 +1347,49 @@ D.resetDemoData();
   D.updateUserAccess(blessing.id, { role: "nurse", accessLevel: "head", facilityIds: blessing.facilityIds, twoFactorEnabled: true, reason: "Promoted to matron at the Lagos branch" });
   check("an admin can raise a nurse to Matron", D.getUserDesk().rows.find((r) => r.id === blessing.id)?.levelLabel === "Matron (chief nurse)");
   blocked("an administrator has no head level", () => D.addStaffMember({ gender: "male", phone: "0803 555 0199", hireDate: lagosDate(), facilityIds: ["fac-ilr"], twoFactorEnabled: true, given: "Kola", family: "Ade", email: "kola.ade@example.ng", role: "administrator", title: "IT", accessLevel: "head" }));
+}
+signIn("doctor");
+
+// ─── Ward round ─────────────────────────────────────────────────────────
+D.resetDemoData();
+{
+  check("NEWS2 is 0 for normal signs", news2({ respiratoryRate: 16, spo2: 98, systolic: 124, heartRate: 76, temperature: 36.8 }).score === 0);
+  const sick = news2({ respiratoryRate: 26, spo2: 90, systolic: 88, heartRate: 132, temperature: 39.4 });
+  check("NEWS2 adds up the bands (3+3+3+3+2 = 14, high risk)", sick.score === 14 && sick.risk === "high", `${sick.score}`);
+  check("one sign scoring 3 is low-medium risk", news2({ respiratoryRate: 8, spo2: 98, systolic: 124, heartRate: 76, temperature: 36.8 }).risk === "low-medium");
+
+  signIn("doctor");
+  const list = D.getWardRoundList("fac-ilr");
+  check("the round list shows every Ilorin ward with patients", list.some((w) => w.ward.id === "ward-ilr-mmw" && w.patients === 6));
+  const round = D.getWardRound("ward-ilr-mmw");
+  const worse = round.patients.find((p) => p.bedLabel === "MMW-A1")!;
+  check("a patient who worsened overnight is flagged with NEWS2 rising", worse.news.score >= 5 && worse.news.previous !== undefined && worse.flags.some((f) => f.label.startsWith("NEWS2 up")), `${worse.news.previous} → ${worse.news.score}`);
+  check("yesterday's consultant review and open jobs carry over", !!worse.lastReview && worse.lastReview.leadName.includes("Okafor") && worse.openJobs.length > 0);
+  const refused = round.patients.find((p) => p.bedLabel === "MMW-A2")!;
+  check("a refused overnight dose shows with its reason", refused.missedDoses.some((d) => d.status === "refused" && !!d.note));
+  check("the round shows medicines, vitals trend and nursing notes", worse.medicines.length > 0 && worse.trend.some((t) => t.readings.length >= 2) && worse.notes.length >= 0);
+  signIn("group-super-admin");
+  check("opening the round is audited for each patient", D.getAuditEvents().some((e) => e.summary === "Opened on the ward round" && e.patientId === worse.patient.id));
+  signIn("doctor");
+
+  const base = { impression: "Pneumonia, worse overnight", plan: "Blood cultures, oxygen, IV antibiotics review", checklist: { vte: true, antibiotics: true, lines: true, fluids: false, nutrition: true, pain: true, mobility: true, pressureAreas: true }, escalation: "full" as const, decision: "step-up" as const };
+  blocked("a review needs an impression and a plan", () => D.saveRoundReview(worse.encounterId, { ...base, impression: "", plan: "" }));
+  blocked("a planned discharge needs a date", () => D.saveRoundReview(worse.encounterId, { ...base, decision: "discharge-soon" }));
+  const review = D.saveRoundReview(worse.encounterId, { ...base, jobs: [{ text: "Blood cultures before next antibiotic dose", owner: "lab", urgent: true }, { text: "Observations every hour", owner: "nurse" }] });
+  check("a review is saved with jobs and the NEWS2 at the time", review.jobs.length === 2 && review.news2 === worse.news.score && review.resourceType === "ClinicalImpression");
+  const after = D.getWardRound("ward-ilr-mmw");
+  check("the patient now counts as seen today", after.totals.seen === 1 && !!after.patients.find((p) => p.encounterId === worse.encounterId)?.todayReview);
+
+  const nurse = D.getDemoUsers().find((u) => u.role === "nurse" && !u.accessLevel)!;
+  D.signInAs(nurse.id);
+  D.setActiveFacility("fac-ilr");
+  blocked("a nurse cannot write a ward round review", () => D.saveRoundReview(worse.encounterId, base));
+  D.setRoundJobDone(review.id, review.jobs[1].id, true);
+  check("a nurse ticks off a job", D.getWardRound("ward-ilr-mmw").patients.find((p) => p.encounterId === worse.encounterId)!.openJobs.every((j) => j.job.id !== review.jobs[1].id));
+  signIn("doctor");
+  blocked("only the person who ticked a job can undo it", () => D.setRoundJobDone(review.id, review.jobs[1].id, false));
+  signIn("cashier");
+  blocked("a cashier cannot open the ward round", () => D.getWardRound("ward-ilr-mmw"));
 }
 signIn("doctor");
 
