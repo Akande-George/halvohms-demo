@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
-import { ASSIGNABLE_ROLES, updateUserAccess, userAccessSchema, type UserDesk, type UserRow } from "@/lib/data";
-import { requiresTwoFactor, ROLE_LABELS } from "@/lib/permissions";
+import { updateUserAccess, userAccessSchema, type UserDesk, type UserRow } from "@/lib/data";
+import { needsTwoFactor, ROLE_LABELS } from "@/lib/permissions";
 import type { RoleId } from "@/lib/types";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
@@ -13,8 +13,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-
-const ADMIN_ROLES: RoleId[] = ["group-super-admin", "facility-admin"];
 
 /** Change one person's role, facilities and two-factor sign-in. A reason is always asked for. */
 export function AccessDialog({ row, desk, onClose, onSaved }: { row: UserRow | null; desk: UserDesk; onClose: () => void; onSaved: (name: string) => void }) {
@@ -31,15 +29,15 @@ function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserD
   const [twoFactor, setTwoFactor] = useState(row.twoFactorEnabled);
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // Only a group admin can hand out the admin roles
-  const roles = ASSIGNABLE_ROLES.filter((r) => desk.can.makeGroupAdmin || !ADMIN_ROLES.includes(r));
-  const mustTwoFactor = requiresTwoFactor(role) || ADMIN_ROLES.includes(role);
+  // Each admin can only hand out the roles below their own (the data layer checks again)
+  const roles = desk.grantableRoles;
+  const mustTwoFactor = needsTwoFactor(role);
   const everywhere = role === "group-super-admin";
 
   function chooseRole(next: string) {
     setRole(next as RoleId);
-    // Clinical and admin roles always need two-factor sign-in
-    if (requiresTwoFactor(next as RoleId) || ADMIN_ROLES.includes(next as RoleId)) setTwoFactor(true);
+    // Clinical roles and anyone who manages access always need two-factor sign-in
+    if (needsTwoFactor(next as RoleId)) setTwoFactor(true);
   }
 
   function submit(event: FormEvent) {
@@ -94,7 +92,7 @@ function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserD
           <Label htmlFor="ac-2fa" className="flex items-center gap-1.5">
             <ShieldCheck aria-hidden className="size-4 text-primary" /> Two-factor sign-in
           </Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">{mustTwoFactor ? "Required for clinical staff and admins, so it stays on." : "A code from their phone as well as a password."}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{mustTwoFactor ? "Required for clinical staff and anyone who manages access, so it stays on." : "A code from their phone as well as a password."}</p>
         </div>
         <Switch id="ac-2fa" checked={twoFactor} disabled={mustTwoFactor} onCheckedChange={setTwoFactor} />
       </div>

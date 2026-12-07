@@ -91,6 +91,34 @@ const PLANS: StaffPlan[] = [
   { given: "Victor", family: "Okonkwo", gender: "male", role: "hmo-rep", title: "NHIA desk officer", facilities: ALL_FACILITIES, payerId: PAYER.NHIA, hiredYear: 2020, prefix: "Mr" },
 ];
 
+/**
+ * The group's administrator, who adds staff and gives them roles. Added after
+ * the list with fixed details (no random numbers), so every other seeded record
+ * stays exactly as it was before this role existed.
+ */
+function addAdministrator(ctx: SeedContext): void {
+  const n = PLANS.length + 1;
+  const hireDate = "2022-03-14";
+  ctx.db.practitioners.push({
+    id: `stf-${pad(n, 3)}`,
+    resourceType: "Practitioner",
+    ...stamp(FAC.ILR, new Date(`${hireDate}T08:00:00Z`).toISOString()),
+    staffNumber: `${ctx.profile.code}-${pad(n, 4)}`,
+    name: { prefix: "Mr", given: "Olawale", family: "Akintola" },
+    gender: "male",
+    phone: "+2348091234567",
+    email: `olawale.akintola@${emailDomain(ctx.profile)}`,
+    role: "administrator",
+    title: "Systems administrator",
+    facilityIds: ALL_FACILITIES,
+    departmentId: dep(FAC.ILR, "admin"),
+    // Anyone who hands out access uses two-factor sign-in
+    twoFactorEnabled: true,
+    employmentStatus: "active",
+    hireDate,
+  });
+}
+
 export function seedStaff(ctx: SeedContext): void {
   PLANS.forEach((plan, index) => {
     const n = index + 1;
@@ -129,6 +157,7 @@ export function seedStaff(ctx: SeedContext): void {
     }
     ctx.db.practitioners.push(practitioner);
   });
+  addAdministrator(ctx);
   // One sign-in account per role for the role picker, preferring the main hospital.
   // Marked here so later role changes by an admin cannot swap the demo accounts.
   const byRole = new Map<string, Practitioner>();

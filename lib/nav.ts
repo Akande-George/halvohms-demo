@@ -85,7 +85,7 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Group admin",
+    label: "Administration",
     items: [
       { label: "Facilities", href: "/admin/facilities", resource: "facilities", icon: Building2, ready: true },
       { label: "Users and roles", href: "/admin/users", resource: "users", icon: UserCog, ready: true },

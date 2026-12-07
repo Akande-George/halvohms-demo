@@ -44,6 +44,8 @@ function panelsFor(role: RoleId, scope: FacilityScope): ReactNode[] {
       return [<QueuePanel key="q" scope={scope} />];
     case "cashier":
       return [<BalancesPanel key="bal" scope={scope} />];
+    case "administrator":
+      return [<LicencePanel key="lic" scope={scope} />];
     case "hr-officer":
       return [<LicencePanel key="lic" scope={scope} />, <LeavePanel key="leave" scope={scope} />];
     case "hmo-rep":

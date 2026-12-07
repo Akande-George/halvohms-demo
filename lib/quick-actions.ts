@@ -25,6 +25,7 @@ import {
   CalendarRange,
   FileClock,
   IdCard,
+  UserCog,
 } from "lucide-react";
 import type { RoleId } from "@/lib/types";
 
@@ -59,6 +60,8 @@ const A = {
   licences: { label: "Licences", description: "Expired and expiring", href: "/hr?tab=licences", icon: IdCard, tone: "danger", ready: true },
   roster: { label: "Roster", description: "Shifts and on-call", href: "/roster", icon: CalendarRange, tone: "violet", ready: true },
   facility: { label: "Add a facility", description: "A sub hospital or clinic", href: "/admin/facilities", icon: Building2, tone: "brand", ready: true },
+  addStaff: { label: "Add staff member", description: "Give them a role and facilities", href: "/admin/users?add=1", icon: UserPlus, tone: "brand", ready: true },
+  users: { label: "Users and roles", description: "Change access, two-factor", href: "/admin/users", icon: UserCog, tone: "violet", ready: true },
   audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: true },
 } satisfies Record<string, QuickAction>;
 
@@ -84,8 +87,10 @@ export function quickActionsFor(role: RoleId): QuickAction[] {
       return [A.register, A.book, A.findPatient];
     case "cashier":
       return [A.payment, A.claim, A.findPatient];
+    case "administrator":
+      return [A.addStaff, A.users, A.licences];
     case "hr-officer":
-      return [A.leave, A.licences, A.roster];
+      return [A.addStaff, A.leave, A.licences, A.roster];
     case "hmo-rep":
       return [A.reviewClaims, A.preAuth];
     case "store-officer":

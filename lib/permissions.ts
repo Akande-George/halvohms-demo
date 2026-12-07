@@ -225,12 +225,21 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     leave: VC,
   },
 
+  // Adds staff and gives them a role and facilities. Sees no patient or money data (minimum access).
+  administrator: {
+    dashboard: V,
+    users: VCU,
+    hr: V,
+    leave: VC,
+  },
+
   "hr-officer": {
     dashboard: V,
     hr: ALL,
     leave: VCUA,
     roster: VCUA,
-    users: V,
+    // HR can add staff and assign roles too
+    users: VCU,
     reports: ["view", "export"],
   },
 
@@ -282,6 +291,7 @@ export function visibleResources(role: RoleId): Resource[] {
 export const ROLE_LABELS: Record<RoleId, string> = {
   "group-super-admin": "Group super admin",
   "facility-admin": "Facility admin",
+  administrator: "Administrator",
   doctor: "Doctor",
   specialist: "Specialist",
   nurse: "Nurse",
@@ -331,6 +341,28 @@ export const REGULATOR_NAME: Record<Regulator, string> = {
 
 export function requiresTwoFactor(role: RoleId): boolean {
   return CLINICAL_ROLES.includes(role);
+}
+
+/**
+ * Roles that give other people access. Each can only hand out roles below
+ * it, so nobody can promote themselves or a friend above their own level:
+ *   group super admin → anything
+ *   facility admin    → anything except group super admin and facility admin
+ *   administrator, HR → anything except the four access-managing roles
+ */
+export const ACCESS_ROLES: RoleId[] = ["group-super-admin", "facility-admin", "administrator", "hr-officer"];
+
+export function canGrantRole(granter: RoleId, role: RoleId): boolean {
+  if (role === "hmo-rep") return false; // HMO reps are set up with their HMO
+  if (granter === "group-super-admin") return true;
+  if (granter === "facility-admin") return role !== "group-super-admin" && role !== "facility-admin";
+  if (granter === "administrator" || granter === "hr-officer") return !ACCESS_ROLES.includes(role);
+  return false;
+}
+
+/** Clinicians and anyone who manages access must use two-factor sign-in. */
+export function needsTwoFactor(role: RoleId): boolean {
+  return requiresTwoFactor(role) || ACCESS_ROLES.includes(role);
 }
 
 /** Only the group super admin can pick "All facilities" in the switcher. */

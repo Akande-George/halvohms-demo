@@ -46,7 +46,7 @@ check("no negative stock", seed.stockBatches.every((b) => b.quantity >= 0));
 
 // ─── 2. One patient through the hospital ────────────────────────────────
 const users = D.getDemoUsers();
-check("a demo user for every role", users.length === 16, `${users.length}`);
+check("a demo user for every role", users.length === 17, `${users.length}`);
 const signIn = (role: string) => {
   D.signInAs(users.find((u) => u.role === role)!.id);
   if (D.getSession()!.activeFacility === "all") D.setActiveFacility("fac-ilr");
@@ -1224,6 +1224,60 @@ D.resetDemoData();
   blocked("a pharmacist cannot open the maternity board", () => D.getMaternityBoard("all"));
   blocked("a pharmacist cannot record a vaccine", () => D.recordImmunization(baby.id, { scheduleDoseId: "opv-0", given: false, reason: "Testing the rule" }));
   check("storage still fits in the browser after a birth", storageKb() < 4_000, `${storageKb()} KB`);
+}
+signIn("doctor");
+
+// ─── Adding staff and giving roles: administrator, HR and admins ────────
+D.resetDemoData();
+{
+  const inAYear = lagosDate(new Date(Date.now() + 365 * 86_400_000));
+  const base = { gender: "female" as const, phone: "0803 555 0101", hireDate: lagosDate(), facilityIds: ["fac-ilr"], twoFactorEnabled: true };
+  const admin = buildSeed().practitioners.find((p) => p.role === "administrator");
+  check("the seed has an administrator with two-factor on", !!admin && admin.twoFactorEnabled && admin.facilityIds.length === 3, admin?.title);
+
+  signIn("administrator");
+  const desk = D.getUserDesk();
+  check("the administrator can add staff", desk.can.add);
+  check("the administrator cannot hand out admin, administrator or HR roles", !desk.grantableRoles.some((r) => ["group-super-admin", "facility-admin", "administrator", "hr-officer", "hmo-rep"].includes(r)) && desk.grantableRoles.includes("nurse"), desk.grantableRoles.join(", "));
+  blocked("the administrator cannot open patient records (minimum access)", () => D.getPatients());
+  blocked("a nurse needs an NMCN licence", () => D.addStaffMember({ ...base, given: "Hauwa", family: "Danjuma", email: "hauwa.danjuma@example.ng", role: "nurse", title: "Staff nurse" }));
+  blocked("an expired licence is refused", () => D.addStaffMember({ ...base, given: "Hauwa", family: "Danjuma", email: "hauwa.danjuma@example.ng", role: "nurse", title: "Staff nurse", licenceNumber: "RN 445566", licenceExpiry: "2024-01-31" }));
+  blocked("a nurse must have two-factor sign-in", () => D.addStaffMember({ ...base, twoFactorEnabled: false, given: "Hauwa", family: "Danjuma", email: "hauwa.danjuma@example.ng", role: "nurse", title: "Staff nurse", licenceNumber: "RN 445566", licenceExpiry: inAYear }));
+  const nurse = D.addStaffMember({ ...base, prefix: "Miss", given: "Hauwa", family: "Danjuma", email: "Hauwa.Danjuma@example.ng", role: "nurse", title: "Staff nurse", licenceNumber: "rn 445566", licenceExpiry: inAYear });
+  check("a new nurse gets the next staff number and her licence", /^[A-Z]+-\d{4}$/.test(nurse.staffNumber) && nurse.licence?.regulator === "NMCN" && nurse.licence.number === "RN 445566", nurse.staffNumber);
+  check("she appears in users and roles", D.getUserDesk().rows.some((r) => r.id === nurse.id && r.role === "nurse"));
+  blocked("the same email cannot be added twice", () => D.addStaffMember({ ...base, given: "Hauwa", family: "Danjuma", email: "hauwa.danjuma@example.ng", role: "cashier", title: "Cashier" }));
+  blocked("the same licence cannot be added twice", () => D.addStaffMember({ ...base, given: "Rahmat", family: "Bello", email: "rahmat.bello@example.ng", role: "nurse", title: "Staff nurse", licenceNumber: "RN 445566", licenceExpiry: inAYear }));
+  blocked("the administrator cannot make a facility admin", () => D.addStaffMember({ ...base, given: "Rahmat", family: "Bello", email: "rahmat.bello@example.ng", role: "facility-admin", title: "Hospital administrator" }));
+  blocked("the administrator cannot make another administrator", () => D.addStaffMember({ ...base, given: "Rahmat", family: "Bello", email: "rahmat.bello@example.ng", role: "administrator", title: "Systems administrator" }));
+  check("the administrator cannot change a facility admin's access", !!D.getUserDesk().rows.find((r) => r.role === "facility-admin")?.locked);
+  const porter = D.addStaffMember({ ...base, gender: "male", given: "Yakubu", family: "Musa", email: "yakubu.musa@example.ng", role: "porter", title: "Porter", twoFactorEnabled: false });
+  check("a porter needs no licence or two-factor", !porter.licence && !porter.twoFactorEnabled);
+
+  signIn("hr-officer");
+  check("HR can add staff too", D.getUserDesk().can.add);
+  const cashier = D.addStaffMember({ ...base, given: "Ronke", family: "Alabi", email: "ronke.alabi@example.ng", role: "cashier", title: "Cashier" });
+  check("HR adds a cashier", cashier.role === "cashier");
+  blocked("HR cannot make an administrator", () => D.addStaffMember({ ...base, given: "Rahmat", family: "Bello", email: "rahmat.bello@example.ng", role: "administrator", title: "Systems administrator" }));
+  D.updateUserAccess(cashier.id, { role: "front-desk", facilityIds: ["fac-ilr"], twoFactorEnabled: true, reason: "Moved to the records desk" });
+  check("HR can change someone's role", D.getUserDesk().rows.find((r) => r.id === cashier.id)?.role === "front-desk");
+
+  signIn("facility-admin");
+  const sysAdmin = D.addStaffMember({ ...base, gender: "male", given: "Tobi", family: "Fashola", email: "tobi.fashola@example.ng", role: "administrator", title: "IT officer" });
+  check("a facility admin can make an administrator", sysAdmin.role === "administrator");
+  blocked("a facility admin cannot make a group super admin", () => D.addStaffMember({ ...base, given: "Rahmat", family: "Bello", email: "rahmat.bello@example.ng", role: "group-super-admin", title: "Director" }));
+  blocked("a facility admin cannot give access to another facility", () => D.addStaffMember({ ...base, facilityIds: ["fac-lag"], given: "Rahmat", family: "Bello", email: "rahmat.bello@example.ng", role: "cashier", title: "Cashier" }));
+
+  signIn("group-super-admin");
+  const fa = D.addStaffMember({ ...base, facilityIds: ["fac-ofa"], given: "Rahmat", family: "Bello", email: "rahmat.bello@example.ng", role: "facility-admin", title: "Clinic manager" });
+  check("the group super admin can make a facility admin", fa.role === "facility-admin");
+  check("adding staff is in the audit log", D.getAuditEvents().some((e) => e.resourceType === "Practitioner" && e.resourceId === nurse.id && e.action === "create"));
+
+  signIn("cashier");
+  blocked("a cashier cannot add staff", () => D.addStaffMember({ ...base, given: "Ada", family: "Obi", email: "ada.obi@example.ng", role: "porter", title: "Porter", twoFactorEnabled: false }));
+  // The new nurse can sign in and work at once
+  D.signInAs(nurse.id);
+  check("the new nurse can sign in and see patients", D.getPatients().length > 0);
 }
 signIn("doctor");
 

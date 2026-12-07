@@ -463,6 +463,24 @@ Features being added, phase by phase:
 3. Open Immunisation, pick the 7-week-old baby and record Penta 1 with batch PEN4821B. Try an expiry date in the past to see the refusal.
 4. Sign in as the pharmacist: neither Maternity nor Immunisation is in the menu.
 
+## Administrator role and adding staff (done, 2026-12-07)
+
+- **New role, Administrator** (Mr Olawale Akintola, systems administrator, all three facilities). Adds staff, gives them a role and facilities, and turns on two-factor sign-in. Following the minimum-access rule, an Administrator cannot open patients, bills or claims. Their dashboard shows licence alerts and an "Add staff member" shortcut.
+- **Add staff member** (Users and roles page, top right) asks for: name, sex, phone, work email, role, job title, start date, facilities and department. Clinical roles also need their practising licence (number and expiry) from the right regulator: MDCN, NMCN, PCN, MLSCN or RRBN. The new person gets the next staff number (for example MDH-0042) and can sign in at once.
+- **Who can add staff and change roles**: the group super admin, facility admins, Administrators and HR officers. HR used to be able to look at users only. Each can only hand out roles below their own, so nobody can promote themselves:
+  - group super admin: any role
+  - facility admin: any role except group super admin and facility admin
+  - Administrator and HR officer: any role except the four that manage access (group super admin, facility admin, Administrator, HR officer)
+- **Rules**: an expired licence is refused, and so is an email or licence number already on file. Two-factor sign-in is required for clinical staff and for anyone who manages access. A facility admin can only give access to their own facility. Every new staff member is written to the audit log.
+- The menu section "Group admin" is now called "Administration", because HR and Administrators use it too.
+
+**Test by hand**
+
+1. Pick "Administrator" in the role picker, then press "Add staff member" on the dashboard. Add a nurse at Ilorin and leave the licence empty: the form says what is missing. Add licence RN 445566 with an expiry next year and save. She appears in the list with a new staff number.
+2. Open the Role box again: Facility admin, Administrator and HR officer are not offered.
+3. Sign in as the facility admin: you can now make someone an Administrator, but not a facility admin.
+4. Sign in as the HR officer: "Add staff member" is there too.
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

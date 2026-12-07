@@ -85,6 +85,8 @@ export function tilesFor(role: RoleId, s: DashboardStats): Tile[] {
         outstanding,
         { label: "Draft claims", value: n(s.claimsByStatus.draft), hint: "Not yet sent to the HMO", icon: FileWarning, tone: attention(s.claimsByStatus.draft, "info") },
       ];
+    case "administrator":
+      return [licences];
     case "hr-officer":
       return [licences, leave];
     case "hmo-rep":

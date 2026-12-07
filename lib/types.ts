@@ -168,6 +168,7 @@ export interface Bed extends BaseRecord {
 export type RoleId =
   | "group-super-admin"
   | "facility-admin"
+  | "administrator"
   | "doctor"
   | "specialist"
   | "nurse"

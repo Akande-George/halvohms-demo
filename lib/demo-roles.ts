@@ -5,7 +5,7 @@
 import type { RoleId } from "@/lib/types";
 
 export const ROLE_GROUPS: { label: string; roles: RoleId[] }[] = [
-  { label: "Management", roles: ["group-super-admin", "facility-admin", "hr-officer"] },
+  { label: "Management", roles: ["group-super-admin", "facility-admin", "administrator", "hr-officer"] },
   { label: "Clinical", roles: ["doctor", "specialist", "nurse", "theatre-coordinator"] },
   { label: "Diagnostics and pharmacy", roles: ["lab-scientist", "radiographer", "pharmacist"] },
   { label: "Front office and finance", roles: ["front-desk", "cashier", "store-officer"] },
@@ -15,6 +15,7 @@ export const ROLE_GROUPS: { label: string; roles: RoleId[] }[] = [
 export const ROLE_TRY: Record<RoleId, string> = {
   "group-super-admin": "See all three facilities at once, compare them, add a sub hospital and read the audit log.",
   "facility-admin": "Run one hospital: staff, beds, prices, stock and claims.",
+  administrator: "Add new staff, give them a role and facilities, and turn on two-factor sign-in.",
   doctor: "Call patients from the queue, write SOAP notes, diagnose with ICD-10, order tests and prescribe.",
   specialist: "Review referrals, plan surgery and see results across the patient's visits.",
   nurse: "Triage the queue, record vitals, give ward medicines and write nursing notes.",
@@ -23,7 +24,7 @@ export const ROLE_TRY: Record<RoleId, string> = {
   radiographer: "Work the imaging list and write reports ready for PACS.",
   "front-desk": "Register patients with the duplicate check, book appointments and check people in.",
   cashier: "Take full or part payments, print receipts and chase balances.",
-  "hr-officer": "Approve leave, track attendance and watch licence expiry dates.",
+  "hr-officer": "Add staff, approve leave, track attendance and watch licence expiry dates.",
   "hmo-rep": "Review pre-authorisations and claims for your own enrollees only.",
   "store-officer": "Raise purchase orders, receive stock and move it between facilities.",
   "theatre-coordinator": "Manage the theatre list, team and pre-op checklists.",

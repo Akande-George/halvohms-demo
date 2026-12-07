@@ -421,12 +421,34 @@ export type OnCallInput = z.input<typeof onCallSchema>;
 
 /** Group or facility admin changes what a staff member can do. A reason is always kept. */
 export const userAccessSchema = z.object({
-  role: z.enum(["group-super-admin", "facility-admin", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "cleaner", "porter"]),
+  role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "cleaner", "porter"]),
   facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
   twoFactorEnabled: z.boolean(),
   reason: z.string().max(300).transform(oneLine).pipe(z.string().min(5, "Say why access is changing (at least 5 characters)")),
 });
 export type UserAccessInput = z.input<typeof userAccessSchema>;
+
+/** Blank optional text boxes arrive as "", so treat them as not filled in. */
+const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+
+/** Add a new staff member and give them a role. The data layer checks who may give which role. */
+export const newStaffSchema = z.object({
+  prefix: z.preprocess(blankToUndefined, z.string().trim().max(12).optional()),
+  given: requiredText("First name", 60),
+  family: requiredText("Surname", 60),
+  gender: z.enum(["female", "male"], { error: "Choose female or male" }),
+  phone: phoneSchema,
+  email: z.email("Enter a valid email address"),
+  role: userAccessSchema.shape.role,
+  title: requiredText("Job title", 120),
+  facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
+  departmentId: z.preprocess(blankToUndefined, z.string().optional()),
+  hireDate: isoDate,
+  licenceNumber: z.preprocess(blankToUndefined, z.string().trim().min(4, "Enter the full licence number").max(40).optional()),
+  licenceExpiry: z.preprocess(blankToUndefined, isoDate.optional()),
+  twoFactorEnabled: z.boolean(),
+});
+export type NewStaffInput = z.input<typeof newStaffSchema>;
 
 /** A radiology report: what was seen, and what it means. */
 export const imagingReportSchema = z.object({

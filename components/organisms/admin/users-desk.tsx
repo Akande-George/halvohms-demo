@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, Lock, ShieldCheck, UserCog, Users } from "lucide-react";
+import { KeyRound, Lock, ShieldCheck, UserCog, UserPlus, Users } from "lucide-react";
 import { getRoleMatrix, getUserDesk, type UserRow } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { ROLE_LABELS } from "@/lib/permissions";
@@ -22,19 +22,34 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AccessDialog } from "./access-dialog";
+import { AddStaffDialog } from "./add-staff-dialog";
 import { RoleMatrix } from "./role-matrix";
 
 /** Who can sign in, as what, where; and what each role may do. */
-export function UsersDesk({ initialTab }: { initialTab?: string }) {
+export function UsersDesk({ initialTab, openAdd }: { initialTab?: string; openAdd?: boolean }) {
   const { data, error } = useData(() => getUserDesk(), []);
   const { data: matrix } = useData(() => getRoleMatrix(), []);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [editing, setEditing] = useState<UserRow | null>(null);
   const [saved, setSaved] = useState("");
+  // The dashboard's "Add staff member" link opens the form straight away
+  const [adding, setAdding] = useState(!!openAdd);
 
   if (error) return <ErrorState error={error} />;
-  const header = <PageHeader title="Users and roles" description="Every staff member is a user. Change what they can do and where, and see what each role allows." />;
+  const header = (
+    <PageHeader
+      title="Users and roles"
+      description="Every staff member is a user. Add new staff, change what they can do and where, and see what each role allows."
+      actions={
+        data?.can.add && (
+          <Button onClick={() => setAdding(true)}>
+            <UserPlus aria-hidden /> Add staff member
+          </Button>
+        )
+      }
+    />
+  );
   if (!data || !matrix) {
     return (
       <>
@@ -62,7 +77,7 @@ export function UsersDesk({ initialTab }: { initialTab?: string }) {
       <div className="space-y-5">
         {saved && (
           <p role="status" className="rounded-xl bg-success-tint px-4 py-3 text-sm text-success-foreground">
-            Access for {saved} was changed and logged.
+            {saved}
           </p>
         )}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -154,7 +169,16 @@ export function UsersDesk({ initialTab }: { initialTab?: string }) {
         onClose={() => setEditing(null)}
         onSaved={(name) => {
           setEditing(null);
-          setSaved(name);
+          setSaved(`Access for ${name} was changed and logged.`);
+        }}
+      />
+      <AddStaffDialog
+        open={adding && data.can.add}
+        desk={data}
+        onClose={() => setAdding(false)}
+        onAdded={(staff) => {
+          setAdding(false);
+          setSaved(`${[staff.name.prefix, staff.name.given, staff.name.family].filter(Boolean).join(" ")} was added as staff number ${staff.staffNumber}. They can sign in now.`);
         }}
       />
     </>
