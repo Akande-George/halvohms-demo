@@ -6,9 +6,9 @@
  * outcome. Cases are never deleted. The log shows patient names only, never
  * clinical notes (minimum access).
  */
-import type { FacilityScope, ID, QualityCase, QualityCaseKind, QualityCaseStatus } from "@/lib/types";
+import type { FacilityScope, ID, Practitioner, QualityCase, QualityCaseKind, QualityCaseStatus } from "@/lib/types";
 import { nowIso } from "@/lib/utils/time";
-import { assertCan, assertFacilityAccess, inFacilities, requireFacility, resolveScope } from "./access";
+import { assertCan, assertFacilityAccess, assertPatientAccess, canAccessPatient, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
@@ -45,11 +45,12 @@ const nameOfStaff = (id?: ID) => {
   return p ? staffName(p) : undefined;
 };
 
-function toRow(c: QualityCase): QualityCaseRow {
+function toRow(c: QualityCase, user: Practitioner): QualityCaseRow {
   const patient = c.patientId ? findRecord("patients", c.patientId) : undefined;
   return {
     qualityCase: c,
-    patientName: patient ? `${patient.name.given} ${patient.name.family}` : undefined,
+    // Name only, and only for patients this user may open
+    patientName: patient && canAccessPatient(user, patient) ? `${patient.name.given} ${patient.name.family}` : undefined,
     departmentName: c.departmentId ? findRecord("departments", c.departmentId)?.name : undefined,
     assigneeName: nameOfStaff(c.assigneeId),
     facilityName: findRecord("facilities", c.facilityId)?.name ?? "",
@@ -59,7 +60,7 @@ function toRow(c: QualityCase): QualityCaseRow {
 
 /** Cases in scope. Open ones first, most serious first, then newest. */
 export function getQualityCases(filter: { scope?: FacilityScope; status?: QualityCaseStatus | "not-closed"; kind?: QualityCaseKind } = {}): QualityCaseRow[] {
-  assertCan("quality", "view");
+  const user = assertCan("quality", "view");
   const ids = resolveScope(filter.scope);
   return activeOnly(listRecords("qualityCases"))
     .filter((c) => inFacilities(c.facilityId, ids))
@@ -71,7 +72,7 @@ export function getQualityCases(filter: { scope?: FacilityScope; status?: Qualit
         SEVERITY_ORDER[a.severity ?? "low"] - SEVERITY_ORDER[b.severity ?? "low"] ||
         b.createdAt.localeCompare(a.createdAt),
     )
-    .map(toRow);
+    .map((c) => toRow(c, user));
 }
 
 function loadCase(id: ID): QualityCase {
@@ -92,7 +93,13 @@ export function openQualityCase(input: QualityCaseInput, facilityId?: ID): Quali
   const user = assertCan("quality", "create");
   const facility = requireFacility(facilityId);
   const data = qualityCaseSchema.parse(input);
-  if (data.patientId && !findRecord("patients", data.patientId)) throw new NotFoundError("Patient", data.patientId);
+  if (data.patientId) {
+    // The patient must be one this officer may open, and registered at this facility
+    const patient = findRecord("patients", data.patientId);
+    if (!patient) throw new NotFoundError("Patient", data.patientId);
+    assertPatientAccess(patient);
+    if (!patient.mrns.some((m) => m.facilityId === facility)) throw new RuleError("Choose a patient registered at this facility.");
+  }
   if (data.departmentId && findRecord("departments", data.departmentId)?.facilityId !== facility) throw new RuleError("Choose a department at this facility.");
   const created = insertRecord(
     "qualityCases",

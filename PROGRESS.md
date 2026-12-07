@@ -581,7 +581,7 @@ Features being added, phase by phase:
 - **New role: Quality control officer** (Mrs Yetunde Balogun, works at all three facilities). Their job is to make sure patients get good, safe care.
   - **How care is going** (`lib/data/quality-metrics.ts`): six measures worked out from records the hospital already keeps, each green, amber or red against a target: patients waiting over an hour, ward medicine doses missed or overdue, inpatients with a NEWS2 warning score of 5 or more, lab results waiting over 24 hours, readmissions within 30 days, and the claim rejection rate. Only counts are shown, never clinical detail.
   - **Incidents and feedback log** (`lib/data/quality.ts`, `QualityCase` type): log a patient safety incident, complaint, compliment or suggestion; assign it to a staff member at that facility; add notes; close it with an outcome. Cases are never deleted, every step is audited, and incidents and complaints need a severity.
-  - **Minimum access:** the quality officer can find a patient by name but has no access to clinical notes, results or prescriptions.
+  - **Minimum access:** the quality officer can find a patient by name but has no access to clinical notes, results or prescriptions. A case can only name a patient registered at that facility, and the warning-score count is a checked, counts-only function (`countRaisedNews2`).
   - New **Quality and safety** page (`/quality`), menu item, dashboard panels and shortcuts. Seeded with 8 cases across the three facilities in every status.
 - **Checks:** new data checks for the theatre team, co-sign scope and every quality rule, and `e2e/quality.spec.ts`. Fixed a timing race in the resident sign-in test. `bash scripts/verify.sh` passes (54 browser runs).
 

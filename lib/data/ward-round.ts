@@ -6,12 +6,12 @@
  *
  * Saving a review and ticking jobs are in ward-round-actions.ts.
  */
-import type { Encounter, ID, Observation, RoundJob, Ward, WardRoundReview } from "@/lib/types";
+import type { Encounter, FacilityScope, ID, Observation, RoundJob, Ward, WardRoundReview } from "@/lib/types";
 import { findLabTest, VITAL_SIGNS } from "@/lib/codes/loinc";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import { news2, type News2Result } from "@/lib/utils/news2";
 import { lagosDate } from "@/lib/utils/time";
-import { assertCan, assertFacilityAccess, resolveScope } from "./access";
+import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError } from "./errors";
 import { patientBrief, type PatientBrief } from "./front-office";
@@ -126,12 +126,16 @@ function scoreFor(encounterId: ID): RoundPatient["news"] {
 }
 
 /**
- * The latest NEWS2 for a stay, with no permission check. For aggregate
- * counts only (the quality dashboard), never shown with clinical detail.
+ * How many current inpatients in scope have a raised NEWS2 (5 or more) and a
+ * high one (7 or more). Counts only, never which patient, for the quality
+ * dashboard. Needs quality view, and only counts the caller's facilities.
  */
-export function latestNews2Score(encounterId: ID): number | undefined {
-  const news = scoreFor(encounterId);
-  return news.measured > 0 ? news.score : undefined;
+export function countRaisedNews2(scope?: FacilityScope): { inpatients: number; raised: number; high: number } {
+  assertCan("quality", "view");
+  const ids = resolveScope(scope);
+  const stays = activeOnly(listRecords("encounters")).filter((e) => e.class === "IMP" && e.hospitalisation && !e.hospitalisation.dischargedAt && inFacilities(e.facilityId, ids));
+  const scores = stays.map((e) => scoreFor(e.id)).filter((n) => n.measured > 0).map((n) => n.score);
+  return { inpatients: stays.length, raised: scores.filter((s) => s >= 5).length, high: scores.filter((s) => s >= 7).length };
 }
 
 /** The ward round is a clinical tool: it needs inpatient access and clinical notes. */

@@ -9,7 +9,7 @@ import type { FacilityScope, QualityCaseKind } from "@/lib/types";
 import { lagosDate } from "@/lib/utils/time";
 import { assertCan, inFacilities, resolveScope } from "./access";
 import { activeOnly, listRecords } from "./records";
-import { latestNews2Score } from "./ward-round";
+import { countRaisedNews2 } from "./ward-round";
 
 export interface QualityMeasure {
   key: string;
@@ -57,10 +57,7 @@ export function getQualityDashboard(scope?: FacilityScope): QualityDashboard {
   const overdue = doses.filter((d) => d.adminStatus === "due" && Date.parse(d.scheduledAt) < now - HOUR).length;
 
   // 3. Deteriorating inpatients: early warning score (NEWS2) of 5 or more
-  const inpatients = encounters.filter((e) => e.class === "IMP" && e.hospitalisation && !e.hospitalisation.dischargedAt);
-  const scores = inpatients.map((e) => latestNews2Score(e.id)).filter((s): s is number => s !== undefined);
-  const raised = scores.filter((s) => s >= 5).length;
-  const high = scores.filter((s) => s >= 7).length;
+  const { inpatients, raised, high } = countRaisedNews2(scope);
 
   // 4. Lab results waiting more than 24 hours to be authorised
   const slowLabs = here(activeOnly(listRecords("serviceRequests"))).filter(
@@ -107,7 +104,7 @@ export function getQualityDashboard(scope?: FacilityScope): QualityDashboard {
       key: "news2",
       label: "Inpatients with a raised warning score",
       value: String(raised),
-      detail: `NEWS2 of 5 or more, ${high} of them 7 or more (urgent review). ${plural(inpatients.length, "inpatient")} in total.`,
+      detail: `NEWS2 of 5 or more, ${high} of them 7 or more (urgent review). ${plural(inpatients, "inpatient")} in total.`,
       tone: high > 0 ? "danger" : raised > 0 ? "warn" : "ok",
     },
     {
