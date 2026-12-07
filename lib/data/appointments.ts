@@ -5,7 +5,7 @@
  * puts the consultation fee on the invoice) → triage → consultation.
  * Walk-ins get an appointment made on the spot so everyone is in one queue.
  */
-import type { Appointment, AppointmentStatus, Encounter, EncounterClass, FacilityScope, ID, Patient, Schedule } from "@/lib/types";
+import type { Appointment, AppointmentStatus, Encounter, EncounterClass, FacilityScope, ID, Patient, RequestPriority, Schedule, ServiceRequest } from "@/lib/types";
 import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -167,6 +167,88 @@ export function walkIn(input: { patientId: ID; practitionerId?: ID; departmentId
 function isMineOrUnclaimed(encounter: Encounter, practitionerId: ID): boolean {
   if (encounter.practitionerId) return encounter.practitionerId === practitionerId;
   return findRecord("practitioners", practitionerId)?.departmentId === encounter.departmentId;
+}
+
+/**
+ * Refer a patient to another department in the same facility (for example,
+ * from general outpatient to obstetrics and gynaecology).
+ *
+ * The patient joins that department's queue today, waiting for its nurses,
+ * with no doctor yet (the department assigns one). A referral record and a
+ * letter are saved, and the department's consultation fee goes on the bill.
+ * The referring visit stays open until its doctor finishes it.
+ * "Immediately (stat)" referrals go to the top of the queue.
+ */
+export function referToDepartment(
+  encounterId: ID,
+  departmentId: ID,
+  reason: string,
+  letter: string,
+  priority: RequestPriority = "routine",
+): { request: ServiceRequest; appointment: Appointment; encounter: Encounter } {
+  const user = assertCan("encounters", "update");
+  const from = findRecord("encounters", encounterId);
+  if (!from) throw new NotFoundError("Encounter", encounterId);
+  const patient = loadPatient(from.patientId);
+  if (from.encounterStatus === "finished" || from.encounterStatus === "cancelled") throw new RuleError("This visit is already closed.");
+  assertDepartmentAt(departmentId, from.facilityId);
+  if (departmentId === from.departmentId) throw new RuleError("Choose a different department to refer to.");
+  if (reason.trim().length < 5) throw new RuleError("Give the reason for referral.");
+  const fromName = findRecord("departments", from.departmentId)?.name ?? "another department";
+  const toName = findRecord("departments", departmentId)!.name;
+
+  const request = insertRecord(
+    "serviceRequests",
+    {
+      resourceType: "ServiceRequest",
+      facilityId: from.facilityId,
+      patientId: patient.id,
+      encounterId,
+      category: "referral",
+      code: { system: "LOCAL", code: "REFER-DEPT", display: `Referral to ${toName}` },
+      priority,
+      stage: "authorised",
+      requesterId: user.id,
+      requestedAt: nowIso(),
+      clinicalNote: reason.trim(),
+      targetDepartmentId: departmentId,
+    },
+    user.id,
+    "sr",
+  );
+  insertRecord(
+    "documents",
+    { resourceType: "DocumentReference", facilityId: from.facilityId, patientId: patient.id, encounterId, title: `Referral letter to ${toName}`, kind: "referral-letter", body: letter },
+    user.id,
+    "doc",
+  );
+
+  // Straight into the department's queue, like a walk-in
+  const start = nowIso();
+  const booked = insertRecord(
+    "appointments",
+    { resourceType: "Appointment", facilityId: from.facilityId, patientId: patient.id, departmentId, start, end: addMinutesIso(start, 15), appointmentStatus: "arrived", reason: `Referred from ${fromName}: ${reason.trim()}` },
+    user.id,
+    "appt",
+  );
+  const encounter = openEncounter(
+    { patientId: patient.id, departmentId, class: priority === "stat" ? "EMER" : "AMB", reason: booked.reason, appointmentId: booked.id, facilityId: from.facilityId },
+    user.id,
+  );
+  const appointment = updateRecord("appointments", booked.id, { appointmentStatus: "checked-in", queueNumber: nextQueueNumber(from.facilityId), encounterId: encounter.id }, user.id);
+  updateRecord("serviceRequests", request.id, { targetEncounterId: encounter.id }, user.id);
+  logAudit({ action: "create", resourceType: "ServiceRequest", resourceId: request.id, patientId: patient.id, facilityId: from.facilityId, summary: `Referred to ${toName}: ${reason.trim()}` });
+  return { request, appointment, encounter };
+}
+
+/** Other clinical departments at this facility a visit can be referred to. */
+export function getDepartmentReferralTargets(encounterId: ID): { id: ID; name: string }[] {
+  assertCan("encounters", "view");
+  const from = findRecord("encounters", encounterId);
+  if (!from) return [];
+  return activeOnly(listRecords("departments"))
+    .filter((d) => d.facilityId === from.facilityId && d.kind === "clinical" && d.id !== from.departmentId)
+    .map((d) => ({ id: d.id, name: d.name }));
 }
 
 export interface QueueEntry {

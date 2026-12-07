@@ -592,6 +592,10 @@ export interface ServiceRequest extends BaseRecord {
   imaging?: ImagingStudyRef;
   /** For referrals: the facility the patient is sent to */
   targetFacilityId?: ID;
+  /** For referrals inside the same facility: the department the patient is sent to */
+  targetDepartmentId?: ID;
+  /** For department referrals: the new visit opened in that department's queue */
+  targetEncounterId?: ID;
   /** Invoice the charge for this order went on */
   invoiceId?: ID;
 }

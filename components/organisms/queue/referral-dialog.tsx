@@ -2,7 +2,7 @@
 
 import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
-import { getReferralTargets, referPatient, staffName } from "@/lib/data";
+import { getDepartmentReferralTargets, getReferralTargets, referPatient, referToDepartment, staffName } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import type { RequestPriority } from "@/lib/types";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
@@ -27,15 +27,26 @@ const PRIORITIES = [
   { value: "stat", label: "Immediately (stat)" },
 ];
 
+const KINDS = [
+  { value: "department", label: "Another department here" },
+  { value: "facility", label: "Another facility in the group" },
+];
+
 /**
- * Refer the patient to another facility in the group. The receiving
- * facility sees it in its referral inbox, the patient gets an MRN there
- * (same MPI id), and a referral letter is saved to their documents.
+ * Refer the patient to another department in this facility, or to another
+ * facility in the group.
+ * - Department: the patient joins that department's queue now, for its nurses.
+ * - Facility: the receiving facility sees it in its referral inbox and the
+ *   patient gets an MRN there (same MPI id).
+ * Either way a referral letter is saved to their documents.
  */
 export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject | null; onClose: () => void }) {
   const { user } = useSession();
   const fromFacility = subject?.facilityId ?? "";
-  const { data: targets = [] } = useData(() => (fromFacility ? getReferralTargets(fromFacility) : []), [fromFacility]);
+  const [kind, setKind] = useState<"department" | "facility">("department");
+  const { data: facilities = [] } = useData(() => (fromFacility ? getReferralTargets(fromFacility) : []), [fromFacility]);
+  const { data: departments = [] } = useData(() => (subject ? getDepartmentReferralTargets(subject.encounterId) : []), [subject?.encounterId]);
+  const targets = kind === "department" ? departments : facilities;
   const [target, setTarget] = useState("");
   const [priority, setPriority] = useState<RequestPriority>("routine");
   const [reason, setReason] = useState("");
@@ -45,6 +56,7 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
   const [sent, setSent] = useState<string>();
 
   function close() {
+    setKind("department");
     setTarget("");
     setPriority("routine");
     setReason("");
@@ -68,14 +80,18 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
       `Dear colleague, please see ${subject.patientName} (${subject.patientAge} years). Reason: ${reason.trim()}. Presenting complaint: ${subject.complaint}. Thank you. ${staffName(user)}.`;
     const ok = await confirm({
       title: "Send this referral?",
-      description: "The receiving facility sees it straight away, with the letter. It becomes part of the record.",
+      description:
+        kind === "department"
+          ? "The patient joins that department's queue now, waiting for its nurses. The letter becomes part of the record."
+          : "The receiving facility sees it straight away, with the letter. It becomes part of the record.",
       confirmLabel: "Send referral",
       kind: "permanent",
-      details: <SummaryList rows={[["Patient", subject.patientName], ["Priority", priority], ["Reason", reason.trim()]]} />,
+      details: <SummaryList rows={[["Patient", subject.patientName], ["To", targets.find((t) => t.id === target)?.name ?? ""], ["Priority", priority], ["Reason", reason.trim()]]} />,
     });
     if (!ok) return;
     try {
-      referPatient(subject.encounterId, target, reason.trim(), body, priority);
+      if (kind === "department") referToDepartment(subject.encounterId, target, reason.trim(), body, priority);
+      else referPatient(subject.encounterId, target, reason.trim(), body, priority);
       setSent(targets.find((t) => t.id === target)?.name);
     } catch (e) {
       setErrors({ form: (e as Error).message });
@@ -90,7 +106,7 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
             <DialogHeader>
               <DialogTitle>Referral sent</DialogTitle>
               <DialogDescription>
-                {subject?.patientName} now appears in the referral inbox at {sent}. The letter is saved in their documents.
+                {kind === "department" ? `${subject?.patientName} is now in the ${sent} queue, waiting for the nurses.` : `${subject?.patientName} now appears in the referral inbox at ${sent}.`} The letter is saved in their documents.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -100,11 +116,26 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
         ) : (
           <form onSubmit={submit} noValidate className="space-y-4">
             <DialogHeader>
-              <DialogTitle>Refer to another facility</DialogTitle>
-              <DialogDescription>{subject?.patientName} keeps one MPI id; the receiving facility gives them a record number.</DialogDescription>
+              <DialogTitle>Refer the patient</DialogTitle>
+              <DialogDescription>
+                {kind === "department"
+                  ? `${subject?.patientName} joins the other department's queue today; its nurses and doctors take over from there.`
+                  : `${subject?.patientName} keeps one MPI id; the receiving facility gives them a record number.`}
+              </DialogDescription>
             </DialogHeader>
+            <FormField id="refer-kind" label="Send to">
+              <ChoiceSelect
+                id="refer-kind"
+                value={kind}
+                onChange={(v) => {
+                  setKind(v as "department" | "facility");
+                  setTarget("");
+                }}
+                options={KINDS}
+              />
+            </FormField>
             <div className="grid gap-3 sm:grid-cols-2">
-              <FormField id="refer-target" label="Refer to" error={errors.target}>
+              <FormField id="refer-target" label={kind === "department" ? "Department" : "Facility"} error={errors.target}>
                 <ChoiceSelect id="refer-target" value={target} onChange={setTarget} invalid={!!errors.target} options={targets.map((t) => ({ value: t.id, label: t.name }))} />
               </FormField>
               <FormField id="refer-priority" label="How soon">

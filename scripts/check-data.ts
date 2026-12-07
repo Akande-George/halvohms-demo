@@ -196,6 +196,16 @@ D.signInAs(doc.id);
 D.startConsultation(walk.encounter.id);
 check("the doctor calls the patient in", card()?.stage === "with-doctor");
 D.referPatient(walk.encounter.id, "fac-lag", "Needs cardiology review", "Dear colleague, please review.", "urgent");
+// Referral to another department in the same facility
+const deptTargets = D.getDepartmentReferralTargets(walk.encounter.id);
+check("department referral lists the other clinical departments here, not this one", deptTargets.length > 0 && !deptTargets.some((d) => d.id === walk.encounter.departmentId));
+blocked("cannot refer to the same department", () => D.referToDepartment(walk.encounter.id, walk.encounter.departmentId, "Same clinic again", "Letter"));
+const obgDept = deptTargets.find((d) => d.name.startsWith("Obstetrics"))!;
+const internal = D.referToDepartment(walk.encounter.id, obgDept.id, "Raised BP in pregnancy, needs obstetric review", "Dear colleague, please review.", "urgent");
+const referredCard = D.getQueueBoard().find((c) => c.encounter.id === internal.encounter.id);
+check("the referred patient joins the other department's queue, waiting for the nurses, no doctor yet", referredCard?.stage === "waiting" && referredCard.departmentName === obgDept.name && !referredCard.encounter.practitionerId, referredCard?.appointment.reason);
+check("the department referral is recorded with its letter", internal.request.targetDepartmentId === obgDept.id && D.getPatientChart(visitor.id).documents.some((d) => d.title === `Referral letter to ${obgDept.name}`));
+check("the department referral does not appear in a facility referral inbox", !D.getReferralInbox().some((r) => r.referral.id === internal.request.id));
 D.finishEncounter(walk.encounter.id);
 check("finished visit leaves the queue and the appointment is seen", !card() && D.getAppointments({ patientId: visitor.id }).some((a) => a.id === walk.appointment.id && a.appointmentStatus === "fulfilled"));
 
