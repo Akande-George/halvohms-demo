@@ -1063,6 +1063,8 @@ D.resetDemoData();
   signIn("nurse");
   const cannulaBefore = D.getSupplyOptions("fac-ilr").find((o) => o.itemId === "item-cannula-20")!.inStock;
   D.chargeSupplies(visitId, [{ itemId: "item-cannula-20", quantity: 1 }, { itemId: "item-giving-set", quantity: 1 }]);
+  // The nurse works at Ilorin only: another facility's supplies are off limits
+  blocked("a nurse cannot read another facility's supply list", () => D.getSupplyOptions("fac-ofa"));
   check("supplies used come out of stock", D.getSupplyOptions("fac-ilr").find((o) => o.itemId === "item-cannula-20")!.inStock === cannulaBefore - 1);
   const used = D.getSuppliesUsed(visitId);
   check("supplies used go on the bill, paid by NHIA", used.length === 2 && used.every((l) => l.payer === "insurance"), used.map((l) => `${l.description} ${l.unitPriceKobo}`).join(", "));

@@ -11,7 +11,7 @@ import { allDrugs, findDrug } from "./catalogue";
 import { can } from "@/lib/permissions";
 import { nairaToKobo } from "@/lib/utils/money";
 import { lagosDate } from "@/lib/utils/time";
-import { assertCan, resolveScope } from "./access";
+import { assertCan, assertFacilityAccess, assertPatientAccess, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { activeTariff, priceFor } from "./billing";
 import { onFormulary, tariffPrice } from "./billing-math";
@@ -164,7 +164,11 @@ export interface FormularyStatus {
 
 /** What the prescriber should know about a drug for this patient: stocked here, and paid for by their scheme? */
 export function getFormularyStatus(patientId: ID, drugId: ID, facilityId: ID): FormularyStatus {
-  requireUser();
+  // Shows the patient's insurance, so the user must be allowed to open this patient
+  const patient = findRecord("patients", patientId);
+  if (!patient) throw new NotFoundError("Patient", patientId);
+  const user = assertPatientAccess(patient);
+  assertFacilityAccess(user, facilityId, "That facility");
   const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === patientId && c.coverageStatus === "active");
   const tariff = coverage ? activeTariff(coverage.payerId) : undefined;
   return {

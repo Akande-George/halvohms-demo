@@ -26,7 +26,8 @@ export interface SupplyOption {
 
 /** Supplies that can be charged at this facility, with today's stock. */
 export function getSupplyOptions(facilityId: ID): SupplyOption[] {
-  assertCan("encounters", "view");
+  const user = assertCan("encounters", "view");
+  assertFacilityAccess(user, facilityId, "That facility");
   return BILLABLE_SUPPLIES.flatMap((s) => {
     const item = findInventoryItem(s.itemId);
     const price = priceFor(facilityId, s.code);
@@ -37,7 +38,9 @@ export function getSupplyOptions(facilityId: ID): SupplyOption[] {
 
 /** Supplies already charged on this visit or admission. */
 export function getSuppliesUsed(encounterId: ID): InvoiceLine[] {
-  assertCan("encounters", "view");
+  const user = assertCan("encounters", "view");
+  // Only for visits at a facility the user works at
+  assertFacilityAccess(user, loadEncounter(encounterId).facilityId, "This visit");
   return listRecords("invoices")
     .filter((i) => i.encounterId === encounterId && i.invoiceStatus !== "void")
     .flatMap((i) => i.lines.filter((l) => l.category === "consumable"));
