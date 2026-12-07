@@ -7,7 +7,7 @@
  */
 import type { Appointment, AppointmentStatus, Encounter, EncounterClass, FacilityScope, ID, Patient, RequestPriority, Schedule, ServiceRequest } from "@/lib/types";
 import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
-import { assertCan, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
+import { allowedFacilityIds, assertCan, assertFacilityAccess, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { openEncounter } from "./encounters";
 import { ensureMrnAt } from "./patients";
@@ -189,6 +189,8 @@ export function referToDepartment(
   const user = assertCan("encounters", "update");
   const from = findRecord("encounters", encounterId);
   if (!from) throw new NotFoundError("Encounter", encounterId);
+  // Only staff working at this visit's facility can refer from it
+  assertFacilityAccess(user, from.facilityId, "This visit");
   const patient = loadPatient(from.patientId);
   if (from.encounterStatus === "finished" || from.encounterStatus === "cancelled") throw new RuleError("This visit is already closed.");
   assertDepartmentAt(departmentId, from.facilityId);
@@ -243,9 +245,9 @@ export function referToDepartment(
 
 /** Other clinical departments at this facility a visit can be referred to. */
 export function getDepartmentReferralTargets(encounterId: ID): { id: ID; name: string }[] {
-  assertCan("encounters", "view");
+  const user = assertCan("encounters", "view");
   const from = findRecord("encounters", encounterId);
-  if (!from) return [];
+  if (!from || !allowedFacilityIds(user).includes(from.facilityId)) return [];
   return activeOnly(listRecords("departments"))
     .filter((d) => d.facilityId === from.facilityId && d.kind === "clinical" && d.id !== from.departmentId)
     .map((d) => ({ id: d.id, name: d.name }));

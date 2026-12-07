@@ -205,6 +205,14 @@ const internal = D.referToDepartment(walk.encounter.id, obgDept.id, "Raised BP i
 const referredCard = D.getQueueBoard().find((c) => c.encounter.id === internal.encounter.id);
 check("the referred patient joins the other department's queue, waiting for the nurses, no doctor yet", referredCard?.stage === "waiting" && referredCard.departmentName === obgDept.name && !referredCard.encounter.practitionerId, referredCard?.appointment.reason);
 check("the department referral is recorded with its letter", internal.request.targetDepartmentId === obgDept.id && D.getPatientChart(visitor.id).documents.some((d) => d.title === `Referral letter to ${obgDept.name}`));
+{
+  // Facility scope: a Lagos doctor cannot refer from an Ilorin visit
+  const lagosDoc = seed.practitioners.find((p) => p.role === "doctor" && p.employmentStatus === "active" && p.facilityIds.length === 1 && p.facilityIds[0] === "fac-lag")!;
+  D.signInAs(lagosDoc.id);
+  blocked("a doctor at another facility cannot refer from this visit", () => D.referToDepartment(walk.encounter.id, obgDept.id, "Not my patient here", "Letter"));
+  check("a doctor at another facility sees no departments to refer to", D.getDepartmentReferralTargets(walk.encounter.id).length === 0);
+  D.signInAs(doc.id);
+}
 check("the department referral does not appear in a facility referral inbox", !D.getReferralInbox().some((r) => r.referral.id === internal.request.id));
 D.finishEncounter(walk.encounter.id);
 check("finished visit leaves the queue and the appointment is seen", !card() && D.getAppointments({ patientId: visitor.id }).some((a) => a.id === walk.appointment.id && a.appointmentStatus === "fulfilled"));
