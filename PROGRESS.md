@@ -526,6 +526,7 @@ Features being added, phase by phase:
   - opening a patient on the round and saving a review are both written to the audit log
 - **Seed:** yesterday's consultant round by Dr Chinedu Okafor on the Ilorin male and female medical wards, with jobs (some done). Bed MMW-A1 got worse overnight (NEWS2 went from 1 to 6), and bed MMW-A2 refused a dose overnight.
 - **Also fixed:** the side menu now lights up only the closest match (Ward rounds, not Wards and beds as well).
+- **Security:** opening a ward round needs clinical notes access as well as inpatient access, so a theatre coordinator cannot open it. Each section also checks its own permission (vital signs and NEWS2, doses, lab results, imaging, nursing notes).
 - **Checks:** 20 new data checks (NEWS2 maths, the round contents, saving, permissions, ticking jobs, audit). `bash scripts/verify.sh` passes.
 
 ## All phases done

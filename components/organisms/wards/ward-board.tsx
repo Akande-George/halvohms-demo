@@ -63,11 +63,13 @@ export function WardBoard() {
         title="Wards and beds"
         description={`Bed map for ${where}. Open an occupied bed for the drug chart, nursing notes and discharge.`}
         actions={
-          <Button variant="outline" asChild>
-            <Link href="/wards/round">
-              <ClipboardPen aria-hidden /> Ward rounds
-            </Link>
-          </Button>
+          can(user, "clinical-notes", "view") && (
+            <Button variant="outline" asChild>
+              <Link href="/wards/round">
+                <ClipboardPen aria-hidden /> Ward rounds
+              </Link>
+            </Button>
+          )
         }
       />
 

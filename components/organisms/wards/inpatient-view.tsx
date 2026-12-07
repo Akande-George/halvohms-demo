@@ -94,14 +94,14 @@ export function InpatientView({ encounterId }: { encounterId: string }) {
             <span className="font-semibold">Allergies:</span> {v.allergies.map((a) => `${a.substance} (${a.reaction})`).join("; ")}
           </p>
         )}
-        {(v.can.vitals || v.can.wardRound || v.can.move || v.can.discharge || (v.ward && !v.discharged)) && (
+        {(v.can.vitals || v.can.wardRound || v.can.move || v.can.discharge || (v.ward && v.can.roundView)) && (
           <div className="flex flex-wrap gap-2 border-t pt-3">
             {v.can.vitals && (
               <Button variant="outline" size="sm" onClick={() => setDialog("vitals")}>
                 <HeartPulse aria-hidden /> Take vital signs
               </Button>
             )}
-            {v.ward && !v.discharged && (
+            {v.ward && v.can.roundView && (
               <Button variant="outline" size="sm" asChild>
                 <Link href={`/wards/round/${v.ward.id}`}>
                   <ClipboardPen aria-hidden /> Ward round view

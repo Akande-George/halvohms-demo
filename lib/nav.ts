@@ -66,7 +66,7 @@ export const NAV: NavGroup[] = [
       { label: "Imaging", href: "/imaging", resource: "imaging", icon: ScanLine, ready: true },
       { label: "Pharmacy", href: "/pharmacy", resource: "dispensing", icon: Pill, ready: true },
       { label: "Wards and beds", href: "/wards", resource: "inpatient", icon: BedDouble, ready: true },
-      { label: "Ward rounds", href: "/wards/round", resource: "inpatient", icon: ClipboardPen, ready: true },
+      { label: "Ward rounds", href: "/wards/round", resource: "clinical-notes", icon: ClipboardPen, ready: true },
       { label: "Theatre", href: "/theatre", resource: "theatre", icon: Scissors, ready: true },
       { label: "Maternity", href: "/maternity", resource: "maternity", icon: Baby, ready: true },
       { label: "Immunisation", href: "/immunisations", resource: "immunisations", icon: Syringe, ready: true },

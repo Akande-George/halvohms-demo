@@ -1390,6 +1390,9 @@ D.resetDemoData();
   blocked("only the person who ticked a job can undo it", () => D.setRoundJobDone(review.id, review.jobs[1].id, false));
   signIn("cashier");
   blocked("a cashier cannot open the ward round", () => D.getWardRound("ward-ilr-mmw"));
+  signIn("theatre-coordinator");
+  blocked("a theatre coordinator (no clinical notes) cannot open the ward round", () => D.getWardRound("ward-ilr-mmw"));
+  blocked("a theatre coordinator cannot list ward rounds either", () => D.getWardRoundList("fac-ilr"));
 }
 signIn("doctor");
 

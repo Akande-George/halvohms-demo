@@ -125,11 +125,22 @@ function scoreFor(encounterId: ID): RoundPatient["news"] {
   return { ...now, at: lastAt, previous: previous && previous.measured > 0 ? previous.score : undefined };
 }
 
+/** The ward round is a clinical tool: it needs inpatient access and clinical notes. */
+function assertRoundAccess() {
+  const user = assertCan("inpatient", "view");
+  assertCan("clinical-notes", "view");
+  return user;
+}
+
+/** A NEWS2 result with nothing measured, for roles that may not see vital signs. */
+const HIDDEN_NEWS: RoundPatient["news"] = { ...news2({}), at: undefined, previous: undefined };
+
 const reviewView = (r: WardRoundReview): ReviewView => ({ ...r, leadName: nameOf(r.leadId), teamNames: r.teamIds.map(nameOf).filter(Boolean) });
 
 /** Wards in scope with how far today's round has got, for choosing where to start. */
 export function getWardRoundList(scope?: string): { ward: Ward; facilityName: string; departmentName: string; patients: number; seen: number; highRisk: number }[] {
-  assertCan("inpatient", "view");
+  const user = assertRoundAccess();
+  const seeVitals = can(user, "vitals", "view");
   const ids = resolveScope(scope);
   const today = lagosDate();
   const reviews = activeOnly(listRecords("wardRounds")).filter((r) => r.roundDate === today);
@@ -143,7 +154,7 @@ export function getWardRoundList(scope?: string): { ward: Ward; facilityName: st
         departmentName: findRecord("departments", ward.departmentId)?.name ?? "",
         patients: stays.length,
         seen: stays.filter((e) => reviews.some((r) => r.encounterId === e.id)).length,
-        highRisk: stays.filter((e) => scoreFor(e.id).score >= 5).length,
+        highRisk: seeVitals ? stays.filter((e) => scoreFor(e.id).score >= 5).length : 0,
       };
     })
     .sort((a, b) => b.patients - a.patients || a.ward.name.localeCompare(b.ward.name));
@@ -151,7 +162,7 @@ export function getWardRoundList(scope?: string): { ward: Ward; facilityName: st
 
 /** Everything for the round on one ward. Opening it is audited for each patient. */
 export function getWardRound(wardId: ID): WardRoundView {
-  const user = assertCan("inpatient", "view");
+  const user = assertRoundAccess();
   const ward = findRecord("wards", wardId);
   if (!ward || ward.recordStatus !== "active") throw new NotFoundError("Ward", wardId);
   assertFacilityAccess(user, ward.facilityId, "That ward");
@@ -174,6 +185,9 @@ export function getWardRound(wardId: ID): WardRoundView {
     rx: can(user, "prescriptions", "view"),
     diagnoses: can(user, "diagnoses", "view"),
     notes: can(user, "nursing-notes", "view"),
+    vitals: can(user, "vitals", "view"),
+    doses: can(user, "medication-administration", "view"),
+    imaging: can(user, "imaging", "view"),
   };
 
   const patients = admittedOn(ward.id).map((encounter): RoundPatient => {
@@ -182,7 +196,7 @@ export function getWardRound(wardId: ID): WardRoundView {
     logAudit({ action: "read", resourceType: "Encounter", resourceId: encounter.id, patientId: record.id, facilityId: encounter.facilityId, summary: "Opened on the ward round" });
 
     // Vital sign trend: the last 4 readings of each sign
-    const vitals = vitalsOf(encounter.id);
+    const vitals = see.vitals ? vitalsOf(encounter.id) : [];
     const trend: TrendRow[] = TREND_SIGNS.map(([key, label, unit]) => ({
       label,
       unit,
@@ -194,7 +208,7 @@ export function getWardRound(wardId: ID): WardRoundView {
 
     // Medicines and doses over the last 24 hours
     const rx = see.rx ? allRx.filter((m) => m.encounterId === encounter.id && m.requestStatus === "active") : [];
-    const doses = allDoses.filter((d) => d.encounterId === encounter.id);
+    const doses = see.doses ? allDoses.filter((d) => d.encounterId === encounter.id) : [];
     const recent = doses.filter((d) => d.scheduledAt >= dayAgo && d.scheduledAt <= nowIsoString);
     const isOverdue = (d: (typeof doses)[number]) => d.adminStatus === "due" && Date.parse(d.scheduledAt) < now - OVERDUE_MS;
     const drugName = (id: ID) => {
@@ -215,7 +229,7 @@ export function getWardRound(wardId: ID): WardRoundView {
     }));
     const pending = allOrders
       .filter((r) => r.encounterId === encounter.id && (r.category === "laboratory" || r.category === "imaging") && r.stage !== "authorised" && r.stage !== "cancelled")
-      .filter((r) => see.labs || r.category === "imaging")
+      .filter((r) => (r.category === "laboratory" ? see.labs : see.imaging))
       .map((r) => ({
         name: r.category === "laboratory" ? (findLabTest(r.code.code)?.shortName ?? r.code.display) : r.code.display,
         kind: r.category === "laboratory" ? ("lab" as const) : ("imaging" as const),
@@ -227,7 +241,7 @@ export function getWardRound(wardId: ID): WardRoundView {
     const todayReview = reviews.filter((r) => r.roundDate === today).at(-1);
     const lastReview = reviews.filter((r) => r.roundDate < today).at(-1);
     const openJobs = reviews.flatMap((r) => r.jobs.filter((j) => !j.done).map((job) => ({ reviewId: r.id, job, fromDate: r.roundDate })));
-    const news = scoreFor(encounter.id);
+    const news = see.vitals ? scoreFor(encounter.id) : HIDDEN_NEWS;
     const overdue = doses.filter(isOverdue).length;
     const missed = recent.filter((d) => NOT_GIVEN.includes(d.adminStatus));
     const day = dayOfStay(stay.admittedAt);
@@ -275,7 +289,7 @@ export function getWardRound(wardId: ID): WardRoundView {
           overdue: doses.filter((d) => d.medicationRequestId === m.id && isOverdue(d)).length,
         };
       }),
-      missedDoses: see.rx ? missed.map((d) => ({ drug: drugName(d.medicationRequestId), at: d.scheduledAt, status: d.adminStatus, note: d.note })) : [],
+      missedDoses: see.rx && see.doses ? missed.map((d) => ({ drug: drugName(d.medicationRequestId), at: d.scheduledAt, status: d.adminStatus, note: d.note })) : [],
       results,
       pending,
       notes: see.notes

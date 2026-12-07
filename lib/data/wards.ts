@@ -110,7 +110,7 @@ export interface InpatientView {
   summaryDraft: string;
   /** When this view was read (ms), so the screen can mark doses due or overdue */
   asOf: number;
-  can: { notes: boolean; doses: boolean; schedule: boolean; vitals: boolean; move: boolean; discharge: boolean; wardRound: boolean };
+  can: { notes: boolean; doses: boolean; schedule: boolean; vitals: boolean; move: boolean; discharge: boolean; wardRound: boolean; roundView: boolean };
 }
 
 /** Everything the ward team needs for one admitted (or discharged) patient. Opening it is audited. */
@@ -178,6 +178,8 @@ export function getInpatientView(encounterId: ID): InpatientView {
       move: open && can(user, "inpatient", "update"),
       discharge: open && can(user, "inpatient", "update") && can(user, "clinical-notes", "update"),
       wardRound: open && can(user, "clinical-notes", "update"),
+      // The ward round page itself, which needs clinical notes as well as inpatient access
+      roundView: open && can(user, "clinical-notes", "view"),
     },
   };
 }
