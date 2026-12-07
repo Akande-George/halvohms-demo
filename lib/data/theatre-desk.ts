@@ -11,8 +11,8 @@ import { allowedFacilityIds, assertCan } from "./access";
 import { patientBrief, type PatientBrief } from "./front-office";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { staffName } from "./staff";
-import { cosignStatusText, gradeOf } from "./supervision";
-import { findTheatreClashes, getTheatreSchedule, THEATRES } from "./theatre";
+import { cosignStatusText } from "./supervision";
+import { findTheatreClashes, getTheatreSchedule, teamRolesFor, THEATRES } from "./theatre";
 
 export const TEAM_ROLE_LABEL: Record<TheatreTeamRole, string> = {
   surgeon: "Surgeon",
@@ -55,23 +55,6 @@ export interface TheatreDesk {
 }
 
 const active = (p: Practitioner) => p.recordStatus === "active" && p.employmentStatus === "active";
-
-/**
- * Which theatre roles a staff member can fill. Doctors in training are
- * recognised by job title: house officers and interns join as interns,
- * residents and registrars as residents (and can assist).
- */
-function teamRolesFor(p: Practitioner): TheatreTeamRole[] {
-  if (p.role === "doctor" || p.role === "specialist") {
-    if (p.specialty === "Anaesthesia") return ["anaesthetist"];
-    // Interns by job title; residents by grade. A resident may lead (with an attending's co-signature).
-    if (/house officer|intern/i.test(p.title)) return ["intern"];
-    if (gradeOf(p) === "resident") return ["surgeon", "resident", "assistant"];
-    return ["surgeon", "assistant"];
-  }
-  if (p.role === "nurse" || p.role === "theatre-coordinator") return ["scrub-nurse", "circulating-nurse"];
-  return [];
-}
 
 export function getTheatreDesk(scope: FacilityScope | undefined, date: string): TheatreDesk {
   const user = assertCan("theatre", "view");

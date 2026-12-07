@@ -10,7 +10,7 @@
 import type { CoSignature, DoctorGrade, ID, Practitioner } from "@/lib/types";
 import { findProcedure } from "@/lib/codes/procedures";
 import { nowIso } from "@/lib/utils/time";
-import { assertCan, assertFacilityAccess } from "./access";
+import { allowedFacilityIds, assertCan, assertFacilityAccess } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { activeOnly, findRecord, listRecords, updateRecord } from "./records";
@@ -64,12 +64,14 @@ const staffNameOf = (id: ID) => {
 /** Work waiting for the signed-in attending's co-signature, oldest first. */
 export function getCosignQueue(): CosignItem[] {
   const user = assertCan("cosign", "view");
-  const mine = (c?: CoSignature) => c?.status === "pending" && c.supervisorId === user.id;
+  // Only items at facilities this attending works at
+  const here = new Set(allowedFacilityIds(user));
+  const mine = (c: CoSignature | undefined, facilityId: ID) => c?.status === "pending" && c.supervisorId === user.id && here.has(facilityId);
   const documents: CosignItem[] = activeOnly(listRecords("documents"))
-    .filter((d) => mine(d.cosign))
+    .filter((d) => mine(d.cosign, d.facilityId))
     .map((d) => ({ kind: "discharge-summary", id: d.id, patientId: d.patientId, patientName: patientNameOf(d.patientId), residentName: staffNameOf(d.cosign!.residentId), title: d.title, at: d.createdAt, facilityId: d.facilityId }));
   const operations: CosignItem[] = activeOnly(listRecords("theatreBookings"))
-    .filter((b) => mine(b.cosign) && b.bookingStatus === "scheduled")
+    .filter((b) => mine(b.cosign, b.facilityId) && b.bookingStatus === "scheduled")
     .map((b) => ({ kind: "operation", id: b.id, patientId: b.patientId, patientName: patientNameOf(b.patientId), residentName: staffNameOf(b.cosign!.residentId), title: findProcedure(b.procedureId)?.name ?? "Operation", at: b.scheduledStart, facilityId: b.facilityId }));
   return [...documents, ...operations].sort((a, b) => a.at.localeCompare(b.at));
 }

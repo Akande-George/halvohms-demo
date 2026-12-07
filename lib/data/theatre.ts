@@ -2,7 +2,7 @@
  * Theatre: schedule, surgical team, pre-op and post-op checklists and the
  * operation note. Completing an operation puts the procedure fee on the invoice.
  */
-import type { ChecklistItem, FacilityScope, ID, TheatreBooking, TheatreTeamRole } from "@/lib/types";
+import type { ChecklistItem, FacilityScope, ID, Practitioner, TheatreBooking, TheatreTeamRole } from "@/lib/types";
 import { findProcedure } from "@/lib/codes/procedures";
 import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, inFacilities, requireFacility, resolveScope } from "./access";
@@ -12,6 +12,22 @@ import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { staffName } from "./staff";
 import { cosignFor, gradeOf } from "./supervision";
+
+/**
+ * Which theatre roles a staff member can fill. Interns are recognised by job
+ * title; residents by grade (a resident may lead, with an attending's
+ * co-signature). Anaesthetists by specialty.
+ */
+export function teamRolesFor(p: Practitioner): TheatreTeamRole[] {
+  if (p.role === "doctor" || p.role === "specialist") {
+    if (p.specialty === "Anaesthesia") return ["anaesthetist"];
+    if (/house officer|intern/i.test(p.title)) return ["intern"];
+    if (gradeOf(p) === "resident") return ["surgeon", "resident", "assistant"];
+    return ["surgeon", "assistant"];
+  }
+  if (p.role === "nurse" || p.role === "theatre-coordinator") return ["scrub-nurse", "circulating-nurse"];
+  return [];
+}
 
 export const THEATRES = ["Theatre 1 (general)", "Theatre 2 (obstetric)", "Minor procedures room"];
 
@@ -66,10 +82,17 @@ export function bookTheatre(
     if (procedure.departmentCode.toLowerCase() !== department.code.toLowerCase()) throw new RuleError(`${department.name} does not do ${procedure.name.toLowerCase()}. Choose another department or procedure.`);
   }
   if (!input.team.some((t) => t.role === "surgeon")) throw new RuleError("Add a surgeon to the team.");
-  // When every surgeon on the team is a resident, their supervising attending must co-sign
-  const surgeons = input.team.filter((t) => t.role === "surgeon").map((t) => findRecord("practitioners", t.practitionerId));
-  const leadResident = surgeons.every((p) => p && gradeOf(p) === "resident") ? surgeons[0] : undefined;
-  const cosign = leadResident ? cosignFor(leadResident) : undefined;
+  // Every team member must be real, active, work here and be able to fill their role
+  const members = input.team.map((t) => {
+    const p = findRecord("practitioners", t.practitionerId);
+    if (!p || p.recordStatus !== "active" || p.employmentStatus !== "active" || !p.facilityIds.includes(facility)) throw new RuleError("Every team member must be active staff at this facility.");
+    if (!teamRolesFor(p).includes(t.role)) throw new RuleError(`${staffName(p)} cannot be on the team as ${t.role.replace("-", " ")}.`);
+    return { ...t, practitioner: p };
+  });
+  // No attending surgeon on the team: the lead resident's supervising attending must co-sign
+  const surgeons = members.filter((m) => m.role === "surgeon").map((m) => m.practitioner);
+  const hasAttendingSurgeon = surgeons.some((p) => gradeOf(p) === "attending");
+  const cosign = hasAttendingSurgeon ? undefined : cosignFor(surgeons[0]);
   // The team can be any size, but each person fills only one place on it
   if (new Set(input.team.map((t) => t.practitionerId)).size !== input.team.length) throw new RuleError("One person cannot fill two places on the team.");
   if (procedure.category !== "minor" && !input.team.some((t) => t.role === "anaesthetist")) throw new RuleError("Add an anaesthetist for this procedure.");

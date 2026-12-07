@@ -987,6 +987,8 @@ check("theatre: each department lists only its own procedures", (() => {
   return !!surgery && !!obg && surgery.procedures.some((p) => p.id === "proc-hernia") && !surgery.procedures.some((p) => p.id === "proc-cs") && obg.procedures.some((p) => p.id === "proc-cs");
 })());
 blocked("theatre: a department cannot book another department's procedure", () => D.bookTheatre({ patientId: STORY.KEMI, departmentId: "dep-ilr-obg", procedureId: "proc-hernia", theatreName: "Theatre 2 (obstetric)", scheduledStart: lagosToIso(opDay, "13:00"), team: opTeam }, "fac-ilr"));
+blocked("theatre: a team member must be able to fill their role", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 2 (obstetric)", scheduledStart: lagosToIso(opDay, "16:00"), team: [...opTeam.filter((t) => t.role !== "scrub-nurse"), { practitionerId: surgeonOpt.id, role: "scrub-nurse" }] }, "fac-ilr"));
+blocked("theatre: a made-up team member is refused", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 2 (obstetric)", scheduledStart: lagosToIso(opDay, "16:00"), team: [...opTeam, { practitionerId: "stf-999", role: "assistant" }] }, "fac-ilr"));
 blocked("theatre: one person cannot fill two places on the team", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 2", scheduledStart: lagosToIso(opDay, "13:00"), team: [...opTeam, { practitionerId: surgeonOpt.id, role: "assistant" }] }, "fac-ilr"));
 const opStart = lagosToIso(opDay, "07:00");
 blocked("theatre: a major operation needs an anaesthetist", () => D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-hernia", theatreName: "Theatre 1 (general)", scheduledStart: opStart, team: opTeam.filter((t) => t.role !== "anaesthetist") }, "fac-ilr"));
@@ -1543,6 +1545,20 @@ signIn("doctor");
   check("the resident-led operation is waiting for co-signature", !!pendingOp);
   check("the seeded resident-led operation is the patient's only booked operation", D.getTheatreSchedule({ scope: "fac-ilr", patientId: pendingOp.patientId }).length === 1);
   blocked("a resident cannot co-sign their own operation", () => D.cosignOperation(pendingOp.id));
+  {
+    // Booking: a resident-only lead needs co-signature; an attending surgeon on the team means none is needed
+    signIn("theatre-coordinator");
+    const opts = D.getTheatreTeamOptions("fac-ilr");
+    const anaes = opts.find((o) => o.roles.includes("anaesthetist"))!;
+    const scrub = opts.find((o) => o.roles.includes("scrub-nurse"))!;
+    const attendingSurgeon = opts.find((o) => o.roles.includes("surgeon") && o.id !== resident.id && !o.roles.includes("resident"))!;
+    const day = lagosDate(new Date(Date.now() + 3 * 86_400_000));
+    const residentLed = D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-cs", theatreName: "Theatre 2 (obstetric)", scheduledStart: lagosToIso(day, "08:00"), team: [{ practitionerId: resident.id, role: "surgeon" }, { practitionerId: anaes.id, role: "anaesthetist" }, { practitionerId: scrub.id, role: "scrub-nurse" }] }, "fac-ilr");
+    check("booking with only a resident surgeon needs co-signature", residentLed.cosign?.status === "pending" && residentLed.cosign.supervisorId === attending.id);
+    const withAttending = D.bookTheatre({ patientId: STORY.KEMI, procedureId: "proc-cs", theatreName: "Theatre 2 (obstetric)", scheduledStart: lagosToIso(day, "11:00"), team: [{ practitionerId: resident.id, role: "surgeon" }, { practitionerId: attendingSurgeon.id, role: "surgeon" }, { practitionerId: anaes.id, role: "anaesthetist" }, { practitionerId: scrub.id, role: "scrub-nurse" }] }, "fac-ilr");
+    check("booking with an attending surgeon too needs no co-signature", !withAttending.cosign);
+    D.signInAs(resident.id);
+  }
   check("a resident can lead as surgeon (with co-signature)", D.getTheatreTeamOptions("fac-ilr").find((o) => o.id === resident.id)?.roles.includes("surgeon") === true);
 
   signIn("theatre-coordinator");
