@@ -6,6 +6,7 @@ import { FilePlus2, FileText, ImageIcon, Paperclip, Printer, Stethoscope, Upload
 import { DOCUMENT_KIND_LABEL, markDocumentInError, type PatientChart, type ReportDraftInput } from "@/lib/data";
 import type { DocumentReference } from "@/lib/types";
 import { formatDate } from "@/lib/utils/time";
+import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ReasonDialog } from "@/components/organisms/reason-dialog";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,12 @@ export function DocumentsTab({ chart, canUpload, canWrite }: { chart: PatientCha
                       {file && ` · ${kb(file.sizeBytes)}`}
                     </p>
                     <p className="text-xs text-muted-foreground">{chart.names[doc.createdBy] ?? ""}</p>
+                    {/* A resident's discharge summary shows whether the attending has co-signed it */}
+                    {doc.cosign && (
+                      <StatusBadge tone={doc.cosign.status === "signed" ? "ok" : "warn"} className="mt-1">
+                        {doc.cosign.status === "signed" ? "Co-signed" : "Awaiting co-signature"} by {chart.names[doc.cosign.supervisorId] ?? "the attending"}
+                      </StatusBadge>
+                    )}
                   </div>
                 </div>
                 <p className="line-clamp-2 text-sm text-muted-foreground">{doc.body}</p>
@@ -106,7 +113,8 @@ export function DocumentsTab({ chart, canUpload, canWrite }: { chart: PatientCha
                       <p className="text-sm leading-relaxed whitespace-pre-line text-foreground">{doc.body}</p>
                     </DialogContent>
                   </Dialog>
-                  {!file && (
+                  {/* Not printable until the attending co-signs */}
+                  {!file && doc.cosign?.status !== "pending" && (
                     <Button variant="ghost" size="sm" asChild>
                       <Link href={`/print/documents/${doc.id}`}>
                         <Printer aria-hidden /> Print

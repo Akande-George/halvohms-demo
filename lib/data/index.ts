@@ -46,6 +46,7 @@ export * from "./demo-setup";
 export * from "./patient-index";
 export * from "./front-office";
 export * from "./front-desk-rules";
+export * from "./supervision";
 export * from "./consultation";
 export * from "./laboratory";
 export * from "./pharmacy-board";

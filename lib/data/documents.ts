@@ -173,6 +173,7 @@ export function getPrintableDocument(id: ID): PrintableDocument {
   const clinical = can(user, "encounters");
   // Front desk prints paperwork it filed, never clinical letters (minimum access)
   if (!clinical && !(can(user, "patients", "update") && PAPERWORK_KINDS.includes(doc.kind))) throw new PermissionError("Your role cannot open this document.");
+  if (doc.cosign?.status === "pending") throw new RuleError("This summary was written by a resident and is waiting for the supervising attending to co-sign it. It can be printed once signed.");
   const facility = findRecord("facilities", doc.facilityId);
   if (!facility) throw new NotFoundError("Facility", doc.facilityId);
   const author = findRecord("practitioners", doc.createdBy);

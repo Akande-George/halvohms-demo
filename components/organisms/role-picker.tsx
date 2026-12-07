@@ -109,20 +109,27 @@ export function RolePicker() {
                         LEVEL_ORDER[b.accessLevel ?? "staff"] ||
                       // Outpatient front desk before a departmental one
                       Number(a.deskType === "departmental") -
-                        Number(b.deskType === "departmental"),
+                        Number(b.deskType === "departmental") ||
+                      // Attending doctor before a resident
+                      Number(a.grade === "resident") -
+                        Number(b.grade === "resident"),
                   )
                   .map((person) => (
                     <li key={person.id}>
                       <RoleRow
                         roleLabel={
                           deskLabel(person) ??
-                          levelLabel(role, person.accessLevel)
+                          (person.grade === "resident"
+                            ? "Resident doctor"
+                            : levelLabel(role, person.accessLevel))
                         }
                         blurb={
                           (person.accessLevel &&
                             LEVEL_TRY[`${role}:${person.accessLevel}`]) ||
                           (person.deskType &&
                             LEVEL_TRY[`${role}:${person.deskType}`]) ||
+                          (person.grade === "resident" &&
+                            LEVEL_TRY[`${role}:resident`]) ||
                           ROLE_TRY[role]
                         }
                         person={{

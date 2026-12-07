@@ -564,6 +564,17 @@ Features being added, phase by phase:
 - **Test fix:** the ward round tests compared with fixed job counts that change with the time of day; they now compare with the count on screen.
 - **Checks:** new data checks for every front desk and theatre rule, and `e2e/front-desk-and-theatre.spec.ts`. `bash scripts/verify.sh` passes (39 browser runs).
 
+## Department referrals, attending and resident doctors (done, 2026-12-07)
+
+- **Refer to another department:** the Refer form now asks "Send to: another department here / another facility". A department referral puts the patient straight into that department's queue, waiting for its nurses with no doctor yet, saves a referral record and letter, and adds that department's consultation fee. "Immediately (stat)" goes to the top of the queue. Staff can only refer from visits at their own facility.
+- **Attending and resident doctors** (`grade` and `supervisorId` on the staff record, rules in `lib/data/supervision.ts`):
+  - Every doctor is an attending except Dr Ifeoluwa Adewale (resident, obstetrics and gynaecology, supervised by Dr Folasade Ogunbiyi) and Dr Nasiru Abubakar (intern in surgery, supervised by Dr Yusuf Lawal; interns are supervised like residents). The resident is a new "Resident doctor" sign-in on the role picker.
+  - A resident's **discharge summary** waits for the supervising attending's co-signature and cannot be printed until signed. The chart shows "Awaiting co-signature by …".
+  - An **operation led by a resident** (no attending surgeon on the team) cannot start until the attending co-signs. The theatre list flags it and the attending can co-sign from the operation window.
+  - New **To co-sign** page (`/cosign`, doctors only) lists the work of the residents you supervise. Seeded: tomorrow's caesarean led by the resident, waiting for Dr Ogunbiyi.
+  - The theatre page can open on a date from a link (`/theatre?date=…`).
+- **Checks:** new data checks for referral and every co-signature rule, and `e2e/supervision.spec.ts`. `bash scripts/verify.sh` passes (45 browser runs).
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

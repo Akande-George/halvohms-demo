@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CalendarClock, CheckCheck, ChevronLeft, ChevronRight, ClipboardCheck, Plus, Scissors, Stethoscope, TriangleAlert } from "lucide-react";
 import { getFacility, getTheatreDesk } from "@/lib/data";
@@ -24,7 +25,9 @@ export function TheatreBoard() {
   const { session } = useSession();
   const scope = session?.activeFacility ?? "all";
   const today = lagosDate();
-  const [date, setDate] = useState(today);
+  // Links can open a day directly, e.g. /theatre?date=2026-12-08 from the co-sign list
+  const linked = useSearchParams().get("date");
+  const [date, setDate] = useState(linked && /^\d{4}-\d{2}-\d{2}$/.test(linked) ? linked : today);
   const { data: desk, error } = useData(() => getTheatreDesk(scope, date), [scope, date]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [booking, setBooking] = useState(false);
@@ -135,6 +138,11 @@ export function TheatreBoard() {
                             {b.bookingStatus !== "scheduled" && (
                               <span>
                                 Post-op {r.postDone}/{b.postOpChecklist.length}
+                              </span>
+                            )}
+                            {b.cosign?.status === "pending" && (
+                              <span className="inline-flex items-center gap-1 font-medium text-warning-foreground">
+                                <TriangleAlert aria-hidden className="size-3.5" /> Awaiting co-signature
                               </span>
                             )}
                             {r.clashes.length > 0 && (

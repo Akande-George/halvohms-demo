@@ -11,6 +11,7 @@ import { allowedFacilityIds, assertCan } from "./access";
 import { patientBrief, type PatientBrief } from "./front-office";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { staffName } from "./staff";
+import { cosignStatusText, gradeOf } from "./supervision";
 import { findTheatreClashes, getTheatreSchedule, THEATRES } from "./theatre";
 
 export const TEAM_ROLE_LABEL: Record<TheatreTeamRole, string> = {
@@ -33,6 +34,8 @@ export interface TheatreRow {
   postDone: number;
   /** Team members double-booked at the same time (warnings) */
   clashes: string[];
+  /** "Awaiting co-signature by Dr …" when a resident leads; null otherwise */
+  cosignText: string | null;
   facilityName: string;
 }
 
@@ -61,9 +64,9 @@ const active = (p: Practitioner) => p.recordStatus === "active" && p.employmentS
 function teamRolesFor(p: Practitioner): TheatreTeamRole[] {
   if (p.role === "doctor" || p.role === "specialist") {
     if (p.specialty === "Anaesthesia") return ["anaesthetist"];
-    const title = p.title.toLowerCase();
-    if (title.includes("house officer") || title.includes("intern")) return ["intern"];
-    if (title.includes("resident") || title.includes("registrar")) return ["resident", "assistant"];
+    // Interns by job title; residents by grade. A resident may lead (with an attending's co-signature).
+    if (/house officer|intern/i.test(p.title)) return ["intern"];
+    if (gradeOf(p) === "resident") return ["surgeon", "resident", "assistant"];
     return ["surgeon", "assistant"];
   }
   if (p.role === "nurse" || p.role === "theatre-coordinator") return ["scrub-nurse", "circulating-nurse"];
@@ -91,6 +94,7 @@ export function getTheatreDesk(scope: FacilityScope | undefined, date: string): 
       preDone: booking.preOpChecklist.filter((i) => i.done).length,
       postDone: booking.postOpChecklist.filter((i) => i.done).length,
       clashes: live ? findTheatreClashes(booking, booking.id).filter((c) => !c.includes("already booked")) : [],
+      cosignText: cosignStatusText(booking.cosign),
       facilityName: findRecord("facilities", booking.facilityId)?.name ?? "",
     });
   }

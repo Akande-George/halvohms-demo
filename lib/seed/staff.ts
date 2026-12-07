@@ -154,15 +154,22 @@ function addDepartmentalDesk(ctx: SeedContext): void {
 }
 
 /**
- * A surgical resident and an intern (house officer) at Ilorin, so the
- * theatre team can include doctors in training. Fixed details (no random
- * numbers), so other seeded records stay the same.
+ * Doctors in training at Ilorin, so theatre teams and supervision have
+ * someone to show. Fixed details (no random numbers), so other seeded
+ * records stay the same.
+ * - A resident in obstetrics and gynaecology, supervised by the consultant
+ *   obstetrician (the specialist demo sign-in), and a role-picker sign-in herself.
+ * - An intern (house officer) in surgery, supervised by the consultant surgeon.
+ * Every other doctor is an attending.
  */
 function addDoctorsInTraining(ctx: SeedContext): void {
   const people = [
-    { prefix: "Dr", given: "Ifeoluwa", family: "Adewale", gender: "female" as const, title: "Surgical resident (senior registrar)", phone: "+2348034417821", licence: "MDCN/R/48213", hireDate: "2023-01-09", licenceDays: 210 },
-    { prefix: "Dr", given: "Nasiru", family: "Abubakar", gender: "male" as const, title: "House officer (intern), surgery", phone: "+2349052238146", licence: "MDCN/R/61507", hireDate: "2026-03-02", licenceDays: 300 },
+    { prefix: "Dr", given: "Ifeoluwa", family: "Adewale", gender: "female" as const, title: "Resident doctor (senior registrar), obstetrics and gynaecology", department: "obg", supervisor: "Folasade Ogunbiyi", demo: true, phone: "+2348034417821", licence: "MDCN/R/48213", hireDate: "2023-01-09", licenceDays: 210 },
+    { prefix: "Dr", given: "Nasiru", family: "Abubakar", gender: "male" as const, title: "House officer (intern), surgery", department: "surg", supervisor: "Yusuf Lawal", demo: false, phone: "+2349052238146", licence: "MDCN/R/61507", hireDate: "2026-03-02", licenceDays: 300 },
   ];
+  const byName = (full: string) => ctx.db.practitioners.find((p) => `${p.name.given} ${p.name.family}` === full);
+  // Everyone already seeded as a doctor is an attending
+  for (const p of ctx.db.practitioners) if (p.role === "doctor") p.grade = "attending";
   for (const person of people) {
     const n = ctx.db.practitioners.length + 1;
     ctx.db.practitioners.push({
@@ -177,7 +184,11 @@ function addDoctorsInTraining(ctx: SeedContext): void {
       role: "doctor",
       title: person.title,
       facilityIds: [FAC.ILR],
-      departmentId: dep(FAC.ILR, "surg"),
+      departmentId: dep(FAC.ILR, person.department),
+      grade: "resident",
+      supervisorId: byName(person.supervisor)?.id,
+      // The resident is a second doctor sign-in on the role picker
+      ...(person.demo ? { demoVariant: true } : {}),
       licence: { number: person.licence, regulator: "MDCN", issuedDate: dateFromNow(ctx, person.licenceDays - 365), expiryDate: dateFromNow(ctx, person.licenceDays) },
       twoFactorEnabled: true,
       employmentStatus: "active",

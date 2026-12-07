@@ -48,7 +48,7 @@ check("no negative stock", seed.stockBatches.every((b) => b.quantity >= 0));
 
 // ─── 2. One patient through the hospital ────────────────────────────────
 const users = D.getDemoUsers();
-check("a demo user for every role, plus the Matron, the catering manager and a departmental front desk", users.length === 21 && new Set(users.map((u) => u.role)).size === 18, `${users.length}`);
+check("a demo user for every role, plus the Matron, the catering manager, a departmental front desk and a resident doctor", users.length === 22 && new Set(users.map((u) => u.role)).size === 18, `${users.length}`);
 /** An active doctor at a facility, straight from the seed (front desk no longer sees a doctor list). */
 const doctorAt = (facilityId: string) => seed.practitioners.find((p) => p.role === "doctor" && p.employmentStatus === "active" && p.facilityIds.includes(facilityId))!;
 const signIn = (role: string) => {
@@ -1527,6 +1527,62 @@ D.resetDemoData();
   blocked("an HMO rep cannot see the cafeteria", () => D.getCafeteriaDesk("fac-ilr"));
 }
 signIn("doctor");
+
+// ─── Attending and resident doctors ─────────────────────────────────────
+{
+  D.resetDemoData();
+  const resident = users.find((u) => u.role === "doctor" && u.grade === "resident")!;
+  const attending = seed.practitioners.find((p) => p.id === resident.supervisorId)!;
+  check("the resident sign-in has a supervising attending", !!resident && attending?.role === "specialist" && D.gradeLabel(resident) === "Resident" && D.gradeLabel(attending) === "Attending");
+  check("every other doctor is an attending", seed.practitioners.filter((p) => p.role === "doctor" && p.grade !== "resident").every((p) => D.gradeOf(p) === "attending"));
+
+  // Seeded: tomorrow's caesarean led by the resident waits for the attending
+  D.signInAs(resident.id);
+  check("a resident has nothing to co-sign", D.getCosignQueue().length === 0);
+  const pendingOp = D.getTheatreSchedule({ scope: "fac-ilr" }).find((b) => b.cosign?.status === "pending" && b.cosign.residentId === resident.id)!;
+  check("the resident-led operation is waiting for co-signature", !!pendingOp);
+  check("the seeded resident-led operation is the patient's only booked operation", D.getTheatreSchedule({ scope: "fac-ilr", patientId: pendingOp.patientId }).length === 1);
+  blocked("a resident cannot co-sign their own operation", () => D.cosignOperation(pendingOp.id));
+  check("a resident can lead as surgeon (with co-signature)", D.getTheatreTeamOptions("fac-ilr").find((o) => o.id === resident.id)?.roles.includes("surgeon") === true);
+
+  signIn("theatre-coordinator");
+  pendingOp.preOpChecklist.forEach((_, i) => D.setChecklistItem(pendingOp.id, "pre", i, true));
+  blocked("a resident-led operation cannot start before the attending co-signs", () => D.startOperation(pendingOp.id));
+
+  signIn("doctor");
+  blocked("another attending cannot co-sign for someone else's resident", () => D.cosignOperation(pendingOp.id));
+
+  D.signInAs(attending.id);
+  if (D.getSession()!.activeFacility === "all") D.setActiveFacility("fac-ilr");
+  const queue = D.getCosignQueue();
+  check("the attending's co-sign list shows the resident's operation", queue.some((i) => i.kind === "operation" && i.id === pendingOp.id), `${queue.length} waiting`);
+  D.cosignOperation(pendingOp.id);
+  check("after co-signing it leaves the list and is marked signed", !D.getCosignQueue().some((i) => i.id === pendingOp.id) && D.getTheatreSchedule({ scope: "fac-ilr" }).find((b) => b.id === pendingOp.id)?.cosign?.status === "signed");
+  signIn("theatre-coordinator");
+  D.startOperation(pendingOp.id);
+  check("once co-signed the operation can start", D.getTheatreSchedule({ scope: "fac-ilr" }).find((b) => b.id === pendingOp.id)?.bookingStatus === "in-theatre");
+
+  // A resident's discharge summary waits for co-signature before it can be printed
+  D.signInAs(resident.id);
+  const stay = D.getInpatients("fac-ilr")[0];
+  D.dischargePatient(stay.id, "Admitted with malaria, treated with IV artesunate, now well. Review in GOPD in 1 week.");
+  const summary = D.getPatientChart(stay.patientId).documents.find((d) => d.kind === "discharge-summary" && d.encounterId === stay.id)!;
+  check("a resident's discharge summary waits for co-signature", summary?.cosign?.status === "pending" && summary.cosign.supervisorId === attending.id);
+  blocked("a summary waiting for co-signature cannot be printed", () => D.getPrintableDocument(summary.id));
+  D.signInAs(attending.id);
+  if (D.getSession()!.activeFacility === "all") D.setActiveFacility("fac-ilr");
+  check("the summary is on the attending's co-sign list", D.getCosignQueue().some((i) => i.kind === "discharge-summary" && i.id === summary.id));
+  D.cosignDocument(summary.id);
+  check("once co-signed the summary can be printed", D.getPrintableDocument(summary.id).document.cosign?.status === "signed");
+
+  // An attending's discharge summary needs no co-signature
+  signIn("doctor");
+  const stay2 = D.getInpatients("fac-ilr")[0];
+  D.dischargePatient(stay2.id, "Admitted with pneumonia, treated with IV ceftriaxone, now well. Review in 1 week.");
+  const summary2 = D.getPatientChart(stay2.patientId).documents.find((d) => d.kind === "discharge-summary" && d.encounterId === stay2.id)!;
+  check("an attending's discharge summary needs no co-signature", !!summary2 && !summary2.cosign);
+  check("the co-sign menu is for doctors only", can("doctor", "cosign") && can("specialist", "cosign") && !can("nurse", "cosign") && !can("front-desk", "cosign"));
+}
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────
 blocked("a one-letter hospital code is refused", () => D.setUpDemo({ name: "Lagoon Hospitals", code: "L" }));

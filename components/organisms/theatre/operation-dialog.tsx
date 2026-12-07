@@ -4,7 +4,8 @@ import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/
 import { useState } from "react";
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
-import { cancelOperation, completeOperation, postponeOperation, postponeSchema, setChecklistItem, startOperation, TEAM_ROLE_LABEL, type TheatreRow } from "@/lib/data";
+import { cancelOperation, completeOperation, cosignOperation, postponeOperation, postponeSchema, setChecklistItem, startOperation, TEAM_ROLE_LABEL, type TheatreRow } from "@/lib/data";
+import { useSession } from "@/lib/hooks/use-data";
 import { formatDateTime, formatTime, lagosDate, lagosToIso } from "@/lib/utils/time";
 import { CheckRow } from "@/components/molecules/check-row";
 import { FormField } from "@/components/molecules/form-field";
@@ -22,6 +23,7 @@ import { STATUS } from "./status";
  */
 export function OperationDialog({ row, canUpdate, onClose }: { row: TheatreRow | null; canUpdate: boolean; onClose: () => void }) {
   const [note, setNote] = useState("");
+  const { user } = useSession();
   const confirm = useConfirm();
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -88,6 +90,11 @@ export function OperationDialog({ row, canUpdate, onClose }: { row: TheatreRow |
             </div>
             <div className="rounded-xl border p-4">
               <p className="mb-2 text-xs font-medium text-muted-foreground">Surgical team</p>
+              {row.cosignText && (
+                <p className={b.cosign?.status === "pending" ? "mb-2 text-xs font-medium text-warning-foreground" : "mb-2 text-xs text-muted-foreground"}>
+                  Led by a resident. {row.cosignText}.
+                </p>
+              )}
               <ul className="space-y-1 text-sm">
                 {row.team.map((t) => (
                   <li key={t.practitionerId + t.role} className="flex justify-between gap-2">
@@ -182,7 +189,17 @@ export function OperationDialog({ row, canUpdate, onClose }: { row: TheatreRow |
                   </Button>
                 )}
               </div>
-              {scheduled && <Button onClick={() => run(() => startOperation(b.id))}>Patient in theatre</Button>}
+              {/* A resident-led operation needs the supervising attending's co-signature first */}
+              {scheduled && b.cosign?.status === "pending" && user?.id === b.cosign.supervisorId && (
+                <Button variant="outline" onClick={() => run(() => cosignOperation(b.id))}>
+                  Co-sign
+                </Button>
+              )}
+              {scheduled && (
+                <Button onClick={() => run(() => startOperation(b.id))} disabled={b.cosign?.status === "pending"} title={b.cosign?.status === "pending" ? "Waiting for the attending to co-sign" : undefined}>
+                  Patient in theatre
+                </Button>
+              )}
               {inTheatre && (
                 <Button
                   onClick={async () => {

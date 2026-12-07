@@ -215,6 +215,24 @@ export type AccessLevel = "staff" | "senior" | "head";
  */
 export type FrontDeskType = "outpatient" | "departmental";
 
+/**
+ * Doctors are attending (fully trained, practise on their own) or resident
+ * (in training, supervised). A resident's discharge summaries, and operations
+ * they lead as surgeon, wait for their supervising attending to co-sign.
+ * Interns (house officers) are supervised the same way as residents.
+ */
+export type DoctorGrade = "attending" | "resident";
+
+/** A co-signature an attending owes on a resident's work. */
+export interface CoSignature {
+  /** The attending who must sign */
+  supervisorId: ID;
+  /** The resident whose work it is */
+  residentId: ID;
+  status: "pending" | "signed";
+  signedAt?: ISODateTime;
+}
+
 export interface Practitioner extends BaseRecord {
   resourceType: "Practitioner";
   /** Staff number, e.g. "MDH-0012" */
@@ -238,6 +256,10 @@ export interface Practitioner extends BaseRecord {
   departmentId?: ID;
   /** Front desk officers only. Missing means "outpatient". */
   deskType?: FrontDeskType;
+  /** Doctors only. Missing means "attending"; specialists are always attending. */
+  grade?: DoctorGrade;
+  /** Residents only: the attending who supervises them and co-signs their work */
+  supervisorId?: ID;
   licence?: ProfessionalLicence;
   /** Clinicians must have two-factor sign-in. */
   twoFactorEnabled: boolean;
@@ -534,6 +556,8 @@ export interface DocumentReference extends BaseRecord {
   body: string;
   /** An uploaded file (scan, photo or PDF). The demo keeps it in the browser as a data URL. */
   attachment?: DocumentAttachment;
+  /** Written by a resident: waits for the supervising attending to co-sign before it can be printed */
+  cosign?: CoSignature;
 }
 
 export type DocumentKind = "referral-letter" | "consent-form" | "discharge-summary" | "medical-report" | "sick-note" | "external-result" | "scan" | "other";
@@ -791,6 +815,8 @@ export interface TheatreBooking extends BaseRecord {
   preOpChecklist: ChecklistItem[];
   postOpChecklist: ChecklistItem[];
   operationNote?: string;
+  /** Led by a resident surgeon: the supervising attending co-signs before the operation can start */
+  cosign?: CoSignature;
 }
 
 // ─── Maternal and child health ──────────────────────────────────────────

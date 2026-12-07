@@ -11,6 +11,7 @@ import { postCharge } from "./billing";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { staffName } from "./staff";
+import { cosignFor, gradeOf } from "./supervision";
 
 export const THEATRES = ["Theatre 1 (general)", "Theatre 2 (obstetric)", "Minor procedures room"];
 
@@ -65,6 +66,10 @@ export function bookTheatre(
     if (procedure.departmentCode.toLowerCase() !== department.code.toLowerCase()) throw new RuleError(`${department.name} does not do ${procedure.name.toLowerCase()}. Choose another department or procedure.`);
   }
   if (!input.team.some((t) => t.role === "surgeon")) throw new RuleError("Add a surgeon to the team.");
+  // When every surgeon on the team is a resident, their supervising attending must co-sign
+  const surgeons = input.team.filter((t) => t.role === "surgeon").map((t) => findRecord("practitioners", t.practitionerId));
+  const leadResident = surgeons.every((p) => p && gradeOf(p) === "resident") ? surgeons[0] : undefined;
+  const cosign = leadResident ? cosignFor(leadResident) : undefined;
   // The team can be any size, but each person fills only one place on it
   if (new Set(input.team.map((t) => t.practitionerId)).size !== input.team.length) throw new RuleError("One person cannot fill two places on the team.");
   if (procedure.category !== "minor" && !input.team.some((t) => t.role === "anaesthetist")) throw new RuleError("Add an anaesthetist for this procedure.");
@@ -86,6 +91,7 @@ export function bookTheatre(
       bookingStatus: "scheduled",
       preOpChecklist: toChecklist(DEFAULT_PRE_OP),
       postOpChecklist: toChecklist(DEFAULT_POST_OP),
+      cosign,
     },
     user.id,
     "thr",
@@ -116,6 +122,7 @@ export function startOperation(id: ID): TheatreBooking {
   if (booking.bookingStatus !== "scheduled") throw new RuleError("This operation is not scheduled.");
   const missing = booking.preOpChecklist.filter((i) => !i.done);
   if (missing.length) throw new RuleError(`Pre-op checklist not complete: ${missing.map((i) => i.label).join(", ")}.`);
+  if (booking.cosign?.status === "pending") throw new RuleError("A resident is leading this operation. Their supervising attending must co-sign it before it starts.");
   const updated = updateRecord("theatreBookings", id, { bookingStatus: "in-theatre" }, user.id);
   logAudit({ action: "status-change", resourceType: "Appointment", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, summary: "Patient in theatre" });
   return updated;

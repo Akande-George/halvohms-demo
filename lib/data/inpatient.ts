@@ -9,6 +9,7 @@ import type { Bed, Encounter, FacilityScope, ID, MedicationAdministration, Nursi
 import { dosesPerDay } from "@/lib/utils/frequency";
 import { addMinutesIso, ageInYears, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, assertPatientAccess, requireFacility, resolveScope } from "./access";
+import { cosignFor } from "./supervision";
 import { logAudit } from "./audit";
 import { postCharge } from "./billing";
 import { loadEncounter, openEncounter } from "./encounters";
@@ -154,6 +155,8 @@ export function dischargePatient(encounterId: ID, summary: string, disposition: 
   const stay = encounter.hospitalisation;
   if (!stay || stay.dischargedAt) throw new RuleError("The patient is not admitted.");
   if (summary.trim().length < 20) throw new RuleError("Write a discharge summary (diagnosis, treatment, follow-up).");
+  // A resident's summary waits for the supervising attending (checked before anything changes)
+  const cosign = cosignFor(user);
 
   chargeUnbilledBedDays(encounter, user.id);
   const at = nowIso();
@@ -167,7 +170,7 @@ export function dischargePatient(encounterId: ID, summary: string, disposition: 
   );
   insertRecord(
     "documents",
-    { resourceType: "DocumentReference", facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, title: "Discharge summary", kind: "discharge-summary", body: summary },
+    { resourceType: "DocumentReference", facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, title: "Discharge summary", kind: "discharge-summary", body: summary, cosign },
     user.id,
     "doc",
   );

@@ -53,6 +53,8 @@ export const RESOURCES = [
   "cafeteria",
   // Inpatient diets and ward meal rounds. create = order a diet; update = mark a meal round sent
   "diet",
+  // Attendings co-sign residents' discharge summaries and resident-led operations. approve = co-sign
+  "cosign",
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -97,6 +99,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   doctor: {
     dashboard: V,
+    // Only a resident's own supervisor can sign; the page lists just their items
+    cosign: ["view", "approve"],
     patients: VCU,
     consent: VC,
     appointments: VCU,
@@ -126,6 +130,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   specialist: {
     dashboard: V,
+    cosign: ["view", "approve"],
     patients: VCU,
     consent: VC,
     appointments: VCU,
