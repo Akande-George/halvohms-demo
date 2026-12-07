@@ -7,14 +7,14 @@ import { getMyFacilities, setActiveFacility, signOut } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { NAV } from "@/lib/nav";
 import { can, canViewAllFacilities } from "@/lib/permissions";
-import type { RoleId } from "@/lib/types";
+import type { Practitioner } from "@/lib/types";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command";
 
 /**
  * ⌘K / Ctrl K search: jump to any page your role can open, switch facility,
  * or run a demo action. Pages from later phases are listed but disabled.
  */
-export function CommandPalette({ role, open, onOpenChange, onReset }: { role: RoleId; open: boolean; onOpenChange: (open: boolean) => void; onReset: () => void }) {
+export function CommandPalette({ who, open, onOpenChange, onReset }: { who: Practitioner; open: boolean; onOpenChange: (open: boolean) => void; onReset: () => void }) {
   const router = useRouter();
   const { data: facilities = [] } = useData(() => getMyFacilities());
 
@@ -35,8 +35,8 @@ export function CommandPalette({ role, open, onOpenChange, onReset }: { role: Ro
     action();
   }
 
-  const pages = NAV.flatMap((group) => group.items).filter((item) => can(role, item.resource, "view"));
-  const switchable = facilities.length > 1 || canViewAllFacilities(role);
+  const pages = NAV.flatMap((group) => group.items).filter((item) => can(who, item.resource, "view"));
+  const switchable = facilities.length > 1 || canViewAllFacilities(who.role);
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Search MEDhub" description="Jump to a page or run an action">
@@ -56,7 +56,7 @@ export function CommandPalette({ role, open, onOpenChange, onReset }: { role: Ro
             <>
               <CommandSeparator />
               <CommandGroup heading="Switch facility">
-                {canViewAllFacilities(role) && (
+                {canViewAllFacilities(who.role) && (
                   <CommandItem value="All facilities group view" onSelect={() => run(() => setActiveFacility("all"))}>
                     <Building2 /> All facilities (group view)
                   </CommandItem>

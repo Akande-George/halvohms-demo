@@ -8,7 +8,7 @@ import { can } from "@/lib/permissions";
 import { lagosDate, lagosToIso, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
-import { NotFoundError, RuleError } from "./errors";
+import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import {
   attendanceCorrectionSchema,
@@ -20,6 +20,7 @@ import {
 } from "./schemas";
 import { requireUser } from "./session";
 import { staffName } from "./staff";
+import { managesStaff, teamIds } from "./teams";
 
 /** Staff who clock in after this local time count as late. */
 const LATE_AFTER = "08:15";
@@ -74,10 +75,12 @@ export function getLeaveBalances(practitionerId: ID, year = lagosDate().slice(0,
 export function getLeaveRequests(filter: { scope?: FacilityScope; status?: LeaveRequest["leaveStatus"]; mine?: boolean } = {}): LeaveRequest[] {
   const user = assertCan("leave", "view");
   // Staff who cannot approve leave only ever see their own requests
-  const mine = filter.mine || !can(user.role, "leave", "approve");
+  const mine = filter.mine || !can(user, "leave", "approve");
   const ids = resolveScope(filter.scope);
+  const team = mine ? null : teamIds(user, "leave");
   return activeOnly(listRecords("leaveRequests"))
-    .filter((l) => (mine ? l.practitionerId === user.id : ids.includes(l.facilityId)))
+    // Heads see their own team only; HR and admins see everyone at their facilities
+    .filter((l) => (mine ? l.practitionerId === user.id : ids.includes(l.facilityId) && (!team || team.has(l.practitionerId) || l.practitionerId === user.id)))
     .filter((l) => !filter.status || l.leaveStatus === filter.status)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -115,6 +118,8 @@ export function decideLeave(id: ID, input: LeaveDecisionInput): LeaveRequest {
   if (!leave) throw new NotFoundError("Leave request", id);
   assertFacilityAccess(user, leave.facilityId, "That leave request");
   if (leave.practitionerId === user.id) throw new RuleError("You cannot approve or reject your own leave.");
+  const person = findRecord("practitioners", leave.practitionerId);
+  if (!person || !managesStaff(user, person, "leave")) throw new PermissionError("You can only decide leave for your own team.");
   if (leave.leaveStatus !== "pending") throw new RuleError("This request has already been decided.");
   const updated = updateRecord("leaveRequests", id, { leaveStatus: approve ? "approved" : "rejected", decidedBy: user.id, decidedAt: nowIso(), decisionNote: approve ? undefined : note }, user.id);
   logAudit({ action: "status-change", resourceType: "LeaveRequest", resourceId: id, facilityId: leave.facilityId, reason: approve ? undefined : note, summary: `Leave ${approve ? "approved" : "rejected"}` });

@@ -33,7 +33,8 @@ export function ShiftDialog({ draft, week, onClose }: { draft: ShiftDraft | null
 
 function ShiftForm({ draft, week, onClose }: { draft: ShiftDraft; week: RosterWeek; onClose: () => void }) {
   const today = lagosDate();
-  const people = week.rows.filter((r) => r.practitioner.employmentStatus === "active" || r.practitioner.employmentStatus === "on-leave");
+  // Only people this user may rota (a Matron sees her own team)
+  const people = week.rows.filter((r) => (r.practitioner.employmentStatus === "active" || r.practitioner.employmentStatus === "on-leave") && (!week.myTeam || week.myTeam.includes(r.practitioner.id)));
   const [practitionerId, setPerson] = useState(draft.practitionerId ?? "");
   const person: RosterRow | undefined = people.find((r) => r.practitioner.id === practitionerId);
   const [departmentId, setDepartment] = useState(person?.practitioner.departmentId ?? "");

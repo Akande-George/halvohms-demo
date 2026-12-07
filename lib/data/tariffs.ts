@@ -51,7 +51,7 @@ export function getTariffDesk(): TariffDesk {
       drugsCovered: !tariff || tariff.formulary === "all" ? allDrugs().length : tariff.formulary.length,
     };
   });
-  return { canEdit: can(user.role, "price-list", "update"), rows };
+  return { canEdit: can(user, "price-list", "update"), rows };
 }
 
 /** List price beside the HMO's price for a few common items at one facility, so the effect of a tariff is easy to see. */
@@ -128,7 +128,7 @@ export interface FormularyRow {
 /** The facility formulary with each scheme's cover, for pharmacy and prescribers. */
 export function getFormulary(scope: FacilityScope, search = ""): { facilityId: ID; rows: FormularyRow[]; canEdit: boolean } {
   const user = requireUser();
-  if (!can(user.role, "prescriptions") && !can(user.role, "dispensing") && !can(user.role, "price-list")) throw new PermissionError("Your role cannot view the formulary.");
+  if (!can(user, "prescriptions") && !can(user, "dispensing") && !can(user, "price-list")) throw new PermissionError("Your role cannot view the formulary.");
   const facilityId = resolveScope(scope)[0];
   if (!facilityId) throw new RuleError("Choose a facility first.");
   const tariffs = activeOnly(listRecords("payers"))
@@ -151,7 +151,7 @@ export function getFormulary(scope: FacilityScope, search = ""): { facilityId: I
       schemes: tariffs.map(({ payer, tariff }) => ({ payerId: payer.id, code: payer.code, covered: onFormulary(tariff, d.id) })),
     };
   });
-  return { facilityId, rows, canEdit: can(user.role, "price-list", "update") };
+  return { facilityId, rows, canEdit: can(user, "price-list", "update") };
 }
 
 export interface FormularyStatus {

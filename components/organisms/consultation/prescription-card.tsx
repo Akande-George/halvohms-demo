@@ -26,7 +26,7 @@ export function PrescriptionCard({ consultation }: { consultation: Consultation 
   const [query, setQuery] = useState("");
   const [drugId, setDrugId] = useState<string | null>(null);
   const [error, setError] = useState<string>();
-  const canPrescribe = consultation.canWrite && !!user && can(user.role, "prescriptions", "create");
+  const canPrescribe = consultation.canWrite && !!user && can(user, "prescriptions", "create");
 
   return (
     <PanelCard title="Prescription" description="Generic names first. Checked against allergies and current medicines.">

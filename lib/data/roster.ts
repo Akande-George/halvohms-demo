@@ -23,6 +23,7 @@ import { isOnLeave } from "./hr";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { shiftSchema, type ShiftInput } from "./schemas";
 import { staffName } from "./staff";
+import { assertManages } from "./teams";
 
 export const SHIFT_HOURS: Record<ShiftType, { label: string; start: string; end: string }> = {
   morning: { label: "Morning", start: "08:00", end: "14:00" },
@@ -170,6 +171,7 @@ export function addShift(input: ShiftInput, facilityId?: ID): { shift: Shift; co
   const facility = requireFacility(facilityId);
   assertFacilityAccess(user, facility, "That facility");
   const p = assertRosterable(findRecord("practitioners", data.practitionerId), facility);
+  assertManages(user, p, "roster");
   const department = findRecord("departments", data.departmentId);
   if (!department || department.facilityId !== facility) throw new RuleError("Choose a department at this facility.");
   if (data.date < lagosDate()) throw new RuleError("The roster for past days cannot change. Correct attendance instead.");
@@ -193,6 +195,7 @@ export function removeShift(id: ID): Shift {
   assertFacilityAccess(user, shift.facilityId, "That shift");
   if (shift.date < lagosDate()) throw new RuleError("Past shifts cannot be removed.");
   const p = findRecord("practitioners", shift.practitionerId);
+  assertManages(user, p, "roster");
   const updated = updateRecord("shifts", id, { recordStatus: "archived" }, user.id);
   logAudit({ action: "status-change", resourceType: "Shift", resourceId: id, facilityId: shift.facilityId, summary: `${SHIFT_HOURS[shift.shiftType].label} shift on ${formatDate(shift.date)} removed${p ? ` for ${staffName(p)}` : ""}` });
   return updated;

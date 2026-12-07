@@ -35,8 +35,8 @@ export function PrivacyTab({ chart }: { chart: PatientChart }) {
   const { data: history = [], error } = useData(() => getRecordAccessHistory(patientId), [patientId]);
   if (!user) return null;
 
-  const canAdd = can(user.role, "consent", "create");
-  const canWithdraw = can(user.role, "consent", "update");
+  const canAdd = can(user, "consent", "create");
+  const canWithdraw = can(user, "consent", "update");
   const activePurposes = new Set(chart.consents.filter((c) => c.consentStatus === "active").map((c) => c.purpose));
   const missing = (Object.keys(CONSENT_PURPOSE_LABELS) as ConsentPurpose[]).filter((p) => !activePurposes.has(p));
   const facility = chart.patient.mrns.find((m) => user.facilityIds.includes(m.facilityId))?.facilityId;

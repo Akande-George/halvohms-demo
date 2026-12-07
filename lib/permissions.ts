@@ -8,7 +8,7 @@
  * Facility scope is a separate check (see lib/data/access.ts): a nurse may
  * "view patients", but only in the facilities she is assigned to.
  */
-import type { Regulator, RoleId } from "@/lib/types";
+import type { AccessLevel, Regulator, RoleId } from "@/lib/types";
 
 export const RESOURCES = [
   "dashboard",
@@ -278,14 +278,97 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   porter: { tasks: ["view", "update"] },
 };
 
-/** Can this role do this action on this resource? */
-export function can(role: RoleId, resource: Resource, action: Action = "view"): boolean {
+// ─── Access levels within a role ────────────────────────────────────────
+
+/** Someone signed in: their role, and how senior they are within it. */
+export type Who = RoleId | { role: RoleId; accessLevel?: AccessLevel };
+
+/** What "senior" and "head" mean for each role, and what they add. */
+export interface LevelInfo {
+  label: string;
+  /** Plain-English list of what this level adds on top of the role */
+  adds: string[];
+  extra: PermissionMap;
+}
+
+// Heads run their team: rota, leave, staff list and reports
+const RUNS_TEAM: PermissionMap = { roster: VCUA, leave: VCUA, hr: V, reports: V };
+const RUNS_TEAM_ADDS = ["Draw up and approve the team rota and swaps", "Approve or reject leave for their team", "See the team's staff records and reports"];
+
+export const LEVEL_EXTRAS: Partial<Record<RoleId, Partial<Record<Exclude<AccessLevel, "staff">, LevelInfo>>>> = {
+  nurse: {
+    senior: { label: "Senior nurse (nurse in charge)", adds: ["Draw up the ward rota", "Approve ward supply requests"], extra: { roster: VCU, inventory: VCUA } },
+    head: { label: "Matron (chief nurse)", adds: [...RUNS_TEAM_ADDS, "Approve ward supply requests"], extra: { ...RUNS_TEAM, inventory: VCUA } },
+  },
+  doctor: {
+    senior: { label: "Senior registrar", adds: ["Book theatre cases", "Request HMO pre-authorisation"], extra: { theatre: VCU, preauth: VCU } },
+    head: { label: "Head of department / consultant in charge", adds: [...RUNS_TEAM_ADDS, "Book theatre cases"], extra: { ...RUNS_TEAM, theatre: VCU, preauth: VCU } },
+  },
+  specialist: {
+    senior: { label: "Senior consultant", adds: ["Request HMO pre-authorisation"], extra: { preauth: VCU } },
+    head: { label: "Head of department", adds: RUNS_TEAM_ADDS, extra: { ...RUNS_TEAM, preauth: VCU } },
+  },
+  pharmacist: {
+    senior: { label: "Senior pharmacist", adds: ["Raise purchase orders for the pharmacy"], extra: { procurement: VCU } },
+    head: { label: "Chief pharmacist", adds: [...RUNS_TEAM_ADDS, "Approve pharmacy purchase orders"], extra: { ...RUNS_TEAM, procurement: VCUA, inventory: VCUA } },
+  },
+  "lab-scientist": {
+    senior: { label: "Senior lab scientist", adds: ["Change lab orders"], extra: { "lab-orders": VCU } },
+    head: { label: "Chief medical lab scientist", adds: [...RUNS_TEAM_ADDS, "Approve lab supply requests"], extra: { ...RUNS_TEAM, "lab-orders": VCU, inventory: VCUA } },
+  },
+  radiographer: {
+    head: { label: "Head of radiology", adds: RUNS_TEAM_ADDS, extra: RUNS_TEAM },
+  },
+  "front-desk": {
+    senior: { label: "Senior records officer", adds: ["Book appointments for every clinic"], extra: { appointments: VCUA } },
+    head: { label: "Head of health records", adds: RUNS_TEAM_ADDS, extra: { ...RUNS_TEAM, appointments: VCUA } },
+  },
+  cashier: {
+    senior: { label: "Senior cashier", adds: ["See the price list and billing reports"], extra: { reports: V } },
+    head: { label: "Head of revenue", adds: [...RUNS_TEAM_ADDS, "Change prices on the price list"], extra: { ...RUNS_TEAM, "price-list": VCU } },
+  },
+  "store-officer": {
+    head: { label: "Head of stores", adds: RUNS_TEAM_ADDS, extra: RUNS_TEAM },
+  },
+  "theatre-coordinator": {
+    head: { label: "Theatre manager", adds: RUNS_TEAM_ADDS, extra: RUNS_TEAM },
+  },
+};
+
+/** The levels a role can have, starting with "staff". Admin roles have only one. */
+export function levelsFor(role: RoleId): AccessLevel[] {
+  const extras = LEVEL_EXTRAS[role];
+  return ["staff", ...(["senior", "head"] as const).filter((l) => extras?.[l])];
+}
+
+/** "Matron (chief nurse)", or the plain role name for the staff level. */
+export function levelLabel(role: RoleId, level: AccessLevel = "staff"): string {
+  return level === "staff" ? ROLE_LABELS[role] : (LEVEL_EXTRAS[role]?.[level]?.label ?? ROLE_LABELS[role]);
+}
+
+/** Extra permissions for this level; a head also gets everything a senior gets. */
+function extrasFor(role: RoleId, level: AccessLevel = "staff"): PermissionMap[] {
+  const extras = LEVEL_EXTRAS[role];
+  if (!extras || level === "staff") return [];
+  return level === "head" ? [extras.senior?.extra ?? {}, extras.head?.extra ?? {}] : [extras.senior?.extra ?? {}];
+}
+
+/** Can this person (or plain role) do this action on this resource? */
+export function can(who: Who, resource: Resource, action: Action = "view"): boolean {
+  const role = typeof who === "string" ? who : who.role;
+  if (PERMISSIONS[role][resource]?.includes(action)) return true;
+  if (typeof who === "string") return false;
+  return extrasFor(role, who.accessLevel).some((map) => map[resource]?.includes(action));
+}
+
+/** True if the role alone (not a senior or head level) allows it. Used for whole-facility powers. */
+export function roleCan(role: RoleId, resource: Resource, action: Action = "view"): boolean {
   return PERMISSIONS[role][resource]?.includes(action) ?? false;
 }
 
 /** Every resource the role can at least view. Handy for building the sidebar. */
-export function visibleResources(role: RoleId): Resource[] {
-  return RESOURCES.filter((resource) => can(role, resource, "view"));
+export function visibleResources(who: Who): Resource[] {
+  return RESOURCES.filter((resource) => can(who, resource, "view"));
 }
 
 export const ROLE_LABELS: Record<RoleId, string> = {

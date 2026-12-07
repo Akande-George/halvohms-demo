@@ -58,9 +58,9 @@ export function AppointmentBook() {
   if (!user) return null;
 
   const oneFacility = scope !== "all";
-  const canBook = oneFacility && can(user.role, "appointments", "create");
-  const canChange = can(user.role, "appointments", "update");
-  const canCheckIn = can(user.role, "queue", "create");
+  const canBook = oneFacility && can(user, "appointments", "create");
+  const canChange = can(user, "appointments", "update");
+  const canCheckIn = can(user, "queue", "create");
   const isClinician = user.role === "doctor" || user.role === "specialist";
   const now = nowIso();
 

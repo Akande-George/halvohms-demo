@@ -11,7 +11,8 @@
 import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
-import { lagosDate, lagosToIso } from "@/lib/utils/time";
+import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
+import { can } from "@/lib/permissions";
 import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
 
@@ -46,7 +47,7 @@ check("no negative stock", seed.stockBatches.every((b) => b.quantity >= 0));
 
 // ─── 2. One patient through the hospital ────────────────────────────────
 const users = D.getDemoUsers();
-check("a demo user for every role", users.length === 17, `${users.length}`);
+check("a demo user for every role, plus a staff nurse next to the Matron", users.length === 18 && new Set(users.map((u) => u.role)).size === 17, `${users.length}`);
 const signIn = (role: string) => {
   D.signInAs(users.find((u) => u.role === role)!.id);
   if (D.getSession()!.activeFacility === "all") D.setActiveFacility("fac-ilr");
@@ -553,7 +554,8 @@ check("a doctor can request pre-authorisations but not see claims", docDesk.can.
 const staffAt = (role: string, facilityId: string) => seed.practitioners.find((p) => p.role === role && p.facilityIds[0] === facilityId)!;
 const ilrStore = staffAt("store-officer", "fac-ilr");
 const lagStore = staffAt("store-officer", "fac-lag");
-const ilrNurse = staffAt("nurse", "fac-ilr");
+// An ordinary nurse (the Matron, a head, can also approve supply requests)
+const ilrNurse = D.getDemoUsers().find((u) => u.role === "nurse" && !u.accessLevel)!;
 const nursingDept = D.getDepartments("fac-ilr").find((d) => /nurs/i.test(d.name)) ?? D.getDepartments("fac-ilr")[0];
 const gloves = { itemType: "item" as const, itemId: "item-gloves" };
 
@@ -845,7 +847,7 @@ const nurseRow = userDesk.rows.find((r) => r.role === "nurse" && !r.locked && r.
 check("users: a nurse's access can be changed", !!nurseRow);
 if (nurseRow) {
   blocked("users: a change needs a reason", () => D.updateUserAccess(nurseRow.id, { role: "nurse", facilityIds: nurseRow.facilityIds, twoFactorEnabled: true, reason: "" }));
-  blocked("users: nothing changed is refused", () => D.updateUserAccess(nurseRow.id, { role: "nurse", facilityIds: nurseRow.facilityIds, twoFactorEnabled: nurseRow.twoFactorEnabled, reason: "Checking the no-change rule" }));
+  blocked("users: nothing changed is refused", () => D.updateUserAccess(nurseRow.id, { role: "nurse", accessLevel: nurseRow.accessLevel, facilityIds: nurseRow.facilityIds, twoFactorEnabled: nurseRow.twoFactorEnabled, reason: "Checking the no-change rule" }));
   blocked("users: clinical staff must keep two-factor", () => D.updateUserAccess(nurseRow.id, { role: "nurse", facilityIds: nurseRow.facilityIds, twoFactorEnabled: false, reason: "Turning two-factor off" }));
   blocked("users: a nurse cannot become a doctor without an MDCN licence", () => D.updateUserAccess(nurseRow.id, { role: "doctor", facilityIds: nurseRow.facilityIds, twoFactorEnabled: true, reason: "Trying a role without a licence" }));
   const extra = [...new Set([...nurseRow.facilityIds, newFac.id])];
@@ -1278,6 +1280,65 @@ D.resetDemoData();
   // The new nurse can sign in and work at once
   D.signInAs(nurse.id);
   check("the new nurse can sign in and see patients", D.getPatients().length > 0);
+}
+signIn("doctor");
+
+// ─── Access levels within a role, and heads of department ───────────────
+D.resetDemoData();
+{
+  const people = D.getDemoUsers();
+  const matron = people.find((u) => u.role === "nurse" && u.accessLevel === "head")!;
+  const staffNurse = people.find((u) => u.role === "nurse" && !u.accessLevel)!;
+  check("the demo has a Matron and an ordinary nurse", !!matron && !!staffNurse, `${matron?.name.family} / ${staffNurse?.name.family}`);
+  check("a Matron can approve leave and run the rota; a staff nurse cannot", can(matron, "leave", "approve") && can(matron, "roster", "create") && !can(staffNurse, "leave", "approve") && !can(staffNurse, "roster", "create"));
+  check("both still have every nurse permission", can(staffNurse, "medication-administration", "update") && can(matron, "medication-administration", "update"));
+
+  // Leave after next weekend, Monday to Wednesday
+  const start = addDays(mondayOf(lagosDate()), 14);
+  const leave = { leaveType: "annual" as const, startDate: start, endDate: addDays(start, 2), reason: "Family wedding in Ibadan" };
+  D.signInAs(staffNurse.id);
+  blocked("a staff nurse cannot open the HR page", () => D.getHrDesk("fac-ilr"));
+  const nurseLeave = D.requestLeave(leave, "fac-ilr");
+  const doctor = people.find((u) => u.role === "doctor")!;
+  D.signInAs(doctor.id);
+  const doctorLeave = D.requestLeave(leave, "fac-ilr");
+
+  D.signInAs(matron.id);
+  const seen = D.getLeaveRequests({ scope: "fac-ilr" });
+  check("the Matron sees the nurse's leave but not the doctor's", seen.some((l) => l.id === nurseLeave.id) && !seen.some((l) => l.id === doctorLeave.id));
+  blocked("the Matron cannot decide a doctor's leave", () => D.decideLeave(doctorLeave.id, { approve: true }));
+  check("the Matron approves the nurse's leave", D.decideLeave(nurseLeave.id, { approve: true }).leaveStatus === "approved");
+  const hr = D.getHrDesk("fac-ilr");
+  check("the Matron's HR page lists only her team", hr.staff.length > 0 && hr.staff.every((s) => s.practitioner.role === "nurse" || s.practitioner.departmentId === "dep-ilr-nursing"), `${hr.staff.length} staff`);
+  blocked("the Matron cannot put a doctor on the rota", () => D.addShift({ practitionerId: doctor.id, departmentId: doctor.departmentId!, date: addDays(start, 21), shiftType: "morning" }, "fac-ilr"));
+  check("the rota form offers the Matron only her team", (D.getRosterWeek("fac-ilr", mondayOf(lagosDate())).myTeam ?? []).includes(staffNurse.id) && !(D.getRosterWeek("fac-ilr", mondayOf(lagosDate())).myTeam ?? []).includes(doctor.id));
+  check("the Matron cannot change users or department heads", !D.getDepartmentDesk("fac-ilr").can.setHead);
+
+  signIn("facility-admin");
+  const desk = D.getDepartmentDesk("fac-ilr");
+  const nursing = desk.facilities[0].rows.find((r) => r.department.code === "NURSING")!;
+  check("Nursing services is headed by the Matron", nursing.head?.id === matron.id, nursing.head?.name);
+  const gopd = desk.facilities[0].rows.find((r) => r.department.code === "GOPD")!;
+  check("a department can have no head yet", !gopd.head);
+  const aisha = desk.candidates.find((c) => c.name.includes("Abdullahi"))!;
+  D.setDepartmentHead(gopd.department.id, aisha.id, "Appointed by the management board");
+  check("a new head of department gets the head level", D.getPractitioner(aisha.id).accessLevel === "head");
+  const chineduId = desk.candidates.find((c) => c.name.includes("Okafor"))!.id;
+  D.setDepartmentHead(gopd.department.id, chineduId, "Dr Abdullahi moved to Emergency");
+  check("the head they replace drops back to senior", D.getPractitioner(aisha.id).accessLevel === "senior");
+  blocked("a demo sign-in account keeps its access level", () => D.setDepartmentHead(gopd.department.id, people.find((u) => u.role === "doctor")!.id, "Testing the rule"));
+  const cleaner = D.getStaff({ scope: "fac-ilr", role: "cleaner" })[0];
+  blocked("a cleaner cannot head a department", () => D.setDepartmentHead(gopd.department.id, cleaner.id, "Testing the rule"));
+  blocked("a reason is needed", () => D.setDepartmentHead(gopd.department.id, null, ""));
+  check("changing a head is in the audit log", D.getAuditEvents().some((e) => e.resourceType === "Organization" && e.resourceId === gopd.department.id));
+  const chinedu = D.getStaff({ scope: "fac-ilr", search: "Okafor" })[0];
+  blocked("a head of department keeps the head level", () => D.updateUserAccess(chinedu.id, { role: "specialist", accessLevel: "staff", facilityIds: chinedu.facilityIds, twoFactorEnabled: true, reason: "Testing the rule" }));
+
+  signIn("group-super-admin");
+  const blessing = D.getStaff({ scope: "all", search: "Etim" })[0];
+  D.updateUserAccess(blessing.id, { role: "nurse", accessLevel: "head", facilityIds: blessing.facilityIds, twoFactorEnabled: true, reason: "Promoted to matron at the Lagos branch" });
+  check("an admin can raise a nurse to Matron", D.getUserDesk().rows.find((r) => r.id === blessing.id)?.levelLabel === "Matron (chief nurse)");
+  blocked("an administrator has no head level", () => D.addStaffMember({ gender: "male", phone: "0803 555 0199", hireDate: lagosDate(), facilityIds: ["fac-ilr"], twoFactorEnabled: true, given: "Kola", family: "Ade", email: "kola.ade@example.ng", role: "administrator", title: "IT", accessLevel: "head" }));
 }
 signIn("doctor");
 

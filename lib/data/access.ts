@@ -18,7 +18,7 @@ const BREAK_GLASS_MINUTES = 240;
 /** Throw unless the signed-in user's role allows this. Returns the user. */
 export function assertCan(resource: Resource, action: Action = "view"): Practitioner {
   const user = requireUser();
-  if (!can(user.role, resource, action)) {
+  if (!can(user, resource, action)) {
     throw new PermissionError(`Your role cannot ${action} ${resource.replace(/-/g, " ")}.`);
   }
   return user;

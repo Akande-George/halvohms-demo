@@ -28,9 +28,9 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
   const pathname = usePathname();
   const { data: hospital } = useData(() => getHospitalProfile());
   // Counts are a nice extra: if this role cannot read the stats, just show none
-  const { data: stats } = useData(() => (can(user.role, "dashboard") ? getDashboardStats(scope) : null), [scope, user.role]);
-  const home = can(user.role, "dashboard") ? "/dashboard" : "/tasks";
-  const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => can(user.role, item.resource, "view")) })).filter((g) => g.items.length > 0);
+  const { data: stats } = useData(() => (can(user, "dashboard") ? getDashboardStats(scope) : null), [scope, user.role]);
+  const home = can(user, "dashboard") ? "/dashboard" : "/tasks";
+  const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => can(user, item.resource, "view")) })).filter((g) => g.items.length > 0);
 
   return (
     <div className="flex h-full flex-col">

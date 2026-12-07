@@ -22,7 +22,7 @@ export function DiagnosisCard({ consultation }: { consultation: Consultation }) 
   const [query, setQuery] = useState("");
   const [verification, setVerification] = useState<Condition["verificationStatus"]>("confirmed");
   const [error, setError] = useState<string>();
-  const canAdd = consultation.canWrite && !!user && can(user.role, "diagnoses", "create");
+  const canAdd = consultation.canWrite && !!user && can(user, "diagnoses", "create");
   const already = new Set(consultation.diagnoses.map((d) => d.code.code));
   const confirm = useConfirm();
 

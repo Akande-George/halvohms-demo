@@ -112,19 +112,18 @@ function linesFor(facilityId: ID, lines: { itemType: "drug" | "item"; itemId: ID
 /** Everything on the Inventory page, for the facilities in view. */
 export function getInventoryDesk(scope: FacilityScope): InventoryDesk {
   const user = requireUser();
-  const role = user.role;
   const allowed = {
-    requisition: can(role, "inventory", "create"),
-    decideRequisition: can(role, "inventory", "approve"),
-    issue: can(role, "inventory", "update"),
-    adjust: can(role, "inventory", "update"),
-    orders: can(role, "procurement", "view"),
-    createOrder: can(role, "procurement", "create"),
-    sendOrder: can(role, "procurement", "approve"),
-    receiveOrder: can(role, "procurement", "update"),
-    requestTransfer: can(role, "inventory", "update"),
-    dispatchTransfer: can(role, "inventory", "approve"),
-    receiveTransfer: can(role, "inventory", "update"),
+    requisition: can(user, "inventory", "create"),
+    decideRequisition: can(user, "inventory", "approve"),
+    issue: can(user, "inventory", "update"),
+    adjust: can(user, "inventory", "update"),
+    orders: can(user, "procurement", "view"),
+    createOrder: can(user, "procurement", "create"),
+    sendOrder: can(user, "procurement", "approve"),
+    receiveOrder: can(user, "procurement", "update"),
+    requestTransfer: can(user, "inventory", "update"),
+    dispatchTransfer: can(user, "inventory", "approve"),
+    receiveTransfer: can(user, "inventory", "update"),
   };
   const ids = resolveScope(scope);
 

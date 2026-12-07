@@ -13,6 +13,7 @@ import { activeOnly, findRecord, listRecords } from "./records";
 import { getRosterConflicts, getShifts, isRosterable, SHIFT_HOURS, weekDates, type RosterConflict } from "./roster";
 import { getSwapRequests, swapConflicts } from "./roster-swaps";
 import { staffName } from "./staff";
+import { teamIds } from "./teams";
 
 const name = (id?: ID) => {
   const p = id ? findRecord("practitioners", id) : undefined;
@@ -45,6 +46,8 @@ export interface RosterRow {
 
 export interface RosterWeek {
   can: { edit: boolean; approve: boolean };
+  /** People this user may put on the rota; undefined means everyone shown (HR and admins) */
+  myTeam?: ID[];
   monday: string;
   days: string[];
   rows: RosterRow[];
@@ -72,6 +75,8 @@ export function getRosterWeek(scope: FacilityScope, monday: string): RosterWeek 
   const slots = getOnCall({ scope, from: addDays(from, -1), to });
   const conflicts = getRosterConflicts({ scope, from, to });
   const rostered = new Set(shifts.map((s) => s.practitionerId));
+  // A senior or head (for example a Matron) can only rota their own team
+  const team = teamIds(user, "roster");
   const people = activeOnly(listRecords("practitioners")).filter(
     (p) => p.facilityIds.some((f) => ids.includes(f)) && isRosterable(p) && (p.employmentStatus === "active" || p.employmentStatus === "on-leave" || rostered.has(p.id)),
   );
@@ -107,7 +112,8 @@ export function getRosterWeek(scope: FacilityScope, monday: string): RosterWeek 
 
   const swaps = getSwapRequests(scope);
   return {
-    can: { edit: can(user.role, "roster", "create"), approve: can(user.role, "roster", "approve") },
+    can: { edit: can(user, "roster", "create"), approve: can(user, "roster", "approve") },
+    myTeam: team ? [...team] : undefined,
     monday,
     days,
     rows,
@@ -147,7 +153,8 @@ export function getOnCallWeek(scope: FacilityScope, monday: string): OnCallWeek 
   const days = weekDates(monday);
   const slots = getOnCall({ scope, from: days[0], to: days[6] });
   const now = nowIso();
-  const editor = can(user.role, "roster", "create");
+  const editor = can(user, "roster", "create");
+  const onCallTeam = teamIds(user, "roster");
   return {
     can: { edit: editor },
     nights: days.flatMap((date) =>
@@ -173,6 +180,7 @@ export function getOnCallWeek(scope: FacilityScope, monday: string): OnCallWeek 
     ),
     candidates: activeOnly(listRecords("practitioners"))
       .filter((p) => p.employmentStatus === "active" && isRosterable(p) && canBeOnCall(p) && p.facilityIds.some((f) => ids.includes(f)))
+      .filter((p) => !onCallTeam || onCallTeam.has(p.id))
       .map((p) => ({ id: p.id, name: staffName(p), roleLabel: ROLE_LABELS[p.role], specialty: p.specialty, facilityIds: p.facilityIds }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
@@ -194,7 +202,7 @@ export interface SwapRow {
 /** Swap requests: all of them for roster managers, your own for everyone else. */
 export function getSwapBoard(scope: FacilityScope): SwapRow[] {
   const user = assertCan("roster", "view");
-  const manager = can(user.role, "roster", "approve");
+  const manager = can(user, "roster", "approve");
   return getSwapRequests(scope).map((swap) => {
     const shift = findRecord("shifts", swap.shiftId);
     const open = swap.swapStatus === "pending" || swap.swapStatus === "accepted";

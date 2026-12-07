@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
-      <CommandPalette role={user.role} open={searchOpen} onOpenChange={setSearchOpen} onReset={openReset} />
+      <CommandPalette who={user} open={searchOpen} onOpenChange={setSearchOpen} onReset={openReset} />
       <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
     </div>
     </ConfirmProvider>

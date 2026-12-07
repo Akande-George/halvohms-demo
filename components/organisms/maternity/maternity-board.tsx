@@ -34,7 +34,7 @@ export function MaternityBoard() {
 
   const where = scope !== "all" ? getFacility(scope).name : "all your facilities";
   // Booking needs one facility chosen in the switcher
-  const canBook = can(user.role, "maternity", "create") && scope !== "all";
+  const canBook = can(user, "maternity", "create") && scope !== "all";
 
   return (
     <>

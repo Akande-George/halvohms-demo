@@ -23,7 +23,7 @@ export function GroupIndexPanel({ query }: { query: string }) {
   if (!user || !session || matches.length === 0) return null;
 
   const scope = session.activeFacility;
-  const canRegisterHere = can(user.role, "patients", "update") && scope !== "all";
+  const canRegisterHere = can(user, "patients", "update") && scope !== "all";
   const here = scope !== "all" ? getFacility(scope).name : null;
 
   return (

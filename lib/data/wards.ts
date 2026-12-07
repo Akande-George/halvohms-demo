@@ -121,15 +121,14 @@ export function getInpatientView(encounterId: ID): InpatientView {
   const stay = encounter.hospitalisation;
   if (!stay) throw new Error("This visit is not an admission.");
   const patient = findRecord("patients", encounter.patientId)!;
-  const role = user.role;
   const discharged = !!stay.dischargedAt;
   const thisStay = <T extends { encounterId?: ID }>(rows: T[]) => rows.filter((r) => r.encounterId === encounterId);
 
-  const diagnoses = can(role, "diagnoses", "view") ? thisStay(activeOnly(listRecords("conditions"))) : [];
-  const requests = can(role, "prescriptions", "view") ? thisStay(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active") : [];
-  const mar = can(role, "medication-administration", "view") ? thisStay(activeOnly(listRecords("medicationAdministrations"))) : [];
+  const diagnoses = can(user, "diagnoses", "view") ? thisStay(activeOnly(listRecords("conditions"))) : [];
+  const requests = can(user, "prescriptions", "view") ? thisStay(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active") : [];
+  const mar = can(user, "medication-administration", "view") ? thisStay(activeOnly(listRecords("medicationAdministrations"))) : [];
   const charted = new Set(mar.filter((d) => d.adminStatus === "due").map((d) => d.medicationRequestId));
-  const vitals = can(role, "vitals", "view") ? thisStay(activeOnly(listRecords("observations"))).filter((o) => o.category === "vital-signs") : [];
+  const vitals = can(user, "vitals", "view") ? thisStay(activeOnly(listRecords("observations"))).filter((o) => o.category === "vital-signs") : [];
   const latest = new Map<string, Observation>();
   for (const o of vitals.sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt))) if (!latest.has(o.code.code)) latest.set(o.code.code, o);
   const ward = findRecord("wards", stay.wardId);
@@ -163,7 +162,7 @@ export function getInpatientView(encounterId: ID): InpatientView {
         const rx = findRecord("medicationRequests", dose.medicationRequestId);
         return { dose, drug: rx ? `${rx.genericName} ${rx.strength}` : "", instruction: rx ? `${rx.dose} ${rx.route}` : "", givenBy: nameOf(dose.administeredBy) || undefined };
       }),
-    notes: can(role, "nursing-notes", "view")
+    notes: can(user, "nursing-notes", "view")
       ? thisStay(activeOnly(listRecords("nursingNotes")))
           .sort((a, b) => b.writtenAt.localeCompare(a.writtenAt))
           .map((n) => ({ ...n, author: nameOf(n.authorId) }))
@@ -172,13 +171,13 @@ export function getInpatientView(encounterId: ID): InpatientView {
     summaryDraft,
     asOf: Date.now(),
     can: {
-      notes: open && can(role, "nursing-notes", "create"),
-      doses: open && can(role, "medication-administration", "update"),
-      schedule: open && can(role, "medication-administration", "create"),
-      vitals: open && can(role, "vitals", "create"),
-      move: open && can(role, "inpatient", "update"),
-      discharge: open && can(role, "inpatient", "update") && can(role, "clinical-notes", "update"),
-      wardRound: open && can(role, "clinical-notes", "update"),
+      notes: open && can(user, "nursing-notes", "create"),
+      doses: open && can(user, "medication-administration", "update"),
+      schedule: open && can(user, "medication-administration", "create"),
+      vitals: open && can(user, "vitals", "create"),
+      move: open && can(user, "inpatient", "update"),
+      discharge: open && can(user, "inpatient", "update") && can(user, "clinical-notes", "update"),
+      wardRound: open && can(user, "clinical-notes", "update"),
     },
   };
 }

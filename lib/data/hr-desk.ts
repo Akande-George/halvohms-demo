@@ -12,6 +12,7 @@ import { NotFoundError } from "./errors";
 import { getAttendanceBoard, getLeaveBalances, getLeaveRequests, getMyAttendance, getMyAttendanceToday, leaveOn, workingDays, type DayStatus, type LeaveBalance } from "./hr";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { staffName } from "./staff";
+import { assertManages, teamIds } from "./teams";
 
 export type LicenceState = "none" | "ok" | "expiring" | "expired" | "missing";
 
@@ -103,9 +104,12 @@ export interface HrDesk {
 export function getHrDesk(scope: FacilityScope): HrDesk {
   const user = assertCan("hr", "view");
   const ids = resolveScope(scope);
-  const board = new Map(getAttendanceBoard(scope).map((r) => [r.practitioner.id, r.status]));
+  // A head (for example a Matron) sees only their own team
+  const team = teamIds(user, "hr");
+  const board = new Map(getAttendanceBoard(scope).filter((r) => !team || team.has(r.practitioner.id)).map((r) => [r.practitioner.id, r.status]));
   const staff = activeOnly(listRecords("practitioners"))
     .filter((p) => p.role !== "hmo-rep" && p.facilityIds.some((f) => ids.includes(f)))
+    .filter((p) => !team || team.has(p.id))
     .sort((a, b) => a.name.family.localeCompare(b.name.family))
     .map((p) => staffRow(p, board.get(p.id) ?? "not-in"));
   const allLeave = activeOnly(listRecords("leaveRequests"));
@@ -115,7 +119,7 @@ export function getHrDesk(scope: FacilityScope): HrDesk {
   const working = staff.filter((s) => s.practitioner.employmentStatus !== "exited");
   const status = [...board.values()];
   return {
-    can: { editStaff: can(user.role, "hr", "update"), decideLeave: can(user.role, "leave", "approve"), correctAttendance: can(user.role, "hr", "update") },
+    can: { editStaff: can(user, "hr", "update"), decideLeave: can(user, "leave", "approve"), correctAttendance: can(user, "hr", "update") },
     staff,
     leave,
     totals: {
@@ -143,6 +147,7 @@ export function getStaffProfile(id: ID): StaffProfile {
   const user = assertCan("hr", "view");
   const p = findRecord("practitioners", id);
   if (!p || p.role === "hmo-rep") throw new NotFoundError("Staff member", id);
+  assertManages(user, p, "hr");
   if (!p.facilityIds.some((f) => user.facilityIds.includes(f))) assertFacilityAccess(user, p.facilityIds[0], "That staff member");
   logAudit({ action: "read", resourceType: "Practitioner", resourceId: id, facilityId: p.facilityIds[0], summary: `Opened staff record of ${staffName(p)}` });
   const today = getAttendanceBoard(p.facilityIds[0]).find((r) => r.practitioner.id === p.id)?.status ?? "not-in";
@@ -158,7 +163,7 @@ export function getStaffProfile(id: ID): StaffProfile {
       .filter((a) => a.practitionerId === p.id)
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 14),
-    can: { edit: can(user.role, "hr", "update") },
+    can: { edit: can(user, "hr", "update") },
   };
 }
 

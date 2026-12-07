@@ -23,6 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AccessDialog } from "./access-dialog";
 import { AddStaffDialog } from "./add-staff-dialog";
+import { LevelTable } from "./level-table";
 import { RoleMatrix } from "./role-matrix";
 
 /** Who can sign in, as what, where; and what each role may do. */
@@ -133,7 +134,11 @@ export function UsersDesk({ initialTab, openAdd }: { initialTab?: string; openAd
                             {r.employmentStatus !== "active" && <StatusBadge tone={r.employmentStatus === "on-leave" ? "info" : "danger"}>{r.employmentStatus === "on-leave" ? "On leave" : r.employmentStatus === "suspended" ? "Suspended" : "Left"}</StatusBadge>}
                           </span>
                         </TableCell>
-                        <TableCell>{r.roleLabel}</TableCell>
+                        <TableCell>
+                          <span className="block">{r.roleLabel}</span>
+                          {r.accessLevel !== "staff" && <StatusBadge tone={r.accessLevel === "head" ? "brand" : "info"}>{r.levelLabel}</StatusBadge>}
+                          {r.heads.length > 0 && <span className="mt-0.5 block text-xs text-muted-foreground">Head of {r.heads.join(", ")}</span>}
+                        </TableCell>
                         <TableCell className="hidden max-w-64 whitespace-normal lg:table-cell">{r.facilityNames.join(", ")}</TableCell>
                         <TableCell className="hidden md:table-cell">
                           {r.twoFactorEnabled ? <StatusBadge tone="ok">On</StatusBadge> : r.twoFactorRequired ? <StatusBadge tone="danger">Off, required</StatusBadge> : <StatusBadge>Off</StatusBadge>}
@@ -159,7 +164,10 @@ export function UsersDesk({ initialTab, openAdd }: { initialTab?: string; openAd
             </Card>
           </TabsContent>
           <TabsContent value="roles">
-            <RoleMatrix matrix={matrix} />
+            <div className="space-y-5">
+              <RoleMatrix matrix={matrix} />
+              <LevelTable />
+            </div>
           </TabsContent>
         </Tabs>
       </div>

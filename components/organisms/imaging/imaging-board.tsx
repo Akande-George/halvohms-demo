@@ -37,8 +37,8 @@ export function ImagingBoard() {
   const [actionError, setActionError] = useState<Error | null>(null);
   if (!user) return null;
 
-  const canWork = can(user.role, "imaging", "update");
-  const canSign = can(user.role, "imaging", "approve");
+  const canWork = can(user, "imaging", "update");
+  const canSign = can(user, "imaging", "approve");
   const signOffBlocked = canSign ? signOffBlockReason(user, "imaging") : null;
   const where = scope !== "all" ? getFacility(scope).name : "all your facilities";
 

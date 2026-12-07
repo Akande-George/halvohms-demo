@@ -66,22 +66,21 @@ export function PatientChartView({ patientId }: { patientId: string }) {
   }
   if (!chart) return null;
 
-  const role = user.role;
   const admission = chart.encounters.find((e) => e.class === "IMP" && e.encounterStatus === "in-progress")?.hospitalisation;
   const mrns = chart.patient.mrns.map((m) => ({ code: chart.names[m.facilityId] ?? m.facilityId, mrn: m.mrn }));
 
   // Tabs this role may open
   const tabs = [
     { id: "summary", label: "Summary", show: true },
-    { id: "timeline", label: "Timeline", show: !chart.limitedView && can(role, "encounters") },
-    { id: "visits", label: `Visits (${chart.encounters.length})`, show: !chart.limitedView && can(role, "encounters") },
-    { id: "results", label: "Results", show: !chart.limitedView && (can(role, "lab-results") || can(role, "imaging")) },
-    { id: "medicines", label: "Medicines", show: !chart.limitedView && can(role, "prescriptions") },
-    { id: "immunisations", label: "Immunisations", show: !chart.limitedView && can(role, "immunisations") },
-    { id: "pregnancy", label: "Pregnancies", show: !chart.limitedView && can(role, "maternity") && chart.patient.gender === "female" && ageInYears(chart.patient.birthDate) >= 10 },
-    { id: "billing", label: chart.limitedView ? "Claims" : "Billing", show: chart.limitedView || can(role, "billing") || can(role, "claims") },
-    { id: "documents", label: "Documents", show: !chart.limitedView && (can(role, "encounters") || can(role, "patients", "update")) },
-    { id: "privacy", label: "Privacy and consent", show: !chart.limitedView && can(role, "consent") },
+    { id: "timeline", label: "Timeline", show: !chart.limitedView && can(user, "encounters") },
+    { id: "visits", label: `Visits (${chart.encounters.length})`, show: !chart.limitedView && can(user, "encounters") },
+    { id: "results", label: "Results", show: !chart.limitedView && (can(user, "lab-results") || can(user, "imaging")) },
+    { id: "medicines", label: "Medicines", show: !chart.limitedView && can(user, "prescriptions") },
+    { id: "immunisations", label: "Immunisations", show: !chart.limitedView && can(user, "immunisations") },
+    { id: "pregnancy", label: "Pregnancies", show: !chart.limitedView && can(user, "maternity") && chart.patient.gender === "female" && ageInYears(chart.patient.birthDate) >= 10 },
+    { id: "billing", label: chart.limitedView ? "Claims" : "Billing", show: chart.limitedView || can(user, "billing") || can(user, "claims") },
+    { id: "documents", label: "Documents", show: !chart.limitedView && (can(user, "encounters") || can(user, "patients", "update")) },
+    { id: "privacy", label: "Privacy and consent", show: !chart.limitedView && can(user, "consent") },
   ].filter((t) => t.show);
 
   return (
@@ -113,7 +112,7 @@ export function PatientChartView({ patientId }: { patientId: string }) {
           <SummaryTab chart={chart} />
         </TabsContent>
         <TabsContent value="timeline">
-          <TimelineTab chart={chart} canOpenVisits={can(role, "encounters")} />
+          <TimelineTab chart={chart} canOpenVisits={can(user, "encounters")} />
         </TabsContent>
         <TabsContent value="visits">
           <VisitsTab chart={chart} />
@@ -124,13 +123,13 @@ export function PatientChartView({ patientId }: { patientId: string }) {
         <TabsContent value="medicines">
           <MedicinesTab chart={chart} />
         </TabsContent>
-        <TabsContent value="immunisations">{tabs.some((t) => t.id === "immunisations") && <ImmunisationCard patientId={chart.patient.id} patientName={`${chart.patient.name.given} ${chart.patient.name.family}`} canRecord={can(role, "immunisations", "create")} />}</TabsContent>
-        <TabsContent value="pregnancy">{tabs.some((t) => t.id === "pregnancy") && <PregnancyTab chart={chart} canBook={can(role, "maternity", "create")} />}</TabsContent>
+        <TabsContent value="immunisations">{tabs.some((t) => t.id === "immunisations") && <ImmunisationCard patientId={chart.patient.id} patientName={`${chart.patient.name.given} ${chart.patient.name.family}`} canRecord={can(user, "immunisations", "create")} />}</TabsContent>
+        <TabsContent value="pregnancy">{tabs.some((t) => t.id === "pregnancy") && <PregnancyTab chart={chart} canBook={can(user, "maternity", "create")} />}</TabsContent>
         <TabsContent value="billing">
-          <BillingTab chart={chart} canOpenClaims={can(role, "claims")} />
+          <BillingTab chart={chart} canOpenClaims={can(user, "claims")} />
         </TabsContent>
         <TabsContent value="documents">
-          <DocumentsTab chart={chart} canUpload={canUploadDocuments(user)} canWrite={can(role, "clinical-notes", "create")} />
+          <DocumentsTab chart={chart} canUpload={canUploadDocuments(user)} canWrite={can(user, "clinical-notes", "create")} />
         </TabsContent>
         <TabsContent value="privacy">{tabs.some((t) => t.id === "privacy") && <PrivacyTab chart={chart} />}</TabsContent>
       </Tabs>

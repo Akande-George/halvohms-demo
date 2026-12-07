@@ -91,7 +91,7 @@ export function getAuditDesk(filter: AuditDeskFilter): AuditDesk {
       })
       .sort((a, b) => a.name.localeCompare(b.name)),
     resourceTypes: [...new Set(everyone.map((e) => e.resourceType))].sort(),
-    canExport: can(user.role, "audit-log", "export"),
+    canExport: can(user, "audit-log", "export"),
   };
 }
 

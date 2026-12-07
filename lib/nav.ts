@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   UserCog,
   Users,
+  Network,
 } from "lucide-react";
 import type { Resource } from "@/lib/permissions";
 
@@ -89,6 +90,7 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "Facilities", href: "/admin/facilities", resource: "facilities", icon: Building2, ready: true },
       { label: "Users and roles", href: "/admin/users", resource: "users", icon: UserCog, ready: true },
+      { label: "Departments", href: "/admin/departments", resource: "hr", icon: Network, ready: true },
       { label: "Reports", href: "/reports", resource: "reports", icon: ChartColumn, ready: true },
       { label: "Audit log", href: "/admin/audit", resource: "audit-log", icon: ScrollText, ready: true },
     ],

@@ -32,7 +32,7 @@ export function WardBoard() {
   const [admit, setAdmit] = useState<AdmitTarget | null>(null);
   if (!user) return null;
 
-  const canAdmit = can(user.role, "inpatient", "create") && can(user.role, "clinical-notes", "update");
+  const canAdmit = can(user, "inpatient", "create") && can(user, "clinical-notes", "update");
   const where = scope !== "all" ? getFacility(scope).name : "all your facilities";
   const totals = (wards ?? []).reduce(
     (t, w) => ({ beds: t.beds + w.beds.length, occupied: t.occupied + w.occupied, available: t.available + w.available, cleaning: t.cleaning + w.cleaning }),

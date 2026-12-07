@@ -22,7 +22,7 @@ export function SuppliesCard({ encounterId, facilityId, open: visitOpen }: { enc
   const { user } = useSession();
   const [adding, setAdding] = useState(false);
   const { data: used = [] } = useData(() => getSuppliesUsed(encounterId), [encounterId]);
-  const canAdd = visitOpen && !!user && can(user.role, "encounters", "update");
+  const canAdd = visitOpen && !!user && can(user, "encounters", "update");
 
   return (
     <PanelCard

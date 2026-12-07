@@ -16,8 +16,8 @@ import { Card } from "@/components/ui/card";
 export function RequirePermission({ resource, action = "view", children }: { resource: Resource; action?: Action; children: ReactNode }) {
   const { user } = useSession();
   if (!user) return null;
-  if (can(user.role, resource, action)) return children;
-  const home = can(user.role, "dashboard") ? "/dashboard" : "/tasks";
+  if (can(user, resource, action)) return children;
+  const home = can(user, "dashboard") ? "/dashboard" : "/tasks";
   return (
     <Card className="mx-auto mt-10 max-w-md items-center pb-8">
       <EmptyState icon={ShieldAlert} title="This page is not for your role">

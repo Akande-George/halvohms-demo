@@ -160,7 +160,7 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
             >
               <Send aria-hidden /> Refer
             </Button>
-            {user && can(user.role, "inpatient", "create") && (
+            {user && can(user, "inpatient", "create") && (
               <Button variant="outline" onClick={() => setAdmit({ kind: "visit", encounterId: encounter.id, patient, facilityId: encounter.facilityId, reason: c.diagnoses[0]?.code.display ?? encounter.reason })}>
                 <BedDouble aria-hidden /> Admit
               </Button>

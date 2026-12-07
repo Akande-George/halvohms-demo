@@ -12,6 +12,7 @@ import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from 
 import { assertRosterable, enforceConflicts, personBlocks, type RosterConflict } from "./roster";
 import { onCallSchema, type OnCallInput } from "./schemas";
 import { staffName } from "./staff";
+import { assertManages } from "./teams";
 
 export const ON_CALL_COVER = {
   night: { label: "Night", start: "17:00", hours: "17:00 to 08:00" },
@@ -69,6 +70,7 @@ export function addOnCall(input: OnCallInput, facilityId?: ID): OnCallSlot {
   const facility = requireFacility(facilityId);
   assertFacilityAccess(user, facility, "That facility");
   const p = assertRosterable(findRecord("practitioners", data.practitionerId), facility);
+  assertManages(user, p, "roster");
   if (!canBeOnCall(p)) throw new RuleError("Only licensed clinical staff can be put on call.");
   if (data.date < lagosDate()) throw new RuleError("On-call for past days cannot change.");
   const conflicts = checkOnCall(data, facility);
@@ -97,6 +99,7 @@ export function removeOnCall(id: ID): OnCallSlot {
   if (!slot || slot.recordStatus !== "active") throw new NotFoundError("On-call slot", id);
   assertFacilityAccess(user, slot.facilityId, "That on-call slot");
   if (slot.start <= nowIso()) throw new RuleError("This on-call cover has already started.");
+  assertManages(user, findRecord("practitioners", slot.practitionerId), "roster");
   const updated = updateRecord("onCallSlots", id, { recordStatus: "archived" }, user.id);
   logAudit({ action: "status-change", resourceType: "OnCallSlot", resourceId: id, facilityId: slot.facilityId, summary: `On-call for ${slot.specialty} on ${formatDate(lagosDate(slot.start))} removed` });
   return updated;

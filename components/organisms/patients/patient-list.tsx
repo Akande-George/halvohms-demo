@@ -35,7 +35,7 @@ export function PatientList() {
   if (!user) return null;
 
   const where = scope === "all" ? "all your facilities" : getFacility(scope).name;
-  const canRegister = can(user.role, "patients", "create");
+  const canRegister = can(user, "patients", "create");
   const isHmo = user.role === "hmo-rep";
 
   return (

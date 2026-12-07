@@ -40,9 +40,9 @@ export function PharmacyBoard() {
   const [actionError, setActionError] = useState<Error | null>(null);
   if (!user) return null;
 
-  const canDispense = can(user.role, "dispensing", "create");
-  const canQuery = can(user.role, "prescriptions", "update") && canDispense;
-  const canWriteOff = can(user.role, "pharmacy-stock", "update");
+  const canDispense = can(user, "dispensing", "create");
+  const canQuery = can(user, "prescriptions", "update") && canDispense;
+  const canWriteOff = can(user, "pharmacy-stock", "update");
   const where = scope !== "all" ? getFacility(scope).name : "all your facilities";
   const facilityNames = Object.fromEntries(getMyFacilities().map((f) => [f.id, f.name]));
 

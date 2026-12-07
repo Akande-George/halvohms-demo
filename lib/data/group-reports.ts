@@ -100,13 +100,13 @@ export function getGroupReport(scope: FacilityScope | undefined, days: ReportPer
     from: lagosDate(since),
     sections: {
       // An HMO rep only ever sees their own HMO's figures
-      activity: !payerId && can(user.role, "encounters", "view"),
-      money: !payerId && can(user.role, "billing", "view"),
-      diagnoses: !payerId && can(user.role, "diagnoses", "view"),
-      staffing: !payerId && can(user.role, "hr", "view"),
+      activity: !payerId && can(user, "encounters", "view"),
+      money: !payerId && can(user, "billing", "view"),
+      diagnoses: !payerId && can(user, "diagnoses", "view"),
+      staffing: !payerId && can(user, "hr", "view"),
       payer: !!payerId,
     },
-    canExport: can(user.role, "reports", "export"),
+    canExport: can(user, "reports", "export"),
     activity: [],
     money: [],
     payers: [],

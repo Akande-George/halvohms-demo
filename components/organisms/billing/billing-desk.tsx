@@ -32,7 +32,7 @@ import { TariffsPanel } from "./tariffs-panel";
 export function BillingDesk() {
   const { session, user } = useSession();
   const scope = session?.activeFacility ?? "all";
-  const seesTariffs = !!user && can(user.role, "price-list");
+  const seesTariffs = !!user && can(user, "price-list");
   const [search, setSearch] = useState("");
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const { data, error } = useData(() => getBillingDesk(scope, search), [scope, search]);

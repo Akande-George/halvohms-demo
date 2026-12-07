@@ -3,8 +3,9 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { addStaffMember, newStaffSchema, type NewStaffInput, type UserDesk } from "@/lib/data";
-import { needsTwoFactor, REGULATOR_BY_ROLE, REGULATOR_NAME, ROLE_LABELS } from "@/lib/permissions";
-import type { Practitioner, RoleId } from "@/lib/types";
+import { levelLabel, needsTwoFactor, REGULATOR_BY_ROLE, REGULATOR_NAME, ROLE_LABELS } from "@/lib/permissions";
+import type { AccessLevel, Practitioner, RoleId } from "@/lib/types";
+import { AccessLevelField } from "@/components/molecules/access-level-field";
 import { lagosDate } from "@/lib/utils/time";
 import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
@@ -34,6 +35,7 @@ function AddStaffForm({ desk, onClose, onAdded }: { desk: UserDesk; onClose: () 
   const [text, setText] = useState<Record<TextKey, string>>({ prefix: "", given: "", family: "", phone: "", email: "", title: "", hireDate: lagosDate(), licenceNumber: "", licenceExpiry: "" });
   const [gender, setGender] = useState("");
   const [role, setRole] = useState<RoleId | "">("");
+  const [level, setLevel] = useState<AccessLevel>("staff");
   // An admin with one facility does not need to pick it
   const [facilityIds, setFacilities] = useState<string[]>(desk.facilities.length === 1 ? [desk.facilities[0].id] : []);
   const [departmentId, setDepartment] = useState("");
@@ -57,6 +59,7 @@ function AddStaffForm({ desk, onClose, onAdded }: { desk: UserDesk; onClose: () 
 
   function chooseRole(next: string) {
     setRole(next as RoleId);
+    setLevel("staff");
     // Clinical roles and anyone who manages access always need two-factor sign-in
     if (needsTwoFactor(next as RoleId)) setTwoFactor(true);
   }
@@ -70,6 +73,7 @@ function AddStaffForm({ desk, onClose, onAdded }: { desk: UserDesk; onClose: () 
       facilityIds: everywhere ? desk.facilities.map((f) => f.id) : facilityIds,
       departmentId,
       twoFactorEnabled: twoFactor,
+      accessLevel: level,
       // Only clinical roles have a licence
       licenceNumber: regulator ? text.licenceNumber : "",
       licenceExpiry: regulator ? text.licenceExpiry : "",
@@ -84,7 +88,7 @@ function AddStaffForm({ desk, onClose, onAdded }: { desk: UserDesk; onClose: () 
     const where = everywhere ? "Every facility" : desk.facilities.filter((f) => facilityIds.includes(f.id)).map((f) => f.name).join(", ");
     const rows: [string, string][] = [
       ["Name", [text.prefix, text.given, text.family].filter(Boolean).join(" ")],
-      ["Role", `${ROLE_LABELS[role as RoleId]}, ${text.title}`],
+      ["Role", `${level === "staff" ? ROLE_LABELS[role as RoleId] : levelLabel(role as RoleId, level)}, ${text.title}`],
       ["Facilities", where],
     ];
     if (regulator) rows.push(["Licence", `${regulator} ${text.licenceNumber.toUpperCase()}`]);
@@ -150,6 +154,7 @@ function AddStaffForm({ desk, onClose, onAdded }: { desk: UserDesk; onClose: () 
             <Input {...field("hireDate")} type="date" />
           </FormField>
         </div>
+        <AccessLevelField id="as-level" role={role} value={level} onChange={setLevel} />
 
         <div className="space-y-2">
           <p className="text-sm font-medium" id="as-facilities-label">

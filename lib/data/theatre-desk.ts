@@ -86,7 +86,7 @@ export function getTheatreDesk(scope: FacilityScope | undefined, date: string): 
     });
   }
   return {
-    can: { book: can(user.role, "theatre", "create"), update: can(user.role, "theatre", "update") },
+    can: { book: can(user, "theatre", "create"), update: can(user, "theatre", "update") },
     rows,
     theatres: THEATRES,
     procedures: PROCEDURES.filter((p) => p.category !== "diagnostic"),

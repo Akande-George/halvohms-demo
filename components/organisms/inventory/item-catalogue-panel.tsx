@@ -32,7 +32,7 @@ export function ItemCataloguePanel() {
   const [actionError, setActionError] = useState<Error | null>(null);
   const confirm = useConfirm();
   const { data, error } = useData(() => getItemCatalogue(search, showArchived), [search, showArchived]);
-  const canEdit = !!user && can(user.role, "inventory", "update");
+  const canEdit = !!user && can(user, "inventory", "update");
 
   async function toggle(i: CatalogueItem) {
     const archiving = i.recordStatus === "active";

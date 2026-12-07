@@ -90,7 +90,6 @@ export function getPatientChart(patientId: ID): PatientChart {
   const patient = getPatient(patientId); // access check + audit entry
   const user = requireUser();
   const names = lookupNames();
-  const role = user.role;
   const payerId = payerRestriction(user);
   const { shared, emergencyAccess, canSee } = recordVisibility(user, patient);
   let hidden = 0;
@@ -119,19 +118,19 @@ export function getPatientChart(patientId: ID): PatientChart {
     };
   }
 
-  const clinical = can(role, "encounters", "view");
+  const clinical = can(user, "encounters", "view");
   const observations = visible(listRecords("observations"));
-  const reports = can(role, "lab-results", "view") || can(role, "imaging", "view") ? visible(listRecords("diagnosticReports")) : [];
+  const reports = can(user, "lab-results", "view") || can(user, "imaging", "view") ? visible(listRecords("diagnosticReports")) : [];
   const requests = visible(listRecords("serviceRequests"));
 
   return {
     patient,
     coverages,
-    consents: can(role, "consent", "view") ? listRecords("consents").filter((c) => c.patientId === patientId).sort(newestFirst((c) => c.givenAt)) : [],
+    consents: can(user, "consent", "view") ? listRecords("consents").filter((c) => c.patientId === patientId).sort(newestFirst((c) => c.givenAt)) : [],
     appointments: visible(listRecords("appointments")).sort(newestFirst((a) => a.start)),
     encounters: clinical ? visible(listRecords("encounters")).sort(newestFirst((e) => e.periodStart)) : [],
-    vitals: can(role, "vitals", "view") ? observations.filter((o) => o.category === "vital-signs").sort(newestFirst((o) => o.effectiveAt)) : [],
-    conditions: can(role, "diagnoses", "view") ? visible(listRecords("conditions")).sort(newestFirst((c) => c.createdAt)) : [],
+    vitals: can(user, "vitals", "view") ? observations.filter((o) => o.category === "vital-signs").sort(newestFirst((o) => o.effectiveAt)) : [],
+    conditions: can(user, "diagnoses", "view") ? visible(listRecords("conditions")).sort(newestFirst((c) => c.createdAt)) : [],
     orders: clinical ? requests.sort(newestFirst((r) => r.requestedAt)) : [],
     results: reports
       .map((report) => ({
@@ -140,13 +139,13 @@ export function getPatientChart(patientId: ID): PatientChart {
         observations: observations.filter((o) => report.resultObservationIds.includes(o.id)),
       }))
       .sort(newestFirst((r) => r.report.createdAt)),
-    prescriptions: can(role, "prescriptions", "view") ? visible(listRecords("medicationRequests")).sort(newestFirst((m) => m.authoredAt)) : [],
-    dispenses: can(role, "prescriptions", "view") ? visible(listRecords("medicationDispenses")).sort(newestFirst((d) => d.handedOverAt)) : [],
-    invoices: can(role, "billing", "view") ? visible(listRecords("invoices")).sort(newestFirst((i) => i.createdAt)) : [],
-    claims: can(role, "claims", "view") ? claims : [],
+    prescriptions: can(user, "prescriptions", "view") ? visible(listRecords("medicationRequests")).sort(newestFirst((m) => m.authoredAt)) : [],
+    dispenses: can(user, "prescriptions", "view") ? visible(listRecords("medicationDispenses")).sort(newestFirst((d) => d.handedOverAt)) : [],
+    invoices: can(user, "billing", "view") ? visible(listRecords("invoices")).sort(newestFirst((i) => i.createdAt)) : [],
+    claims: can(user, "claims", "view") ? claims : [],
     // Front desk and records staff file paperwork, but do not read clinical letters (minimum access)
     documents: visible(listRecords("documents"))
-      .filter((d) => clinical || (can(role, "patients", "update") && PAPERWORK_KINDS.includes(d.kind)))
+      .filter((d) => clinical || (can(user, "patients", "update") && PAPERWORK_KINDS.includes(d.kind)))
       .sort(newestFirst((d) => d.createdAt)),
     sharedAcrossFacilities: shared,
     hiddenRecordCount: hidden,

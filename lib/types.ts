@@ -128,6 +128,8 @@ export interface Department extends BaseRecord {
   name: string;
   code: string;
   kind: "clinical" | "diagnostic" | "support" | "administrative";
+  /** Head of department (a Practitioner). They get the "head" access level. */
+  headId?: ID;
 }
 
 export type WardType = "general" | "maternity" | "paediatric" | "surgical" | "icu" | "private";
@@ -198,6 +200,8 @@ export interface ProfessionalLicence {
  * FHIR Practitioner (+ PractitionerRole). Used for every staff member,
  * clinical or not, because each one is also a user of the system.
  */
+export type AccessLevel = "staff" | "senior" | "head";
+
 export interface Practitioner extends BaseRecord {
   resourceType: "Practitioner";
   /** Staff number, e.g. "MDH-0012" */
@@ -207,6 +211,12 @@ export interface Practitioner extends BaseRecord {
   phone: string;
   email: string;
   role: RoleId;
+  /**
+   * Seniority within the role. "staff" is the default. A senior or head gets
+   * extra permissions on top of the role (see LEVEL_EXTRAS in permissions.ts),
+   * for example a Matron (head nurse) approves nurses' leave and runs the rota.
+   */
+  accessLevel?: AccessLevel;
   /** Job title shown in the UI, e.g. "Consultant obstetrician" */
   title: string;
   specialty?: string;
@@ -222,6 +232,8 @@ export interface Practitioner extends BaseRecord {
   hireDate: ISODate;
   /** Demo only: the account the role picker signs in as for this role */
   demoAccount?: boolean;
+  /** Demo only: an extra role-picker sign-in at a different access level (e.g. a staff nurse next to the Matron) */
+  demoVariant?: boolean;
 }
 
 // ─── Patients and the master patient index ─────────────────────────────

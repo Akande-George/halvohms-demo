@@ -44,9 +44,9 @@ export function QueueBoard() {
   if (!user) return null;
 
   const oneFacility = scope !== "all";
-  const canAdd = oneFacility && can(user.role, "queue", "create") && can(user.role, "appointments", "view");
-  const canTriage = can(user.role, "vitals", "create") && can(user.role, "encounters", "update");
-  const canConsult = can(user.role, "clinical-notes", "update");
+  const canAdd = oneFacility && can(user, "queue", "create") && can(user, "appointments", "view");
+  const canTriage = can(user, "vitals", "create") && can(user, "encounters", "update");
+  const canConsult = can(user, "clinical-notes", "update");
 
   // Call the patient in, then open the consultation screen
   const callIn = (id: string) => {

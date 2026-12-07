@@ -3,8 +3,8 @@
  * is a user (FHIR Practitioner + PractitionerRole). Changes need a reason and
  * go to the audit log; nothing is deleted.
  */
-import type { ID, Practitioner, RoleId } from "@/lib/types";
-import { can, canGrantRole, CLINICAL_ROLES, needsTwoFactor, PERMISSIONS, REGULATOR_BY_ROLE, RESOURCES, ROLE_LABELS, requiresTwoFactor, type Action, type Resource } from "@/lib/permissions";
+import type { AccessLevel, ID, Practitioner, RoleId } from "@/lib/types";
+import { can, canGrantRole, CLINICAL_ROLES, LEVEL_EXTRAS, levelLabel, levelsFor, needsTwoFactor, PERMISSIONS, REGULATOR_BY_ROLE, RESOURCES, ROLE_LABELS, requiresTwoFactor, type Action, type Resource } from "@/lib/permissions";
 import { addDays, lagosDate } from "@/lib/utils/time";
 import { allowedFacilityIds, assertCan, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -22,6 +22,11 @@ export interface UserRow {
   role: RoleId;
   roleLabel: string;
   title: string;
+  accessLevel: AccessLevel;
+  /** "Matron (chief nurse)", or the role name for ordinary staff */
+  levelLabel: string;
+  /** Departments this person heads */
+  heads: string[];
   facilityIds: ID[];
   facilityNames: string[];
   twoFactorEnabled: boolean;
@@ -68,8 +73,9 @@ export function getUserDesk(): UserDesk {
   const facilities = getAllFacilities().filter((f) => mine.includes(f.id));
   const names = new Map(getAllFacilities().map((f) => [f.id, f.name]));
   const demoIds = new Set(getDemoUsers().map((u) => u.id));
-  const canEdit = can(admin.role, "users", "update");
+  const canEdit = can(admin, "users", "update");
   const scope = resolveScope("all");
+  const departments = activeOnly(listRecords("departments"));
 
   const rows = activeOnly(listRecords("practitioners"))
     .filter((p) => p.facilityIds.some((f) => scope.includes(f)))
@@ -80,6 +86,9 @@ export function getUserDesk(): UserDesk {
       role: p.role,
       roleLabel: ROLE_LABELS[p.role],
       title: p.title,
+      accessLevel: p.accessLevel ?? "staff",
+      levelLabel: levelLabel(p.role, p.accessLevel),
+      heads: departments.filter((d) => d.headId === p.id).map((d) => d.name),
       facilityIds: p.facilityIds,
       facilityNames: p.facilityIds.map((f) => names.get(f) ?? f),
       twoFactorEnabled: p.twoFactorEnabled,
@@ -91,7 +100,7 @@ export function getUserDesk(): UserDesk {
     .sort((a, b) => a.roleLabel.localeCompare(b.roleLabel) || a.name.localeCompare(b.name));
 
   return {
-    can: { edit: canEdit, add: can(admin.role, "users", "create"), makeGroupAdmin: admin.role === "group-super-admin" },
+    can: { edit: canEdit, add: can(admin, "users", "create"), makeGroupAdmin: admin.role === "group-super-admin" },
     rows,
     facilities: facilities.map((f) => ({ id: f.id, name: f.name, departments: getDepartments(f.id).map((d) => ({ id: d.id, name: d.name })) })),
     grantableRoles: ASSIGNABLE_ROLES.filter((r) => canGrantRole(admin.role, r)),
@@ -121,6 +130,10 @@ export function updateUserAccess(id: ID, input: UserAccessInput): Practitioner {
   }
   if (requiresTwoFactor(data.role) && !data.twoFactorEnabled) throw new RuleError("Clinical staff must use two-factor sign-in.");
   if (needsTwoFactor(data.role) && !data.twoFactorEnabled) throw new RuleError("Anyone who manages access must use two-factor sign-in.");
+  assertLevel(data.role, data.accessLevel);
+  // A head of department keeps the head level while they head it
+  const heads = activeOnly(listRecords("departments")).filter((d) => d.headId === id);
+  if (heads.length && (data.role !== target.role || (levelsFor(target.role).includes("head") && data.accessLevel !== "head"))) throw new RuleError(`${staffName(target)} is head of ${heads.map((d) => d.name).join(", ")}. Choose a new head on the Departments page first.`);
 
   // Do not leave shifts behind at a facility they are being taken off
   const removed = target.facilityIds.filter((f) => !facilityIds.includes(f));
@@ -132,11 +145,23 @@ export function updateUserAccess(id: ID, input: UserAccessInput): Practitioner {
   if (data.role !== target.role) changes.push(`role ${ROLE_LABELS[target.role]} → ${ROLE_LABELS[data.role]}`);
   if (removed.length || facilityIds.some((f) => !target.facilityIds.includes(f))) changes.push("facilities changed");
   if (data.twoFactorEnabled !== target.twoFactorEnabled) changes.push(`two-factor ${data.twoFactorEnabled ? "on" : "off"}`);
+  const oldLevel = target.accessLevel ?? "staff";
+  if (data.accessLevel !== oldLevel) changes.push(`access level ${levelLabel(target.role, oldLevel)} → ${levelLabel(data.role, data.accessLevel)}`);
   if (!changes.length) throw new RuleError("Nothing has changed.");
 
-  const updated = updateRecord("practitioners", id, { role: data.role, facilityIds, twoFactorEnabled: data.twoFactorEnabled }, admin.id);
+  const updated = updateRecord("practitioners", id, { role: data.role, accessLevel: data.accessLevel, facilityIds, twoFactorEnabled: data.twoFactorEnabled }, admin.id);
   logAudit({ action: "update", resourceType: "PractitionerRole", resourceId: id, facilityId: facilityIds[0], reason: data.reason, summary: `Access for ${staffName(target)}: ${changes.join(", ")}` });
   return updated;
+}
+
+/** The level must exist for the role (an Administrator has no "head" level). */
+function assertLevel(role: RoleId, level: AccessLevel): void {
+  if (!levelsFor(role).includes(level)) throw new RuleError(`${ROLE_LABELS[role]}s do not have a ${level} level.`);
+}
+
+/** The levels each role offers, with what they add, for the access forms. */
+export function getLevelChoices(role: RoleId): { level: AccessLevel; label: string; adds: string[] }[] {
+  return levelsFor(role).map((level) => ({ level, label: level === "staff" ? `${ROLE_LABELS[role]} (standard)` : levelLabel(role, level), adds: level === "staff" ? [] : (LEVEL_EXTRAS[role]?.[level]?.adds ?? []) }));
 }
 
 /** The next staff number, e.g. MDH-0042, using the hospital's code. */
@@ -176,6 +201,7 @@ export function addStaffMember(input: NewStaffInput): Practitioner {
     // Nigerian practising licences run for one year
     licence = { number: data.licenceNumber.toUpperCase(), regulator, issuedDate: addDays(data.licenceExpiry, -365), expiryDate: data.licenceExpiry };
   }
+  assertLevel(data.role, data.accessLevel);
   if (needsTwoFactor(data.role) && !data.twoFactorEnabled) throw new RuleError(requiresTwoFactor(data.role) ? "Clinical staff must use two-factor sign-in." : "Anyone who manages access must use two-factor sign-in.");
 
   // One person, one account: stop the same email or licence being added twice
@@ -197,6 +223,7 @@ export function addStaffMember(input: NewStaffInput): Practitioner {
       phone: data.phone,
       email,
       role: data.role,
+      accessLevel: data.accessLevel,
       title: data.title,
       facilityIds,
       departmentId: data.departmentId,

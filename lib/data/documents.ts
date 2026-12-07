@@ -45,7 +45,7 @@ export interface UploadInput {
 
 /** Front desk, records and clinicians can attach files to a patient's record. */
 export function canUploadDocuments(user: Practitioner): boolean {
-  return can(user.role, "clinical-notes", "create") || can(user.role, "patients", "update");
+  return can(user, "clinical-notes", "create") || can(user, "patients", "update");
 }
 
 export function uploadDocument(patientId: ID, input: UploadInput): DocumentReference {
@@ -170,9 +170,9 @@ export function getPrintableDocument(id: ID): PrintableDocument {
   const patient = findRecord("patients", doc.patientId);
   if (!patient) throw new NotFoundError("Patient", doc.patientId);
   const user = assertPatientAccess(patient);
-  const clinical = can(user.role, "encounters");
+  const clinical = can(user, "encounters");
   // Front desk prints paperwork it filed, never clinical letters (minimum access)
-  if (!clinical && !(can(user.role, "patients", "update") && PAPERWORK_KINDS.includes(doc.kind))) throw new PermissionError("Your role cannot open this document.");
+  if (!clinical && !(can(user, "patients", "update") && PAPERWORK_KINDS.includes(doc.kind))) throw new PermissionError("Your role cannot open this document.");
   const facility = findRecord("facilities", doc.facilityId);
   if (!facility) throw new NotFoundError("Facility", doc.facilityId);
   const author = findRecord("practitioners", doc.createdBy);

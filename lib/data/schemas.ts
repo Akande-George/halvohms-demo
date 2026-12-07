@@ -423,6 +423,7 @@ export type OnCallInput = z.input<typeof onCallSchema>;
 export const userAccessSchema = z.object({
   role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "cleaner", "porter"]),
   facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
+  accessLevel: z.enum(["staff", "senior", "head"]).default("staff"),
   twoFactorEnabled: z.boolean(),
   reason: z.string().max(300).transform(oneLine).pipe(z.string().min(5, "Say why access is changing (at least 5 characters)")),
 });
@@ -446,6 +447,7 @@ export const newStaffSchema = z.object({
   hireDate: isoDate,
   licenceNumber: z.preprocess(blankToUndefined, z.string().trim().min(4, "Enter the full licence number").max(40).optional()),
   licenceExpiry: z.preprocess(blankToUndefined, isoDate.optional()),
+  accessLevel: z.enum(["staff", "senior", "head"]).default("staff"),
   twoFactorEnabled: z.boolean(),
 });
 export type NewStaffInput = z.input<typeof newStaffSchema>;

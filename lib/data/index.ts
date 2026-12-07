@@ -69,3 +69,5 @@ export * from "./maternity-schemas";
 export * from "./antenatal-risk";
 export * from "./maternity";
 export * from "./labour";
+export * from "./teams";
+export * from "./departments-desk";

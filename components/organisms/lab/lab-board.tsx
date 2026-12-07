@@ -41,9 +41,9 @@ export function LabBoard() {
   const [actionError, setActionError] = useState<Error | null>(null);
   if (!user) return null;
 
-  const canCollect = can(user.role, "lab-orders", "update");
-  const canEnter = can(user.role, "lab-results", "create");
-  const canSign = can(user.role, "lab-results", "approve");
+  const canCollect = can(user, "lab-orders", "update");
+  const canEnter = can(user, "lab-results", "create");
+  const canSign = can(user, "lab-results", "approve");
   // Same rule as the data layer: no licence, wrong regulator or expired licence blocks sign-off
   const signOffBlocked = canSign ? signOffBlockReason(user, "laboratory") : null;
   const where = scope !== "all" ? getFacility(scope).name : "all your facilities";

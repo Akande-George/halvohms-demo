@@ -50,8 +50,8 @@ export function OrdersCard({ consultation }: { consultation: Consultation }) {
   if (!user) return null;
 
   const id = consultation.encounter.id;
-  const canLab = consultation.canWrite && can(user.role, "lab-orders", "create");
-  const canScan = consultation.canWrite && can(user.role, "imaging", "create");
+  const canLab = consultation.canWrite && can(user, "lab-orders", "create");
+  const canScan = consultation.canWrite && can(user, "imaging", "create");
   const scanQ = scanQuery.trim().toLowerCase();
 
   const run = (action: () => unknown) => {

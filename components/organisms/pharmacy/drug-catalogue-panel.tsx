@@ -29,7 +29,7 @@ export function DrugCataloguePanel() {
   const [actionError, setActionError] = useState<Error | null>(null);
   const confirm = useConfirm();
   const { data, error } = useData(() => getDrugCatalogue(search, showArchived), [search, showArchived]);
-  const canEdit = !!user && can(user.role, "pharmacy-stock", "update");
+  const canEdit = !!user && can(user, "pharmacy-stock", "update");
 
   async function toggle(d: CatalogueDrug) {
     const archiving = d.recordStatus === "active";

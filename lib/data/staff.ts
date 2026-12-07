@@ -29,7 +29,7 @@ export function getStaff(filter: { scope?: FacilityScope; role?: RoleId; search?
 }
 
 /**
- * One staff member per role, for the "Try the demo" role picker.
+ * One staff member per role, plus a few at another access level, for the "Try the demo" role picker.
  * Works without signing in. Prefers the Ilorin main hospital.
  */
 export function getDemoUsers(): Practitioner[] {
@@ -42,7 +42,9 @@ export function getDemoUsers(): Practitioner[] {
     const current = byRole.get(p.role);
     if (!current || (!current.facilityIds.includes("fac-ilr") && p.facilityIds.includes("fac-ilr"))) byRole.set(p.role, p);
   }
-  return [...byRole.values()];
+  // Extra sign-ins at another access level come after the main one for each role
+  const variants = active.filter((p) => p.demoVariant && byRole.get(p.role)?.id !== p.id);
+  return [...byRole.values(), ...variants];
 }
 
 export interface LicenceAlert {

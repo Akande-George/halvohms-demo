@@ -65,8 +65,8 @@ export function PregnancyView({ pregnancyId }: { pregnancyId: string }) {
 
   const { summary } = detail;
   const p = summary.pregnancy;
-  const canCreate = can(user.role, "maternity", "create");
-  const canUpdate = can(user.role, "maternity", "update");
+  const canCreate = can(user, "maternity", "create");
+  const canUpdate = can(user, "maternity", "update");
 
   return (
     <>

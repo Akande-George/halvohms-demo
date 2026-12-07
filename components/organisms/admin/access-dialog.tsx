@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { updateUserAccess, userAccessSchema, type UserDesk, type UserRow } from "@/lib/data";
 import { needsTwoFactor, ROLE_LABELS } from "@/lib/permissions";
-import type { RoleId } from "@/lib/types";
+import type { AccessLevel, RoleId } from "@/lib/types";
+import { AccessLevelField } from "@/components/molecules/access-level-field";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ export function AccessDialog({ row, desk, onClose, onSaved }: { row: UserRow | n
 
 function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserDesk; onClose: () => void; onSaved: (name: string) => void }) {
   const [role, setRole] = useState<RoleId>(row.role);
+  const [level, setLevel] = useState<AccessLevel>(row.accessLevel);
   const [facilityIds, setFacilities] = useState<string[]>(row.facilityIds);
   const [twoFactor, setTwoFactor] = useState(row.twoFactorEnabled);
   const [reason, setReason] = useState("");
@@ -36,13 +38,15 @@ function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserD
 
   function chooseRole(next: string) {
     setRole(next as RoleId);
+    // Levels belong to a role, so a new role starts at the standard level
+    setLevel("staff");
     // Clinical roles and anyone who manages access always need two-factor sign-in
     if (needsTwoFactor(next as RoleId)) setTwoFactor(true);
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const parsed = userAccessSchema.safeParse({ role, facilityIds: everywhere ? desk.facilities.map((f) => f.id) : facilityIds, twoFactorEnabled: twoFactor, reason });
+    const parsed = userAccessSchema.safeParse({ role, facilityIds: everywhere ? desk.facilities.map((f) => f.id) : facilityIds, twoFactorEnabled: twoFactor, accessLevel: level, reason });
     if (!parsed.success) {
       const next: Record<string, string> = {};
       for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
@@ -67,6 +71,8 @@ function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserD
       <FormField id="ac-role" label="Role" hint="What they can see and do">
         <ChoiceSelect id="ac-role" value={role} onChange={chooseRole} options={roles.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
       </FormField>
+      <AccessLevelField id="ac-level" role={role} value={level} onChange={setLevel} />
+      {row.heads.length > 0 && <p className="text-sm text-muted-foreground">Head of {row.heads.join(", ")}.</p>}
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Facilities</legend>

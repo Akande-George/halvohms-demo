@@ -45,7 +45,7 @@ export function PriceListPanel({ scope }: { scope: string }) {
     () => (scope === "all" ? null : getPriceList(scope, { search, category: category === "all" ? undefined : (category as ChargeCategory) })),
     [scope, search, category],
   );
-  const canEdit = !!user && can(user.role, "price-list", "update");
+  const canEdit = !!user && can(user, "price-list", "update");
 
   if (scope === "all") {
     return (

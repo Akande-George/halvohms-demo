@@ -4,7 +4,7 @@
  * licence alerts have something to show.
  */
 import type { Gender, ID, Practitioner, Regulator, RoleId } from "@/lib/types";
-import { REGULATOR_BY_ROLE, requiresTwoFactor } from "@/lib/permissions";
+import { LEVEL_EXTRAS, REGULATOR_BY_ROLE, requiresTwoFactor } from "@/lib/permissions";
 import { pad } from "@/lib/utils/ids";
 import { dateFromNow, nigerianPhone, stamp, type SeedContext } from "./context";
 import { emailDomain } from "./profile";
@@ -119,6 +119,51 @@ function addAdministrator(ctx: SeedContext): void {
   });
 }
 
+
+/**
+ * Seniority and heads of department. Fixed choices (no random numbers), so
+ * other seeded records do not move. Heads of department get the "head" level.
+ */
+const LEVELS: Record<string, "senior" | "head"> = {
+  "Bukola Afolabi": "head", // Matron (chief nursing officer)
+  "Blessing Etim": "senior",
+  "Aisha Abdullahi": "senior",
+  "Ibrahim Salihu": "head",
+  "Segun Akinola": "head",
+  "Patience Okon": "head",
+};
+
+/** [facility, department code, "Given Family"] */
+const HEADS: [ID, string, string][] = [
+  [FAC.ILR, "nursing", "Bukola Afolabi"],
+  [FAC.ILR, "med", "Chinedu Okafor"],
+  [FAC.ILR, "surg", "Yusuf Lawal"],
+  [FAC.ILR, "obg", "Folasade Ogunbiyi"],
+  [FAC.ILR, "theatre", "Olumide Bankole"],
+  [FAC.ILR, "pharm", "Ibrahim Salihu"],
+  [FAC.ILR, "lab", "Segun Akinola"],
+  [FAC.ILR, "rad", "Ngozi Nwachukwu"],
+  [FAC.ILR, "admin", "Tunde Adeyemi"],
+  [FAC.ILR, "hr", "Funmilayo Adebayo"],
+  [FAC.LAG, "med", "Chinedu Okafor"],
+  [FAC.LAG, "paed", "Zainab Mohammed"],
+  [FAC.LAG, "admin", "Adaeze Nwosu"],
+  [FAC.OFA, "gopd", "Abdulwaheed Raji"],
+];
+
+function assignLevelsAndHeads(ctx: SeedContext): void {
+  const byName = (full: string) => ctx.db.practitioners.find((p) => `${p.name.given} ${p.name.family}` === full)!;
+  for (const [full, level] of Object.entries(LEVELS)) byName(full).accessLevel = level;
+  for (const [facilityId, code, full] of HEADS) {
+    const department = ctx.db.departments.find((d) => d.id === dep(facilityId, code));
+    const head = byName(full);
+    if (!department) continue;
+    department.headId = head.id;
+    // Roles with a "head" level get it while they head a department
+    if (LEVEL_EXTRAS[head.role]?.head) head.accessLevel = "head";
+  }
+}
+
 export function seedStaff(ctx: SeedContext): void {
   PLANS.forEach((plan, index) => {
     const n = index + 1;
@@ -167,4 +212,8 @@ export function seedStaff(ctx: SeedContext): void {
     if (!current || (!current.facilityIds.includes(FAC.ILR) && p.facilityIds.includes(FAC.ILR))) byRole.set(p.role, p);
   }
   for (const p of byRole.values()) p.demoAccount = true;
+  assignLevelsAndHeads(ctx);
+  // A second nurse sign-in at the ordinary level, to compare with the Matron
+  const staffNurse = ctx.db.practitioners.find((p) => p.name.given === "Grace" && p.name.family === "Eze")!;
+  staffNurse.demoVariant = true;
 }

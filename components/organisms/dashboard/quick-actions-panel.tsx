@@ -1,11 +1,11 @@
 import { quickActionsFor } from "@/lib/quick-actions";
-import type { RoleId } from "@/lib/types";
+import type { AccessLevel, RoleId } from "@/lib/types";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { QuickActionTile } from "@/components/molecules/quick-action";
 
 /** "Quick actions": the few things this role does most, as big shortcuts. */
-export function QuickActionsPanel({ role }: { role: RoleId }) {
-  const actions = quickActionsFor(role);
+export function QuickActionsPanel({ role, level }: { role: RoleId; level?: AccessLevel }) {
+  const actions = quickActionsFor(role, level);
   if (actions.length === 0) return null;
   return (
     <PanelCard title="Quick actions" description="Shortcuts for your role">

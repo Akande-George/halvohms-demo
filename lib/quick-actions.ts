@@ -27,7 +27,7 @@ import {
   IdCard,
   UserCog,
 } from "lucide-react";
-import type { RoleId } from "@/lib/types";
+import type { AccessLevel, RoleId } from "@/lib/types";
 
 export interface QuickAction {
   label: string;
@@ -65,7 +65,14 @@ const A = {
   audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: true },
 } satisfies Record<string, QuickAction>;
 
-export function quickActionsFor(role: RoleId): QuickAction[] {
+/** Shortcuts for this person. A head (for example the Matron) also gets team shortcuts first. */
+export function quickActionsFor(role: RoleId, level: AccessLevel = "staff"): QuickAction[] {
+  const base = actionsForRole(role);
+  if (level !== "head") return base;
+  return [A.leave, A.roster, ...base.filter((a) => a !== A.leave && a !== A.roster)].slice(0, 5);
+}
+
+function actionsForRole(role: RoleId): QuickAction[] {
   switch (role) {
     case "group-super-admin":
       return [A.facility, A.audit, A.reviewClaims, A.roster];

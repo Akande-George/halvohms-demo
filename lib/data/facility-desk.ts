@@ -43,7 +43,7 @@ export function getFacilityDesk(): FacilityDesk {
   const staff = activeOnly(listRecords("practitioners")).filter((p) => p.employmentStatus !== "exited");
   const patients = activeOnly(listRecords("patients"));
   const prices = activeOnly(listRecords("priceList"));
-  const canUpdate = can(user.role, "facilities", "update");
+  const canUpdate = can(user, "facilities", "update");
 
   // Walk the tree so children follow their parent
   const rows: FacilityDeskRow[] = [];
@@ -75,9 +75,9 @@ export function getFacilityDesk(): FacilityDesk {
   visit(null, 0);
 
   return {
-    can: { create: can(user.role, "facilities", "create") },
+    can: { create: can(user, "facilities", "create") },
     rows,
-    closed: can(user.role, "facilities", "create") ? listRecords("facilities").filter((f) => f.recordStatus === "archived") : [],
+    closed: can(user, "facilities", "create") ? listRecords("facilities").filter((f) => f.recordStatus === "archived") : [],
     parents: all.filter((f) => f.type === "main-hospital" || f.type === "sub-hospital"),
   };
 }

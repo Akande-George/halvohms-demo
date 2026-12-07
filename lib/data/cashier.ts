@@ -138,9 +138,9 @@ export function getBillView(invoiceId: ID): BillView {
       .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
       .map((p) => ({ ...p, cashier: staff(p.receivedBy) })),
     can: {
-      pay: open && balanceDue(invoice) > 0 && can(user.role, "payments", "create"),
-      addItem: open && can(user.role, "billing", "update"),
-      void: open && invoice.paidKobo === 0 && can(user.role, "billing", "update"),
+      pay: open && balanceDue(invoice) > 0 && can(user, "payments", "create"),
+      addItem: open && can(user, "billing", "update"),
+      void: open && invoice.paidKobo === 0 && can(user, "billing", "update"),
     },
   };
 }

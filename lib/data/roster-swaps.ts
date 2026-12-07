@@ -14,6 +14,7 @@ import { checkShift, isRosterable, SHIFT_HOURS, type RosterConflict } from "./ro
 import { swapDecisionSchema, swapRequestSchema, type SwapDecisionInput, type SwapRequestInput } from "./schemas";
 import { requireUser } from "./session";
 import { staffName } from "./staff";
+import { assertManages, teamIds } from "./teams";
 
 const OPEN: ShiftSwapRequest["swapStatus"][] = ["pending", "accepted"];
 
@@ -21,10 +22,12 @@ const OPEN: ShiftSwapRequest["swapStatus"][] = ["pending", "accepted"];
 export function getSwapRequests(scope?: FacilityScope): ShiftSwapRequest[] {
   const user = assertCan("roster", "view");
   const ids = resolveScope(scope);
-  const manager = can(user.role, "roster", "approve");
+  const manager = can(user, "roster", "approve");
+  // Heads only manage swaps in their own team
+  const team = manager ? teamIds(user, "roster") : null;
   return activeOnly(listRecords("swapRequests"))
     .filter((s) => ids.includes(s.facilityId))
-    .filter((s) => manager || s.fromPractitionerId === user.id || s.toPractitionerId === user.id)
+    .filter((s) => (manager && (!team || team.has(s.fromPractitionerId))) || s.fromPractitionerId === user.id || s.toPractitionerId === user.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -106,6 +109,7 @@ export function decideSwap(id: ID, input: SwapDecisionInput): ShiftSwapRequest {
   const swap = loadSwap(id);
   assertFacilityAccess(user, swap.facilityId, "That swap request");
   if (swap.fromPractitionerId === user.id || swap.toPractitionerId === user.id) throw new RuleError("Someone else must decide a swap you are part of.");
+  assertManages(user, findRecord("practitioners", swap.fromPractitionerId), "roster");
   if (swap.swapStatus === "pending") throw new RuleError("The colleague has not agreed to the swap yet.");
   if (swap.swapStatus !== "accepted") throw new RuleError("This swap has already been decided.");
   const shift = findRecord("shifts", swap.shiftId);

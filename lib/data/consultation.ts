@@ -57,8 +57,8 @@ export function getConsultation(encounterId: ID): Consultation {
   // Same minimum-access rule as the chart: other facilities' records need sharing consent or break-glass
   const { canSee } = recordVisibility(user, patient);
   const mine = <T extends { patientId: ID; facilityId: ID | null }>(rows: T[]) => rows.filter((r) => r.patientId === patient.id && canSee(r.facilityId));
-  const conditions = can(user.role, "diagnoses", "view") ? mine(activeOnly(listRecords("conditions"))) : [];
-  const medicines = can(user.role, "prescriptions", "view") ? mine(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active" || m.requestStatus === "on-hold") : [];
+  const conditions = can(user, "diagnoses", "view") ? mine(activeOnly(listRecords("conditions"))) : [];
+  const medicines = can(user, "prescriptions", "view") ? mine(activeOnly(listRecords("medicationRequests"))).filter((m) => m.requestStatus === "active" || m.requestStatus === "on-hold") : [];
   const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === patient.id && c.coverageStatus === "active");
   const doctor = findRecord("practitioners", encounter.practitionerId);
 
@@ -70,13 +70,13 @@ export function getConsultation(encounterId: ID): Consultation {
     mrn: mrnAt(patient, encounter.facilityId),
     payerName: coverage ? findRecord("payers", coverage.payerId)?.name : undefined,
     allergies: patient.allergies,
-    vitals: (can(user.role, "vitals", "view") ? thisVisit(activeOnly(listRecords("observations"))) : [])
+    vitals: (can(user, "vitals", "view") ? thisVisit(activeOnly(listRecords("observations"))) : [])
       .filter((o) => o.category === "vital-signs")
       .sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt)),
     diagnoses: thisVisit(conditions),
     orders: thisVisit(activeOnly(listRecords("serviceRequests"))).filter((r) => r.category === "laboratory" || r.category === "imaging"),
     // Results only for roles that may see them (doctors and specialists can)
-    results: can(user.role, "lab-results", "view")
+    results: can(user, "lab-results", "view")
       ? Object.fromEntries(
           thisVisit(activeOnly(listRecords("observations")))
             .filter((o) => o.category === "laboratory" && o.serviceRequestId)
@@ -91,7 +91,7 @@ export function getConsultation(encounterId: ID): Consultation {
     ),
     doctorName: doctor ? staffName(doctor) : "",
     departmentName: findRecord("departments", encounter.departmentId)?.name ?? "",
-    canWrite: !closed && can(user.role, "clinical-notes", "update"),
+    canWrite: !closed && can(user, "clinical-notes", "update"),
     notStarted: encounter.encounterStatus !== "in-progress" && !closed,
   };
 }

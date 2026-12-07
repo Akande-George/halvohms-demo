@@ -83,15 +83,14 @@ export interface InsuranceDesk {
 /** Everything on the Insurance page, filtered to what this role may see. */
 export function getInsuranceDesk(scope: FacilityScope): InsuranceDesk {
   const user = requireUser();
-  const role = user.role;
   const own = payerRestriction(user);
   const allowed = {
-    claims: can(role, "claims", "view"),
-    createClaim: can(role, "claims", "create"),
-    reviewClaims: can(role, "claim-review", "approve"),
-    preauth: can(role, "preauth", "view"),
-    requestPreauth: can(role, "preauth", "create"),
-    decidePreauth: can(role, "preauth", "approve"),
+    claims: can(user, "claims", "view"),
+    createClaim: can(user, "claims", "create"),
+    reviewClaims: can(user, "claim-review", "approve"),
+    preauth: can(user, "preauth", "view"),
+    requestPreauth: can(user, "preauth", "create"),
+    decidePreauth: can(user, "preauth", "approve"),
   };
   const responses = activeOnly(listRecords("claimResponses"));
 
@@ -208,11 +207,11 @@ export function getClaimView(claimId: ID): ClaimView {
     approvedKobo: approvedFor(claim.id, responses),
     warnings: open ? warnings : [],
     can: {
-      editDiagnosis: open && can(user.role, "claims", "update"),
-      submit: open && can(user.role, "claims", "update"),
-      review: claim.claimStatus === "submitted" && can(user.role, "claim-review", "approve"),
-      markPaid: claim.claimStatus === "approved" && can(user.role, "claims", "update"),
-      openBill: !!invoice && can(user.role, "billing", "view"),
+      editDiagnosis: open && can(user, "claims", "update"),
+      submit: open && can(user, "claims", "update"),
+      review: claim.claimStatus === "submitted" && can(user, "claim-review", "approve"),
+      markPaid: claim.claimStatus === "approved" && can(user, "claims", "update"),
+      openBill: !!invoice && can(user, "billing", "view"),
     },
   };
 }

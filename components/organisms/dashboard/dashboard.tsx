@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { getDashboardStats, getFacility } from "@/lib/data";
-import { ROLE_TRY } from "@/lib/demo-roles";
+import { LEVEL_TRY, ROLE_TRY } from "@/lib/demo-roles";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import type { FacilityScope, RoleId } from "@/lib/types";
 import { formatDayMonthYear, formatWeekday, lagosHour } from "@/lib/utils/time";
@@ -93,7 +93,7 @@ export function Dashboard() {
       <GreetingHeader
         greeting={greeting()}
         name={name}
-        subtitle={ROLE_TRY[user.role]}
+        subtitle={(user.accessLevel && LEVEL_TRY[`${user.role}:${user.accessLevel}`]) || ROLE_TRY[user.role]}
         weekday={formatWeekday()}
         date={formatDayMonthYear()}
         extra={<p className="mt-1 text-xs text-muted-foreground">{where}</p>}
@@ -111,7 +111,7 @@ export function Dashboard() {
       )}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         {main && <div className="grid lg:col-span-2">{main}</div>}
-        <QuickActionsPanel role={user.role} />
+        <QuickActionsPanel role={user.role} level={user.accessLevel} />
       </div>
       {rest.length > 0 && <div className="mt-4 grid gap-4 lg:grid-cols-2">{rest}</div>}
     </>
