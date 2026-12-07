@@ -25,6 +25,7 @@ import { seedImmunisations } from "./immunisations";
 import { seedWardRounds } from "./ward-rounds";
 import { seedCafeteria } from "./cafeteria";
 import { seedSupervision } from "./supervision";
+import { seedQualityCases } from "./quality";
 
 export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEFAULT_HOSPITAL): Database {
   const ctx = createContext(now, profile);
@@ -45,6 +46,7 @@ export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEF
   seedWardRounds(ctx);
   seedCafeteria(ctx);
   seedSupervision(ctx);
+  seedQualityCases(ctx);
   return ctx.db;
 }
 

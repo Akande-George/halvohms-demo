@@ -10,6 +10,7 @@ export const ROLE_GROUPS: { label: string; roles: RoleId[] }[] = [
   { label: "Diagnostics and pharmacy", roles: ["lab-scientist", "radiographer", "pharmacist"] },
   { label: "Front office and finance", roles: ["front-desk", "cashier", "store-officer"] },
   { label: "Catering", roles: ["catering-officer"] },
+  { label: "Quality and patient safety", roles: ["quality-officer"] },
   { label: "Partners and support", roles: ["hmo-rep", "cleaner", "porter"] },
 ];
 
@@ -29,6 +30,7 @@ export const ROLE_TRY: Record<RoleId, string> = {
   "hmo-rep": "Review pre-authorisations and claims for your own enrollees only.",
   "store-officer": "Raise purchase orders, receive stock and move it between facilities.",
   "theatre-coordinator": "Manage the theatre list, team and pre-op checklists.",
+  "quality-officer": "Watch waiting times, missed medicines, warning scores and claim rejections, and follow up incidents, complaints and compliments until they are closed.",
   "catering-officer": "Run the cafeteria till for staff and visitors, keep the menu up to date and send meals to the wards by diet.",
   cleaner: "A simple task list: bed cleans after discharge.",
   porter: "A simple task list: moving patients and samples.",

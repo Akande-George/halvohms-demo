@@ -48,7 +48,7 @@ check("no negative stock", seed.stockBatches.every((b) => b.quantity >= 0));
 
 // ─── 2. One patient through the hospital ────────────────────────────────
 const users = D.getDemoUsers();
-check("a demo user for every role, plus the Matron, the catering manager, a departmental front desk and a resident doctor", users.length === 22 && new Set(users.map((u) => u.role)).size === 18, `${users.length}`);
+check("a demo user for every role, plus the Matron, the catering manager, a departmental front desk and a resident doctor", users.length === 23 && new Set(users.map((u) => u.role)).size === 19, `${users.length}`);
 /** An active doctor at a facility, straight from the seed (front desk no longer sees a doctor list). */
 const doctorAt = (facilityId: string) => seed.practitioners.find((p) => p.role === "doctor" && p.employmentStatus === "active" && p.facilityIds.includes(facilityId))!;
 const signIn = (role: string) => {
@@ -1598,6 +1598,36 @@ signIn("doctor");
   const summary2 = D.getPatientChart(stay2.patientId).documents.find((d) => d.kind === "discharge-summary" && d.encounterId === stay2.id)!;
   check("an attending's discharge summary needs no co-signature", !!summary2 && !summary2.cosign);
   check("the co-sign menu is for doctors only", can("doctor", "cosign") && can("specialist", "cosign") && !can("nurse", "cosign") && !can("front-desk", "cosign"));
+}
+
+// ─── Quality control officer ────────────────────────────────────────────
+{
+  signIn("quality-officer");
+  const qc = D.getCurrentUser()!;
+  check("the quality officer works at all three facilities", qc.facilityIds.length === 3);
+  const dash = D.getQualityDashboard("fac-ilr");
+  check("the quality dashboard has six measures", dash.measures.length === 6 && dash.measures.every((m) => m.value !== ""), dash.measures.map((m) => `${m.label}: ${m.value}`).join("; "));
+  const seeded = D.getQualityCases({ scope: "all" });
+  check("seeded cases cover every kind and status", new Set(seeded.map((r) => r.qualityCase.kind)).size === 4 && new Set(seeded.map((r) => r.qualityCase.caseStatus)).size === 3, `${seeded.length}`);
+  check("the quality officer sees no clinical notes, results or prescriptions", !can("quality-officer", "clinical-notes") && !can("quality-officer", "lab-results") && !can("quality-officer", "prescriptions") && can("quality-officer", "patients"));
+  blocked("an incident needs a severity", () => D.openQualityCase({ kind: "incident", title: "Fall", description: "Patient slipped in the corridor near the lab.", source: "staff" }, "fac-ilr"));
+  const pt = D.getPatients()[0];
+  const opened = D.openQualityCase({ kind: "complaint", severity: "moderate", title: "Long wait at the lab", description: "Patient waited two hours for a blood sample to be taken.", source: "patient", patientId: pt.id, departmentId: "dep-ilr-lab" }, "fac-ilr");
+  check("a new case gets a reference and starts open", /^QC-.+-\d{4}$/.test(opened.reference) && opened.caseStatus === "open", opened.reference);
+  const ilorinStaff = new Set(D.getQualityAssignees("fac-ilr").map((p) => p.id));
+  const lagosOnly = D.getQualityAssignees("fac-lag").find((p) => !ilorinStaff.has(p.id))!;
+  blocked("a case cannot be assigned to someone who does not work there", () => D.assignQualityCase(opened.id, lagosOnly.id));
+  const lead = D.getQualityAssignees("fac-ilr")[0];
+  check("a case can be assigned", D.assignQualityCase(opened.id, lead.id).caseStatus === "assigned");
+  D.addQualityCaseNote(opened.id, "Spoke to the lab manager about morning staffing.");
+  blocked("closing needs a proper outcome", () => D.closeQualityCase(opened.id, "done"));
+  const closed = D.closeQualityCase(opened.id, "Second phlebotomist added for the morning rush.");
+  check("a closed case keeps its history", closed.caseStatus === "closed" && closed.updates.length === 3 && closed.recordStatus === "active");
+  blocked("a closed case cannot be changed", () => D.addQualityCaseNote(opened.id, "One more note here."));
+  signIn("group-super-admin");
+  check("logging a case is audited", D.getAuditEvents({}).some((a) => a.resourceType === "QualityCase" && a.resourceId === opened.id));
+  signIn("nurse");
+  blocked("a nurse cannot open the quality log", () => D.getQualityCases());
 }
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

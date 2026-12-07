@@ -186,6 +186,7 @@ export type RoleId =
   | "store-officer"
   | "theatre-coordinator"
   | "catering-officer"
+  | "quality-officer"
   | "cleaner"
   | "porter";
 
@@ -1428,6 +1429,41 @@ export interface Session {
   signedInAt: ISODateTime;
 }
 
+// ─── Quality and patient safety ─────────────────────────────────────────
+
+export type QualityCaseKind = "incident" | "complaint" | "compliment" | "suggestion";
+export type QualityCaseStatus = "open" | "assigned" | "closed";
+
+/**
+ * Something the quality control officer follows up: a patient safety
+ * incident (maps to FHIR AdverseEvent in a real backend) or patient and
+ * family feedback (a complaint, compliment or suggestion). Never deleted;
+ * closed cases keep their outcome and history.
+ */
+export interface QualityCase extends BaseRecord {
+  resourceType: "QualityCase";
+  facilityId: ID;
+  /** Short reference shown to staff, e.g. "QC-ILR-0007" */
+  reference: string;
+  kind: QualityCaseKind;
+  title: string;
+  description: string;
+  /** Incidents and complaints: how serious */
+  severity?: "low" | "moderate" | "severe";
+  /** Who raised it */
+  source: "patient" | "relative" | "staff" | "audit";
+  patientId?: ID;
+  departmentId?: ID;
+  caseStatus: QualityCaseStatus;
+  /** Staff member asked to look into it */
+  assigneeId?: ID;
+  /** What was found and done, required to close */
+  outcome?: string;
+  closedAt?: ISODateTime;
+  /** Notes added while following it up, oldest first */
+  updates: { at: ISODateTime; by: ID; text: string }[];
+}
+
 // ─── The whole demo database ────────────────────────────────────────────
 
 /**
@@ -1464,6 +1500,7 @@ export interface Database {
   medicationDispenses: MedicationDispense[];
   medicationAdministrations: MedicationAdministration[];
   theatreBookings: TheatreBooking[];
+  qualityCases: QualityCase[];
   immunizations: Immunization[];
   pregnancies: Pregnancy[];
   antenatalVisits: AntenatalVisit[];

@@ -69,6 +69,8 @@ const A = {
   till: { label: "Cafeteria till", description: "Sell to staff and visitors", href: "/cafeteria?tab=till", icon: UtensilsCrossed, tone: "brand", ready: true },
   wardMeals: { label: "Ward meals", description: "Diets and meal rounds", href: "/cafeteria?tab=meals", icon: Soup, tone: "violet", ready: true },
   menu: { label: "Menu", description: "Sold out and prices", href: "/cafeteria", icon: UtensilsCrossed, tone: "info", ready: true },
+  qualityLog: { label: "Incidents and feedback", description: "Log, assign and close cases", href: "/quality", icon: ClipboardList, tone: "brand", ready: true },
+  qualityMeasures: { label: "How care is going", description: "Waiting, medicines, warning scores", href: "/quality", icon: ShieldCheck, tone: "ok", ready: true },
   audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: true },
 } satisfies Record<string, QuickAction>;
 
@@ -113,6 +115,8 @@ function actionsForRole(role: RoleId): QuickAction[] {
       return [A.theatre, A.wards, A.askStore];
     case "catering-officer":
       return [A.till, A.wardMeals, A.menu];
+    case "quality-officer":
+      return [A.qualityLog, A.qualityMeasures, A.findPatient];
     default:
       return [];
   }

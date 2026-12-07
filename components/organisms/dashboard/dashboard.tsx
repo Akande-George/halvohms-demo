@@ -14,6 +14,7 @@ import { tilesFor } from "@/lib/dashboard-tiles";
 import { ComparisonTable } from "./comparison-table";
 import { QuickActionsPanel } from "./quick-actions-panel";
 import { BalancesPanel, ClaimsPanel, LeavePanel, LicencePanel, LowStockPanel, PreAuthPanel } from "./panels-office";
+import { QualityCasesPanel, QualityMeasuresPanel } from "./panels-quality";
 import { InpatientsPanel, OrdersPanel, PrescriptionsPanel, QueuePanel, TheatrePanel } from "./panels-care";
 
 /** The lists shown under the tiles, by role. */
@@ -56,6 +57,8 @@ function panelsFor(role: RoleId, scope: FacilityScope): ReactNode[] {
       return [<TheatrePanel key="t" scope={scope} />, <InpatientsPanel key="ip" scope={scope} />];
     case "catering-officer":
       return [];
+    case "quality-officer":
+      return [<QualityMeasuresPanel key="qm" scope={scope} />, <QualityCasesPanel key="qc" scope={scope} />];
     default:
       return [];
   }

@@ -70,6 +70,7 @@ export const NAV: NavGroup[] = [
       { label: "Wards and beds", href: "/wards", resource: "inpatient", icon: BedDouble, ready: true },
       { label: "Ward rounds", href: "/wards/round", resource: "clinical-notes", icon: ClipboardPen, ready: true },
       { label: "To co-sign", href: "/cosign", resource: "cosign", icon: Signature, ready: true },
+      { label: "Quality and safety", href: "/quality", resource: "quality", icon: ShieldCheck, ready: true },
       { label: "Theatre", href: "/theatre", resource: "theatre", icon: Scissors, ready: true },
       { label: "Maternity", href: "/maternity", resource: "maternity", icon: Baby, ready: true },
       { label: "Immunisation", href: "/immunisations", resource: "immunisations", icon: Syringe, ready: true },

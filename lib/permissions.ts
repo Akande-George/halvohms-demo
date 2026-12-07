@@ -55,6 +55,8 @@ export const RESOURCES = [
   "diet",
   // Attendings co-sign residents' discharge summaries and resident-led operations. approve = co-sign
   "cosign",
+  // Quality dashboard and the incident and feedback log. create = log a case; update = assign, add notes, close
+  "quality",
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -76,6 +78,8 @@ function everything(): PermissionMap {
   const map: PermissionMap = {};
   for (const resource of RESOURCES) map[resource] = ALL;
   delete map["claim-review"];
+  // Co-signing is for supervising doctors, not administrators
+  delete map.cosign;
   return map;
 }
 
@@ -309,6 +313,16 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     leave: VC,
   },
 
+  // Makes sure patients get good, safe care: watches the quality dashboard and
+  // runs the incident and feedback log. Sees patient names and identity only,
+  // never clinical notes, results or prescriptions (minimum access).
+  "quality-officer": {
+    dashboard: V,
+    quality: VCU,
+    patients: V,
+    leave: VC,
+  },
+
   // Task view only
   cleaner: { tasks: ["view", "update"] },
   porter: { tasks: ["view", "update"] },
@@ -433,6 +447,7 @@ export const ROLE_LABELS: Record<RoleId, string> = {
   "store-officer": "Store officer",
   "theatre-coordinator": "Theatre coordinator",
   "catering-officer": "Catering officer",
+  "quality-officer": "Quality control officer",
   cleaner: "Cleaner",
   porter: "Porter",
 };

@@ -102,6 +102,9 @@ export function tilesFor(role: RoleId, s: DashboardStats): Tile[] {
       return [stock];
     case "theatre-coordinator":
       return [theatre, beds];
+    case "quality-officer":
+      // Their measures are shown in the quality panel below instead
+      return [];
     case "catering-officer":
       return [
         { label: "Cafeteria takings today", value: formatNairaWhole(s.cafeteriaTodayKobo), hint: `${n(s.cafeteriaSalesToday)} sales`, icon: UtensilsCrossed, tone: "ok" },

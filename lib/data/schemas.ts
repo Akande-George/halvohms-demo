@@ -422,7 +422,7 @@ export type OnCallInput = z.input<typeof onCallSchema>;
 
 /** Group or facility admin changes what a staff member can do. A reason is always kept. */
 export const userAccessSchema = z.object({
-  role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "catering-officer", "cleaner", "porter"]),
+  role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "catering-officer", "quality-officer", "cleaner", "porter"]),
   facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
   accessLevel: z.enum(["staff", "senior", "head"]).default("staff"),
   twoFactorEnabled: z.boolean(),
@@ -466,6 +466,21 @@ export const postponeSchema = z.object({
   time: z.string().regex(/^\d{2}:\d{2}$/, "Choose a time"),
   reason: requiredText("Reason", 300).refine((v) => v.length >= 5, "Say why (at least 5 characters)"),
 });
+
+/** Logging a quality case: an incident, complaint, compliment or suggestion. */
+export const qualityCaseSchema = z
+  .object({
+    kind: z.enum(["incident", "complaint", "compliment", "suggestion"], { message: "Choose what kind of case this is" }),
+    title: requiredText("Title", 120),
+    description: requiredText("What happened", 2000).refine((v) => v.length >= 15, "Describe what happened (at least 15 characters)"),
+    severity: z.enum(["low", "moderate", "severe"]).optional(),
+    source: z.enum(["patient", "relative", "staff", "audit"], { message: "Choose who raised it" }),
+    patientId: z.string().optional(),
+    departmentId: z.string().optional(),
+  })
+  // Incidents and complaints need a severity so serious ones are seen first
+  .refine((v) => (v.kind === "incident" || v.kind === "complaint" ? !!v.severity : true), { message: "Choose how serious it is", path: ["severity"] });
+export type QualityCaseInput = z.input<typeof qualityCaseSchema>;
 
 /** Booking an operation: patient, procedure, theatre, time and team. */
 export const theatreBookingSchema = z

@@ -198,6 +198,32 @@ function addDoctorsInTraining(ctx: SeedContext): void {
 }
 
 /**
+ * The quality control officer: makes sure patients get good, safe care across
+ * the group, so works at all three facilities. Fixed details (no random numbers).
+ */
+function addQualityOfficer(ctx: SeedContext): void {
+  const n = ctx.db.practitioners.length + 1;
+  const hireDate = "2021-09-13";
+  ctx.db.practitioners.push({
+    id: `stf-${pad(n, 3)}`,
+    resourceType: "Practitioner",
+    ...stamp(FAC.ILR, new Date(`${hireDate}T08:00:00Z`).toISOString()),
+    staffNumber: `${ctx.profile.code}-${pad(n, 4)}`,
+    name: { prefix: "Mrs", given: "Yetunde", family: "Balogun" },
+    gender: "female",
+    phone: "+2348023361945",
+    email: `yetunde.balogun@${emailDomain(ctx.profile)}`,
+    role: "quality-officer",
+    title: "Quality and patient safety officer",
+    facilityIds: ALL_FACILITIES,
+    departmentId: dep(FAC.ILR, "admin"),
+    twoFactorEnabled: true,
+    employmentStatus: "active",
+    hireDate,
+  });
+}
+
+/**
  * Seniority and heads of department. Fixed choices (no random numbers), so
  * other seeded records do not move. Heads of department get the "head" level.
  */
@@ -282,6 +308,7 @@ export function seedStaff(ctx: SeedContext): void {
   addAdministrator(ctx);
   addDepartmentalDesk(ctx);
   addDoctorsInTraining(ctx);
+  addQualityOfficer(ctx);
   // One sign-in account per role for the role picker, preferring the main hospital.
   // Marked here so later role changes by an admin cannot swap the demo accounts.
   const byRole = new Map<string, Practitioner>();

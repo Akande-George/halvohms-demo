@@ -575,6 +575,16 @@ Features being added, phase by phase:
   - The theatre page can open on a date from a link (`/theatre?date=…`).
 - **Checks:** new data checks for referral and every co-signature rule, and `e2e/supervision.spec.ts`. `bash scripts/verify.sh` passes (45 browser runs).
 
+## Quality control officer, and theatre team checks
+
+- **Theatre team safety fixes:** every team member must be active staff at that facility and able to fill their role (a doctor cannot be the scrub nurse). An operation needs a co-signature unless at least one surgeon is an attending. The "To co-sign" list only shows work at facilities the attending works at.
+- **New role: Quality control officer** (Mrs Yetunde Balogun, works at all three facilities). Their job is to make sure patients get good, safe care.
+  - **How care is going** (`lib/data/quality-metrics.ts`): six measures worked out from records the hospital already keeps, each green, amber or red against a target: patients waiting over an hour, ward medicine doses missed or overdue, inpatients with a NEWS2 warning score of 5 or more, lab results waiting over 24 hours, readmissions within 30 days, and the claim rejection rate. Only counts are shown, never clinical detail.
+  - **Incidents and feedback log** (`lib/data/quality.ts`, `QualityCase` type): log a patient safety incident, complaint, compliment or suggestion; assign it to a staff member at that facility; add notes; close it with an outcome. Cases are never deleted, every step is audited, and incidents and complaints need a severity.
+  - **Minimum access:** the quality officer can find a patient by name but has no access to clinical notes, results or prescriptions.
+  - New **Quality and safety** page (`/quality`), menu item, dashboard panels and shortcuts. Seeded with 8 cases across the three facilities in every status.
+- **Checks:** new data checks for the theatre team, co-sign scope and every quality rule, and `e2e/quality.spec.ts`. Fixed a timing race in the resident sign-in test. `bash scripts/verify.sh` passes (54 browser runs).
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

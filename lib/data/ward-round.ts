@@ -125,6 +125,15 @@ function scoreFor(encounterId: ID): RoundPatient["news"] {
   return { ...now, at: lastAt, previous: previous && previous.measured > 0 ? previous.score : undefined };
 }
 
+/**
+ * The latest NEWS2 for a stay, with no permission check. For aggregate
+ * counts only (the quality dashboard), never shown with clinical detail.
+ */
+export function latestNews2Score(encounterId: ID): number | undefined {
+  const news = scoreFor(encounterId);
+  return news.measured > 0 ? news.score : undefined;
+}
+
 /** The ward round is a clinical tool: it needs inpatient access and clinical notes. */
 function assertRoundAccess() {
   const user = assertCan("inpatient", "view");
