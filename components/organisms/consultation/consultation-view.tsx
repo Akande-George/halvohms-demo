@@ -1,6 +1,7 @@
 "use client";
 
 import { SuppliesCard } from "@/components/organisms/clinical/supplies-card";
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -39,6 +40,7 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
   const [refer, setRefer] = useState<ReferralSubject | null>(null);
   const [admit, setAdmit] = useState<AdmitTarget | null>(null);
   const [actionError, setActionError] = useState<string>();
+  const confirm = useConfirm();
 
   // An admitted patient's ward round goes back to their ward page; a clinic visit goes back to the queue
   const stay = c?.encounter.hospitalisation;
@@ -163,7 +165,29 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
                 <BedDouble aria-hidden /> Admit
               </Button>
             )}
-            <Button disabled={c.diagnoses.length === 0} onClick={() => run(() => finishEncounter(encounter.id)) && router.push("/queue")}>
+            <Button
+              disabled={c.diagnoses.length === 0}
+              onClick={async () => {
+                // Finishing locks the note for good, so show what is being closed
+                const ok = await confirm({
+                  title: "Finish this visit?",
+                  description: "The note is locked and becomes part of the permanent record. Save any changes to the note first: unsaved typing is lost.",
+                  confirmLabel: "Finish visit",
+                  kind: "permanent",
+                  details: (
+                    <SummaryList
+                      rows={[
+                        ["Note", encounter.soap ? "Saved" : "No note saved"],
+                        ["Diagnoses", c.diagnoses.map((d) => `${d.code.code} ${d.code.display}`).join("\n")],
+                        ["Tests ordered", String(c.orders.length)],
+                        ["Medicines", String(c.prescriptions.length)],
+                      ]}
+                    />
+                  ),
+                });
+                if (ok && run(() => finishEncounter(encounter.id))) router.push("/queue");
+              }}
+            >
               <CircleCheck aria-hidden /> Finish visit
             </Button>
           </div>

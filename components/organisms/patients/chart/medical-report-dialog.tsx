@@ -1,8 +1,9 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { draftMedicalReport, saveMedicalReport, type PatientChart, type ReportDraftInput } from "@/lib/data";
+import { draftMedicalReport, patientName, saveMedicalReport, type PatientChart, type ReportDraftInput } from "@/lib/data";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +21,7 @@ export function MedicalReportDialog({ chart, kind, onClose }: { chart: PatientCh
   const [daysOff, setDaysOff] = useState("3");
   const [draft, setDraft] = useState<{ title: string; body: string } | null>(null);
   const [error, setError] = useState<string>();
+  const confirm = useConfirm();
   const sick = kind === "sick-note";
 
   function close() {
@@ -30,8 +32,16 @@ export function MedicalReportDialog({ chart, kind, onClose }: { chart: PatientCh
     onClose();
   }
 
-  function save(thenPrint: boolean) {
+  async function save(thenPrint: boolean) {
     if (!kind || !draft) return;
+    const ok = await confirm({
+      title: "Save this report?",
+      description: `${PERMANENT_NOTE} It is filed under the patient’s documents.`,
+      confirmLabel: thenPrint ? "Save and print" : "Save",
+      kind: "permanent",
+      details: <SummaryList rows={[["Title", draft.title], ["Patient", patientName(chart.patient)]]} />,
+    });
+    if (!ok) return;
     try {
       const doc = saveMedicalReport(chart.patient.id, { kind, ...draft });
       close();

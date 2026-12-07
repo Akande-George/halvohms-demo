@@ -1,5 +1,6 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { PhoneCall } from "lucide-react";
 import { authoriseResult, criticalCallSchema, type LabWorkItem } from "@/lib/data";
@@ -21,6 +22,7 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
   const [calledTo, setCalledTo] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<{ calledTo?: string; note?: string; form?: string }>({});
+  const confirm = useConfirm();
 
   function close() {
     setCalledTo("");
@@ -32,7 +34,7 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
   const flag = item?.observation?.interpretation;
   const critical = flag === "LL" || flag === "HH";
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!item) return;
     let criticalCall: { calledTo: string; note: string } | undefined;
@@ -46,6 +48,14 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
       }
       criticalCall = parsed.data;
     }
+    const ok = await confirm({
+      title: "Sign off this result?",
+      description: `${PERMANENT_NOTE} The doctor sees it straight away.`,
+      confirmLabel: "Sign off",
+      kind: "permanent",
+      details: <SummaryList rows={[["Test", item.test.shortName], ["Result", item.observation ? `${item.observation.valueQuantity?.value ?? item.observation.valueString ?? ""} ${item.observation.valueQuantity?.unit ?? ""}` : ""], ["Critical call", criticalCall ? `To ${criticalCall.calledTo}` : ""]]} />,
+    });
+    if (!ok) return;
     try {
       authoriseResult(item.request.id, { criticalCall });
       close();

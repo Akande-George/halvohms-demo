@@ -1,5 +1,6 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState } from "react";
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
@@ -21,6 +22,7 @@ import { STATUS } from "./status";
  */
 export function OperationDialog({ row, canUpdate, onClose }: { row: TheatreRow | null; canUpdate: boolean; onClose: () => void }) {
   const [note, setNote] = useState("");
+  const confirm = useConfirm();
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -183,12 +185,20 @@ export function OperationDialog({ row, canUpdate, onClose }: { row: TheatreRow |
               {scheduled && <Button onClick={() => run(() => startOperation(b.id))}>Patient in theatre</Button>}
               {inTheatre && (
                 <Button
-                  onClick={() =>
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: "Complete this operation?",
+                      description: `${PERMANENT_NOTE} The theatre note below is saved with it.`,
+                      confirmLabel: "Complete operation",
+                      kind: "permanent",
+                      details: <SummaryList rows={[["Theatre note", note.trim() || "None written"]]} />,
+                    });
+                    if (!ok) return;
                     run(() => {
                       completeOperation(b.id, note);
                       setNote("");
-                    })
-                  }
+                    });
+                  }}
                 >
                   Complete operation
                 </Button>

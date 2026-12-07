@@ -22,11 +22,15 @@ export interface FacilityDeskRow {
   patients: number;
   prices: number;
   canEdit: boolean;
+  /** Archived departments and closed wards, so they can be restored */
+  archived: { departments: Department[]; wards: Ward[] };
 }
 
 export interface FacilityDesk {
   can: { create: boolean };
   rows: FacilityDeskRow[];
+  /** Closed facilities (group admins only), so they can be reopened */
+  closed: Facility[];
   /** Hospitals a new facility can sit under */
   parents: Facility[];
 }
@@ -59,6 +63,10 @@ export function getFacilityDesk(): FacilityDesk {
           patients: patients.filter((p) => p.mrns.some((m) => m.facilityId === facility.id)).length,
           prices: prices.filter((p) => p.facilityId === facility.id).length,
           canEdit: canUpdate,
+          archived: {
+            departments: listRecords("departments").filter((d) => d.facilityId === facility.id && d.recordStatus === "archived"),
+            wards: listRecords("wards").filter((w) => w.facilityId === facility.id && w.recordStatus === "archived"),
+          },
         });
       }
       visit(facility.id, depth + 1);
@@ -69,6 +77,7 @@ export function getFacilityDesk(): FacilityDesk {
   return {
     can: { create: can(user.role, "facilities", "create") },
     rows,
+    closed: can(user.role, "facilities", "create") ? listRecords("facilities").filter((f) => f.recordStatus === "archived") : [],
     parents: all.filter((f) => f.type === "main-hospital" || f.type === "sub-hospital"),
   };
 }

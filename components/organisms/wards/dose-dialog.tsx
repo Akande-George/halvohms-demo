@@ -1,5 +1,6 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { recordAdministration, type ChartDose } from "@/lib/data";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
@@ -19,6 +20,7 @@ export function DoseDialog({ dose, onClose }: { dose: ChartDose | null; onClose:
   const [outcome, setOutcome] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<{ outcome?: string; note?: string }>({});
+  const confirm = useConfirm();
 
   function close() {
     setOutcome("");
@@ -27,12 +29,20 @@ export function DoseDialog({ dose, onClose }: { dose: ChartDose | null; onClose:
     onClose();
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!dose) return;
     if (!outcome || note.trim().length < 3) {
       return setError({ outcome: outcome ? undefined : "Choose what happened", note: note.trim().length < 3 ? "Add a short note, e.g. patient vomiting, doctor informed" : undefined });
     }
+    const ok = await confirm({
+      title: `Record this dose as ${outcome}?`,
+      description: PERMANENT_NOTE,
+      confirmLabel: "Record",
+      kind: "permanent",
+      details: <SummaryList rows={[["Medicine", dose.drug], ["Outcome", outcome], ["Reason", note.trim()]]} />,
+    });
+    if (!ok) return;
     try {
       recordAdministration(dose.dose.id, outcome as "refused" | "held" | "missed", note.trim());
       close();

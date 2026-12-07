@@ -1,5 +1,6 @@
 "use client";
 
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { ShieldAlert } from "lucide-react";
 import { checkPrescriptionWarnings, drugLabel, findDrug, getFormularyStatus, prescribe, prescriptionSchema } from "@/lib/data";
@@ -33,9 +34,10 @@ export function PrescriptionForm({ encounterId, patientId, facilityId, drugId, o
   const [instructions, setInstructions] = useState("");
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const confirm = useConfirm();
   const allergy = warnings.some((w) => w.kind === "allergy");
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const result = prescriptionSchema.safeParse({
       drugId,
@@ -58,6 +60,23 @@ export function PrescriptionForm({ encounterId, patientId, facilityId, drugId, o
       setErrors(next);
       return;
     }
+    const ok = await confirm({
+      title: "Send this prescription to pharmacy?",
+      description: "Pharmacy sees it straight away. You can cancel it until it is dispensed, and the cancellation is logged.",
+      confirmLabel: "Prescribe",
+      kind: "permanent",
+      details: (
+        <SummaryList
+          rows={[
+            ["Medicine", drugLabel(drug)],
+            ["Dose", `${result.data.dose}, ${result.data.frequency}, ${result.data.durationDays} days`],
+            ["Quantity", `${result.data.quantity} ${drug.unit}`],
+            ["Warnings overridden", warnings.length ? warnings.map((w) => w.message).join("\n") : ""],
+          ]}
+        />
+      ),
+    });
+    if (!ok) return;
     try {
       prescribe(encounterId, result.data);
       onDone();

@@ -49,6 +49,8 @@ export function emptyDatabase(): Database {
     theatreBookings: [],
     priceList: [],
     tariffs: [],
+    drugs: [],
+    supplyItems: [],
     invoices: [],
     payments: [],
     payers: [],

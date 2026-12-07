@@ -13,6 +13,7 @@ import { DEFAULT_HOSPITAL } from "./profile";
 import { seedOrganisation } from "./organisation";
 import { seedPayers } from "./insurance";
 import { seedTariffs } from "./tariffs";
+import { seedCatalogue } from "./catalogue";
 import { seedStaff } from "./staff";
 import { seedPatients } from "./patients";
 import { seedPriceList } from "./charges";
@@ -23,6 +24,7 @@ import { seedClaims } from "./claims";
 export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEFAULT_HOSPITAL): Database {
   const ctx = createContext(now, profile);
   seedOrganisation(ctx);
+  seedCatalogue(ctx);
   seedPayers(ctx);
   seedTariffs(ctx);
   seedStaff(ctx);

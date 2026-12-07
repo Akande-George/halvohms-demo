@@ -1,5 +1,6 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { NotebookPen } from "lucide-react";
 import { addNursingNote, nursingNoteSchema, type InpatientView } from "@/lib/data";
@@ -23,8 +24,9 @@ export function NursingNotesCard({ view }: { view: InpatientView }) {
   const [shift, setShift] = useState<string>(() => shiftAt());
   const [text, setText] = useState("");
   const [errors, setErrors] = useState<{ shift?: string; text?: string; form?: string }>({});
+  const confirm = useConfirm();
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = nursingNoteSchema.safeParse({ shift, text });
     if (!parsed.success) {
@@ -32,6 +34,14 @@ export function NursingNotesCard({ view }: { view: InpatientView }) {
       setErrors({ shift: f.shift?.[0], text: f.text?.[0] });
       return;
     }
+    const ok = await confirm({
+      title: "Save this nursing note?",
+      description: PERMANENT_NOTE,
+      confirmLabel: "Save note",
+      kind: "permanent",
+      details: <SummaryList rows={[["Shift", SHIFTS.find((s) => s.value === parsed.data.shift)?.label ?? parsed.data.shift], ["Note", parsed.data.text]]} />,
+    });
+    if (!ok) return;
     try {
       addNursingNote(view.encounter.id, parsed.data.text, parsed.data.shift);
       setText("");

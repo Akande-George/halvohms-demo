@@ -427,6 +427,21 @@ Features being added, phase by phase:
 2. As the specialist (Dr Chinedu Okafor, through Guided journey), open Tajudeen's consultation and add losartan: the form says NHIA does not pay for it. Then add one IV cannula in "Supplies used": it shows ₦720 (NHIA price).
 3. As the pharmacist, open Pharmacy, then "Formulary", and search "losartan".
 
+## Add, edit and archive, and confirm before permanent saves (done, 2026-12-07)
+
+- **Drug catalogue** (Pharmacy, "Drug catalogue" tab): pharmacists and admins can add a drug (generic name first, WHO ATC code, strength, form, route), edit it, archive it and restore it. A new drug gets a price at every facility. Archived drugs cannot be prescribed; past records keep their name.
+- **Store item catalogue** (Inventory, "Item catalogue" tab, store staff): the same for consumables, reagents, linen and equipment. Archived items cannot be requested or ordered.
+- **Price list**: "Add a service" adds a new charge (for example ear syringing, code SVC-001). "Edit" now has "Remove from list"; removed items show under "Removed from the list" with Restore. Bed charges follow their ward.
+- **Facilities page**: click a department to rename or archive it. Click a ward to change its name, type, daily charge or who it takes, add or remove beds, or close it (refused while patients are in it). Archived departments and wards can be restored. Group admins can close a sub hospital or clinic and reopen it later; the main hospital cannot be closed.
+- **Confirm before saving**: vitals, triage, diagnoses, nursing notes, doses given, lab and imaging results and sign-off, prescriptions, dispensing, payments, registration, referrals, consent, documents, medical reports, discharge, theatre notes, supplies and "Finish visit" now show a "Save this…?" box with a summary of what will be saved. "Go back" is the default and keeps what you typed. Nothing is ever hard deleted.
+
+**Test by hand**
+
+1. As a nurse, open a patient on the ward and add a nursing note: a confirm box appears. Press "Go back", then save for real.
+2. As the facility admin, open Facilities and click "Male medical ward": remove an empty bed, add one, then try "Close ward" (it is refused because patients are in it).
+3. As the pharmacist, add "Dihydroartemisinin + piperaquine" in "Drug catalogue", then archive it and switch on "Show archived".
+4. As the facility admin, add a service on Billing, Price list, then remove it and restore it.
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

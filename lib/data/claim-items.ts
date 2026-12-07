@@ -3,7 +3,7 @@
  * createClaimFromInvoice so new claims look exactly like seeded ones.
  */
 import type { ClaimItem, Coding, InsurancePlan, Invoice, InvoiceLine } from "@/lib/types";
-import { findDrug } from "@/lib/codes/atc";
+import { findDrug } from "./catalogue";
 import { lineShares } from "./billing-math";
 
 /** A FHIR Coding for a bill line, in the code system that suits its category. */

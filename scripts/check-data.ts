@@ -36,7 +36,7 @@ const seed = buildSeed();
 check("at least 40 patients", seed.patients.length >= 40, `${seed.patients.length}`);
 check("at least 30 staff", seed.practitioners.length >= 30, `${seed.practitioners.length}`);
 check("at least 3 facilities", seed.facilities.length >= 3, `${seed.facilities.length}`);
-check("at least 60 drugs", D.DRUGS.length >= 60, `${D.DRUGS.length}`);
+check("at least 60 drugs", seed.drugs.length >= 60, `${seed.drugs.length}`);
 check("at least 40 lab tests", D.LAB_TESTS.length >= 40, `${D.LAB_TESTS.length}`);
 check("at least 20 ICD-10 codes", D.ICD10_CODES.length >= 20, `${D.ICD10_CODES.length}`);
 check("6 HMOs and schemes", seed.payers.length >= 6, `${seed.payers.length}`);
@@ -1078,6 +1078,79 @@ D.resetDemoData();
   check("a new tariff can be set up for an HMO", D.compareTariffPrices("pay-zuma", "fac-ilr", ["CONS-GP"])[0]?.tariffKobo === 600_000);
   D.setFormularyCover("pay-nhia", "drug-losartan", true);
   check("adding a drug to the NHIA list covers it", D.getFormularyStatus(STORY_ID_TAJUDEEN, "drug-losartan", "fac-ilr").coveredByScheme === true);
+}
+
+// ─── Catalogue and setup: add, edit, archive ────────────────────────────
+D.resetDemoData();
+{
+  signIn("pharmacist");
+  const drugInput = { genericName: "Dihydroartemisinin + piperaquine", brandNames: "P-Alaxin, Duo-Cotecxin", atcCode: "p01bf05", strength: "40 mg/320 mg", form: "tablet" as const, route: "oral" as const, unit: "pack of 9", defaultFrequency: "Daily for 3 days", naira: 3800, reorderLevel: 30, controlled: false };
+  const newDrug = D.createDrug(drugInput);
+  check("a pharmacist can add a drug to the catalogue", newDrug.atcCode === "P01BF05" && D.searchDrugs("P-Alaxin").some((d) => d.id === newDrug.id));
+  check("a new drug gets a price at every facility", ["fac-ilr", "fac-lag", "fac-ofa"].every((f) => D.priceFor(f, newDrug.id)?.priceKobo === 380_000));
+  blocked("the same drug and strength twice is refused", () => D.createDrug(drugInput));
+  blocked("a made-up ATC code is refused", () => D.createDrug({ ...drugInput, strength: "80 mg/640 mg", atcCode: "MALARIA" }));
+  D.updateDrug(newDrug.id, { ...drugInput, reorderLevel: 45 });
+  check("a drug can be edited", D.findDrug(newDrug.id)?.reorderLevel === 45);
+  D.setDrugArchived("drug-cetirizine", true);
+  check("an archived drug leaves drug search", !D.searchDrugs("cetirizine").length);
+  check("an archived drug keeps its name for old records", D.findDrug("drug-cetirizine")?.genericName === "Cetirizine");
+  signIn("doctor");
+  const visit = D.getJourney().encounterId!;
+  D.signInAs(D.getJourney().steps.find((s) => s.key === "consult")!.actorId!);
+  D.startConsultation(visit);
+  blocked("an archived drug cannot be prescribed", () => D.prescribe(visit, { drugId: "drug-cetirizine", dose: "10 mg", frequency: "OD", durationDays: 5, quantity: 5 }));
+  signIn("pharmacist");
+  D.setDrugArchived("drug-cetirizine", false);
+  check("an archived drug can be restored", D.searchDrugs("cetirizine").length === 1);
+  signIn("nurse");
+  blocked("a nurse cannot add a drug", () => D.createDrug({ ...drugInput, genericName: "Test" }));
+
+  signIn("store-officer");
+  const item = D.createSupplyItem({ name: "Face masks (box of 50)", category: "consumable", unit: "box", naira: 3500, reorderLevel: 20 });
+  check("the store officer can add a store item", D.getItemCatalogue("masks").length === 1);
+  D.updateSupplyItem(item.id, { name: "Surgical face masks (box of 50)", category: "consumable", unit: "box", naira: 3800, reorderLevel: 20 });
+  check("a store item can be edited", D.findInventoryItem(item.id)?.unitCostKobo === 380_000);
+  D.setSupplyItemArchived(item.id, true);
+  blocked("an archived item cannot be requested from the store", () => D.createRequisition({ departmentId: D.getDepartments("fac-ilr")[0].id, lines: [{ itemType: "item", itemId: item.id, quantity: 2 }] }));
+
+  signIn("facility-admin");
+  const opd = D.getDepartments("fac-ilr")[0];
+  D.renameDepartment(opd.id, `${opd.name} clinic`);
+  check("a department can be renamed", D.getDepartments("fac-ilr").some((d) => d.name === `${opd.name} clinic`));
+  const wardWithPatient = D.getBeds({ scope: "fac-ilr", status: "occupied" })[0].wardId;
+  blocked("a ward with patients cannot be closed", () => D.setWardArchived(wardWithPatient, true));
+  const deptWithWard = D.getWards("fac-ilr").find((w) => w.id === wardWithPatient)!.departmentId;
+  blocked("a department with wards cannot be archived", () => D.setDepartmentArchived(deptWithWard, true));
+  // Every seeded ward has patients, so make an empty one to close
+  const emptyWard = D.createWard({ facilityId: "fac-ilr", departmentId: deptWithWard, name: "Side ward", type: "general", gender: "mixed", dailyRateKobo: 1_500_000, rooms: 1, bedsPerRoom: 4 });
+  if (emptyWard) {
+    const beds = D.getBeds({ wardId: emptyWard.id }).length;
+    D.setWardArchived(emptyWard.id, true);
+    check("closing a ward takes its beds out of use", D.getBeds({ wardId: emptyWard.id }).length === 0 && !D.getWards("fac-ilr").some((w) => w.id === emptyWard.id));
+    D.setWardArchived(emptyWard.id, false);
+    check("reopening a ward brings its beds back", D.getBeds({ wardId: emptyWard.id }).length === beds);
+    const bed = D.addBed(emptyWard.id);
+    check("a bed can be added to a ward", D.getBeds({ wardId: emptyWard.id }).length === beds + 1, bed.label);
+    D.setBedArchived(bed.id, true);
+    check("a bed can be taken out of use", D.getBeds({ wardId: emptyWard.id }).length === beds);
+    D.updateWard(emptyWard.id, { name: emptyWard.name, type: emptyWard.type, gender: emptyWard.gender, dailyRateNaira: 22_000 });
+    check("changing a ward's daily charge changes its bed price", D.priceFor("fac-ilr", `BED-${emptyWard.id}`)?.priceKobo === 2_200_000);
+  } else check("an empty ward exists to test closing", false);
+  const occupied = D.getBeds({ scope: "fac-ilr", status: "occupied" })[0];
+  blocked("an occupied bed cannot be taken out of use", () => D.setBedArchived(occupied.id, true));
+
+  const svc = D.addPriceItem("fac-ilr", { name: "Ear syringing", category: "procedure", naira: 6000 });
+  check("a service can be added to the price list", D.priceFor("fac-ilr", svc.code)?.priceKobo === 600_000, svc.code);
+  D.setPriceItemArchived(svc.id, true);
+  check("a price can be removed from the list", !D.priceFor("fac-ilr", svc.code) && D.getArchivedPrices("fac-ilr").some((p) => p.id === svc.id));
+  D.setPriceItemArchived(svc.id, false);
+  check("a removed price can be restored", !!D.priceFor("fac-ilr", svc.code));
+  blocked("a facility admin cannot close a facility", () => D.setFacilityClosed("fac-ofa", true));
+
+  signIn("group-super-admin");
+  blocked("the main hospital cannot be closed", () => D.setFacilityClosed("fac-ilr", true));
+  blocked("a facility with open visits or staff only there cannot be closed", () => D.setFacilityClosed("fac-ofa", true));
 }
 signIn("doctor"); // later sections expect a clinical user
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmProvider } from "@/components/molecules/confirm-provider";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { DoorOpen } from "lucide-react";
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const openReset = () => setResetOpen(true);
   return (
+    <ConfirmProvider>
     <div className="flex min-h-0 flex-1">
       <Sidebar user={user} scope={session.activeFacility} open={menuOpen} onOpenChange={setMenuOpen} onReset={openReset} />
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -49,5 +51,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       <CommandPalette role={user.role} open={searchOpen} onOpenChange={setSearchOpen} onReset={openReset} />
       <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
     </div>
+    </ConfirmProvider>
   );
 }

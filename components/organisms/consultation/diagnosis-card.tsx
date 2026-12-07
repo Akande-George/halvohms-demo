@@ -9,6 +9,7 @@ import type { Condition } from "@/lib/types";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { CodeSearch } from "@/components/molecules/code-search";
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,20 @@ export function DiagnosisCard({ consultation }: { consultation: Consultation }) 
   const [error, setError] = useState<string>();
   const canAdd = consultation.canWrite && !!user && can(user.role, "diagnoses", "create");
   const already = new Set(consultation.diagnoses.map((d) => d.code.code));
+  const confirm = useConfirm();
+
+  // A diagnosis goes on the record and on claims, so ask first
+  async function add(code: string) {
+    const display = searchIcd10(code, 1).find((c) => c.code === code)?.display ?? code;
+    const ok = await confirm({
+      title: "Add this diagnosis?",
+      description: PERMANENT_NOTE,
+      confirmLabel: "Add diagnosis",
+      kind: "permanent",
+      details: <SummaryList rows={[["ICD-10", `${code} ${display}`], ["Certainty", verification === "confirmed" ? "Confirmed" : "Provisional"]]} />,
+    });
+    if (ok) run(() => addDiagnosis(consultation.encounter.id, code, { verification }));
+  }
 
   const run = (action: () => unknown) => {
     try {
@@ -78,7 +93,7 @@ export function DiagnosisCard({ consultation }: { consultation: Consultation }) 
             options={searchIcd10(query, 8)
               .filter((c) => !already.has(c.code))
               .map((c) => ({ key: c.code, code: c.code, title: c.display }))}
-            onPick={(code) => run(() => addDiagnosis(consultation.encounter.id, code, { verification }))}
+            onPick={(code) => void add(code)}
           />
           {error && <p className="text-sm text-destructive-foreground">{error}</p>}
         </div>

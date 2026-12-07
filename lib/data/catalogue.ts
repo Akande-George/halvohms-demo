@@ -1,16 +1,51 @@
 /**
- * Read-only access to the code lists (ICD-10, LOINC lab tests, ATC drugs,
- * procedures, imaging). Pages import these from lib/data so that a real
- * terminology service can replace lib/codes later without page changes.
+ * Access to the code lists (ICD-10, LOINC lab tests, procedures, imaging) and
+ * the group's drug and store-item catalogues. Pages import these from lib/data
+ * so that a real terminology service can replace lib/codes later.
+ *
+ * Drugs and store items are stored records (seeded from lib/codes), so admins
+ * can add, edit and archive them; see catalogue-admin.ts.
  */
 export { ICD10_CODES, icd10, searchIcd10, type Icd10Code } from "@/lib/codes/icd10";
 export { LAB_TESTS, VITAL_SIGNS, findLabTest, interpret, interpretVital, labCoding, unitLabel, type VitalSignKey } from "@/lib/codes/loinc";
-export { DRUGS, ALLERGY_CLASSES, drugCoding, drugLabel, findDrug, searchDrugs } from "@/lib/codes/atc";
+export { ALLERGY_CLASSES, drugCoding, drugLabel } from "@/lib/codes/atc";
 export { IMAGING_TESTS, PROCEDURES, SERVICE_FEES, findImagingTest, findProcedure, imagingCoding, procedureCoding } from "@/lib/codes/procedures";
-export { INVENTORY_ITEMS, findInventoryItem } from "@/lib/codes/inventory-items";
 
 import { LAB_TESTS } from "@/lib/codes/loinc";
-import type { LabTest } from "@/lib/types";
+import type { CatalogueDrug, CatalogueItem, LabTest } from "@/lib/types";
+import { activeOnly, findRecord, listRecords } from "./records";
+
+// ─── Drugs and store items (stored catalogues) ──────────────────────────
+
+/** Drugs that can be prescribed and stocked now (archived ones are left out). */
+export function allDrugs(): CatalogueDrug[] {
+  return activeOnly(listRecords("drugs"));
+}
+
+/** Any drug by id, archived ones too, so old prescriptions still show their names. */
+export function findDrug(id: string): CatalogueDrug | undefined {
+  return findRecord("drugs", id);
+}
+
+/** Search generic names, brand names and ATC codes among active drugs. */
+export function searchDrugs(query: string, limit = 10): CatalogueDrug[] {
+  const q = query.trim().toLowerCase();
+  const drugs = allDrugs();
+  if (!q) return drugs.slice(0, limit);
+  return drugs
+    .filter((d) => d.genericName.toLowerCase().includes(q) || d.brandNames.some((b) => b.toLowerCase().includes(q)) || d.atcCode.toLowerCase().startsWith(q))
+    .slice(0, limit);
+}
+
+/** Store items in use now (archived ones are left out). */
+export function allSupplyItems(): CatalogueItem[] {
+  return activeOnly(listRecords("supplyItems"));
+}
+
+/** Any store item by id, archived ones too. */
+export function findInventoryItem(id: string): CatalogueItem | undefined {
+  return findRecord("supplyItems", id);
+}
 
 /**
  * Names doctors use for groups of tests, and the LOINC tests in each group.

@@ -1,5 +1,6 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState } from "react";
 import { Pill } from "lucide-react";
 import { recordAdministration, type ChartDose, type InpatientView } from "@/lib/data";
@@ -28,6 +29,7 @@ export function DrugChartCard({ view, onError }: { view: InpatientView; onError:
   const [all, setAll] = useState(false);
   const [scheduling, setScheduling] = useState<MedicationRequest | null>(null);
   const [notGiven, setNotGiven] = useState<ChartDose | null>(null);
+  const confirm = useConfirm();
   const now = view.asOf;
 
   const shown = all ? view.doses : view.doses.filter((d) => {
@@ -37,7 +39,16 @@ export function DrugChartCard({ view, onError }: { view: InpatientView; onError:
   // Once discharged there is nothing left to chart
   const notCharted = view.discharged ? [] : view.prescriptions.filter((p) => !p.onChart && !view.doses.some((d) => d.dose.medicationRequestId === p.request.id));
 
-  const give = (d: ChartDose) => {
+  const give = async (d: ChartDose) => {
+    // A dose marked as given cannot be taken back, so check the right medicine first
+    const ok = await confirm({
+      title: "Mark this dose as given?",
+      description: PERMANENT_NOTE,
+      confirmLabel: "Given",
+      kind: "permanent",
+      details: <SummaryList rows={[["Medicine", d.drug], ["Dose", d.instruction], ["Patient", view.patient.name]]} />,
+    });
+    if (!ok) return;
     try {
       recordAdministration(d.dose.id, "given");
       onError(null);

@@ -10,7 +10,8 @@
  * Dispensing takes stock from the batch that expires first and puts the drug on the invoice.
  */
 import type { FacilityScope, ID, MedicationDispense, MedicationRequest } from "@/lib/types";
-import { drugCoding, findDrug } from "@/lib/codes/atc";
+import { drugCoding } from "@/lib/codes/atc";
+import { findDrug } from "./catalogue";
 import { addDaysIso, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -79,6 +80,7 @@ export function prescribe(encounterId: ID, input: PrescriptionInput): Medication
   const encounter = loadEncounter(encounterId);
   const drug = findDrug(data.drugId);
   if (!drug) throw new NotFoundError("Drug", data.drugId);
+  if (drug.recordStatus !== "active") throw new RuleError(`${drug.genericName} ${drug.strength} has been archived in the drug catalogue. Choose another drug.`);
 
   const warnings = checkPrescriptionWarnings(encounter.patientId, drug.id);
   const overrides = data.overrides ?? [];

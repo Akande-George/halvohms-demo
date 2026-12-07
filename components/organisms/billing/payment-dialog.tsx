@@ -1,5 +1,6 @@
 "use client";
 
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { paymentSchema, recordPayment, type BillView } from "@/lib/data";
 import { formatNaira, koboToNaira, nairaToKobo } from "@/lib/utils/money";
@@ -29,10 +30,11 @@ function PaymentForm({ bill, onClose, onPaid }: { bill: BillView; onClose: () =>
   const [method, setMethod] = useState("cash");
   const [reference, setReference] = useState("");
   const [errors, setErrors] = useState<{ amount?: string; method?: string; reference?: string; form?: string }>({});
+  const confirm = useConfirm();
   const naira = Number(amount.replace(/,/g, ""));
   const part = Number.isFinite(naira) && nairaToKobo(naira) < bill.balanceKobo;
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = paymentSchema.safeParse({ amountKobo: Number.isFinite(naira) ? nairaToKobo(naira) : NaN, method, reference: reference || undefined });
     if (!parsed.success) {
@@ -40,6 +42,14 @@ function PaymentForm({ bill, onClose, onPaid }: { bill: BillView; onClose: () =>
       setErrors({ amount: f.amountKobo?.[0] && "Enter an amount more than ₦0", method: f.method?.[0], reference: f.reference?.[0] });
       return;
     }
+    const ok = await confirm({
+      title: `Take ${formatNaira(parsed.data.amountKobo)}?`,
+      description: "A receipt is issued. Payments cannot be deleted; a mistake needs a refund through the facility admin.",
+      confirmLabel: "Take payment",
+      kind: "permanent",
+      details: <SummaryList rows={[["Bill", bill.invoice.invoiceNumber], ["Amount", formatNaira(parsed.data.amountKobo)], ["Method", parsed.data.method], ["Reference", parsed.data.reference]]} />,
+    });
+    if (!ok) return;
     try {
       const payment = recordPayment(bill.invoice.id, parsed.data);
       onClose();

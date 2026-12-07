@@ -10,8 +10,7 @@
  * Stock is checked for every line before anything moves, so nothing is half done.
  */
 import type { FacilityScope, ID, PurchaseOrder, RequestLine, Requisition, StockTransfer } from "@/lib/types";
-import { findDrug } from "@/lib/codes/atc";
-import { findInventoryItem } from "@/lib/codes/inventory-items";
+import { findDrug, findInventoryItem } from "./catalogue";
 import { pad } from "@/lib/utils/ids";
 import { formatNaira, nairaToKobo, sumKobo } from "@/lib/utils/money";
 import { addDaysIso, lagosDate, nowIso } from "@/lib/utils/time";
@@ -37,6 +36,8 @@ function assertKnownItems(lines: RequestLine[]): void {
   for (const l of lines) {
     const known = l.itemType === "drug" ? findDrug(l.itemId) : findInventoryItem(l.itemId);
     if (!known) throw new RuleError("Choose items from the catalogue.");
+    // Archived items cannot be ordered any more
+    if (known.recordStatus !== "active") throw new RuleError(`${"genericName" in known ? known.genericName : known.name} has been archived. Choose another item.`);
   }
 }
 

@@ -554,6 +554,12 @@ export interface Drug {
   controlled: boolean;
 }
 
+/** A drug in the group's catalogue, stored so admins can add, edit and archive drugs. FHIR Medication. */
+export interface CatalogueDrug extends BaseRecord, Drug {
+  id: ID;
+  resourceType: "Medication";
+}
+
 /** FHIR MedicationRequest: a prescription line. */
 export interface MedicationRequest extends BaseRecord {
   resourceType: "MedicationRequest";
@@ -916,6 +922,12 @@ export interface InventoryItem {
   unitCostKobo: Kobo;
 }
 
+/** A non-drug stock item in the group's catalogue (store item). */
+export interface CatalogueItem extends BaseRecord, InventoryItem {
+  id: ID;
+  resourceType: "SupplyItem";
+}
+
 /** A batch of stock in one facility. Works for drugs and other items. */
 export interface StockBatch extends BaseRecord {
   facilityId: ID;
@@ -1151,6 +1163,8 @@ export interface Session {
  */
 export interface Database {
   organisations: Organisation[];
+  drugs: CatalogueDrug[];
+  supplyItems: CatalogueItem[];
   facilities: Facility[];
   departments: Department[];
   wards: Ward[];

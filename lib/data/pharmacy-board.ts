@@ -6,7 +6,7 @@
  * resumePrescription, writeOffExpired).
  */
 import type { AllergyIntolerance, FacilityScope, ID, MedicationDispense, MedicationRequest } from "@/lib/types";
-import { findDrug } from "@/lib/codes/atc";
+import { findDrug } from "./catalogue";
 import { lagosDate } from "@/lib/utils/time";
 import { assertCan, resolveScope } from "./access";
 import { patientBrief, type PatientBrief } from "./front-office";

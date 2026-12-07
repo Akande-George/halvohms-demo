@@ -4,7 +4,7 @@
  * role may take. The actions themselves are in inventory.ts and procurement.ts.
  */
 import type { FacilityScope, ID, Kobo, PurchaseOrder, Requisition, StockMovement, StockTransfer } from "@/lib/types";
-import { findInventoryItem } from "@/lib/codes/inventory-items";
+import { findInventoryItem } from "./catalogue";
 import { can } from "@/lib/permissions";
 import { sumKobo } from "@/lib/utils/money";
 import { inFacilities, resolveScope } from "./access";

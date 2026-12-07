@@ -8,6 +8,7 @@ import { can } from "@/lib/permissions";
 import { formatNaira } from "@/lib/utils/money";
 import { formatTime } from "@/lib/utils/time";
 import { StatusBadge } from "@/components/atoms/status-badge";
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -66,13 +67,25 @@ function SuppliesDialog({ open, encounterId, facilityId, onClose }: { open: bool
   const { data: options = [] } = useData(() => (open ? getSupplyOptions(facilityId) : []), [open, facilityId]);
   const [qty, setQty] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
+  const confirm = useConfirm();
 
   function close() {
     setQty({});
     setError(undefined);
     onClose();
   }
-  function save() {
+  async function save() {
+    const chosen = options.filter((o) => Number(qty[o.itemId] || 0) > 0);
+    if (chosen.length) {
+      const ok = await confirm({
+        title: "Add these supplies to the bill?",
+        description: "They are taken from stock and charged to the patient. This cannot be undone.",
+        confirmLabel: "Add to bill",
+        kind: "permanent",
+        details: <SummaryList rows={chosen.map((o) => [o.name, `× ${qty[o.itemId]}`])} />,
+      });
+      if (!ok) return;
+    }
     try {
       chargeSupplies(
         encounterId,

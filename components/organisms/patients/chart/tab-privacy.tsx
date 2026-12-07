@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/molecules/confirm-provider";
 import { History, Siren } from "lucide-react";
 import { CONSENT_PURPOSE_LABELS, getRecordAccessHistory, recordConsent, withdrawConsent, type PatientChart } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
@@ -29,6 +30,7 @@ const METHOD: Record<string, string> = { written: "signed form", verbal: "verbal
 /** Consent by purpose (NDPA 2023), and who has looked at the record. */
 export function PrivacyTab({ chart }: { chart: PatientChart }) {
   const { user } = useSession();
+  const confirm = useConfirm();
   const patientId = chart.patient.id;
   const { data: history = [], error } = useData(() => getRecordAccessHistory(patientId), [patientId]);
   if (!user) return null;
@@ -53,7 +55,14 @@ export function PrivacyTab({ chart }: { chart: PatientChart }) {
               </div>
               <StatusBadge tone={c.consentStatus === "active" ? "ok" : "neutral"}>{c.consentStatus === "active" ? "Given" : "Withdrawn"}</StatusBadge>
               {canWithdraw && c.consentStatus === "active" && c.purpose !== "treatment" && (
-                <Button variant="ghost" size="sm" onClick={() => withdrawConsent(c.id)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    const ok = await confirm({ title: "Withdraw this consent?", description: "Sharing for this purpose stops from now on. The withdrawal is kept in the consent record.", confirmLabel: "Withdraw consent", kind: "permanent", details: CONSENT_PURPOSE_LABELS[c.purpose] });
+                    if (ok) withdrawConsent(c.id);
+                  }}
+                >
                   Withdraw
                 </Button>
               )}
@@ -65,7 +74,15 @@ export function PrivacyTab({ chart }: { chart: PatientChart }) {
             <p className="text-xs font-medium text-muted-foreground">Record new consent (signed form)</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {missing.map((purpose) => (
-                <Button key={purpose} variant="outline" size="sm" onClick={() => recordConsent(patientId, purpose, "written", facility)}>
+                <Button
+                  key={purpose}
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    const ok = await confirm({ title: "Record this consent?", description: "Only record it once the patient has signed the form. It is kept in the consent record.", confirmLabel: "Record consent", kind: "permanent", details: CONSENT_PURPOSE_LABELS[purpose] });
+                    if (ok) recordConsent(patientId, purpose, "written", facility);
+                  }}
+                >
                   + {CONSENT_PURPOSE_LABELS[purpose]}
                 </Button>
               ))}

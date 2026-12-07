@@ -1,5 +1,6 @@
 "use client";
 
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { enterLabResult, labResultSchema, type LabWorkItem } from "@/lib/data";
 import { interpret, rangeLabel, unitLabel } from "@/lib/codes/loinc";
@@ -22,6 +23,7 @@ export function ResultDialog({ item, onClose }: { item: LabWorkItem | null; onCl
   const [value, setValue] = useState("");
   const [comment, setComment] = useState("");
   const [errors, setErrors] = useState<{ value?: string; comment?: string; form?: string }>({});
+  const confirm = useConfirm();
 
   function close() {
     setValue("");
@@ -36,7 +38,7 @@ export function ResultDialog({ item, onClose }: { item: LabWorkItem | null; onCl
   const preview = test && value.trim() !== "" && (!numeric || !Number.isNaN(Number(value))) ? interpret(test, numeric ? Number(value) : value) : undefined;
   const critical = preview === "LL" || preview === "HH";
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!item) return;
     const parsed = labResultSchema.safeParse({ value, comment: comment || undefined });
@@ -50,6 +52,14 @@ export function ResultDialog({ item, onClose }: { item: LabWorkItem | null; onCl
       setErrors({ value: "Enter a number, for example 12.5" });
       return;
     }
+    const ok = await confirm({
+      title: "Save this result?",
+      description: "The result goes to the senior scientist to sign off. Check the value and unit before saving.",
+      confirmLabel: "Save result",
+      kind: "permanent",
+      details: <SummaryList rows={[["Test", `${item.test.shortName} (LOINC ${item.test.loinc})`], ["Result", `${parsed.data.value}${item.test.unit ? ` ${item.test.unit}` : ""}`], ["Flag", critical ? "Critical" : preview && preview !== "N" ? "Abnormal" : ""], ["Comment", parsed.data.comment]]} />,
+    });
+    if (!ok) return;
     try {
       enterLabResult(item.request.id, numeric ? Number(parsed.data.value) : parsed.data.value, parsed.data.comment);
       close();

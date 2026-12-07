@@ -1,5 +1,6 @@
 "use client";
 
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { dispense, dispenseSchema, previewDispense, type PharmacyQueueItem } from "@/lib/data";
 import { formatDate } from "@/lib/utils/time";
@@ -28,11 +29,12 @@ function DispenseForm({ item, onClose }: { item: PharmacyQueueItem; onClose: () 
   const [quantity, setQuantity] = useState(String(most));
   const [counselled, setCounselled] = useState(false);
   const [errors, setErrors] = useState<{ quantity?: string; counselled?: string; form?: string }>({});
+  const confirm = useConfirm();
   const rx = item.request;
   const n = Number(quantity);
   const plan = Number.isInteger(n) && n > 0 && n <= most ? previewDispense(rx.id, n) : [];
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = dispenseSchema.safeParse({ quantity, counselled });
     const fieldErrors = parsed.success ? {} : parsed.error.flatten().fieldErrors;
@@ -43,6 +45,14 @@ function DispenseForm({ item, onClose }: { item: PharmacyQueueItem; onClose: () 
       document.getElementById(next.quantity ? "dispense-qty" : "dispense-counselled")?.focus();
       return;
     }
+    const ok = await confirm({
+      title: "Hand over this medicine?",
+      description: "The stock is taken from the shelf and the medicine goes on the bill. This cannot be undone.",
+      confirmLabel: "Dispense",
+      kind: "permanent",
+      details: <SummaryList rows={[["Patient", item.patient.name], ["Medicine", rx.medication.display], ["Quantity", quantity]]} />,
+    });
+    if (!ok) return;
     try {
       dispense(rx.id, { quantity: Number(quantity), counselled: true });
       onClose();

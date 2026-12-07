@@ -1,5 +1,6 @@
 "use client";
 
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { Upload } from "lucide-react";
 import { DOCUMENT_KIND_LABEL, MAX_UPLOAD_BYTES, UPLOAD_TYPES, uploadDocument, type PatientChart } from "@/lib/data";
@@ -30,10 +31,11 @@ export function UploadDocumentDialog({ chart, open, onClose, clinical }: { chart
   const [note, setNote] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   // Front desk files paperwork only; clinical letters and results are for clinicians
   const kinds = clinical ? KINDS : KINDS.filter((k) => k === "scan" || k === "consent-form" || k === "other");
 
-  function reset() {
+  async function reset() {
     setFile(null);
     setTitle("");
     setKind("scan");
@@ -45,6 +47,14 @@ export function UploadDocumentDialog({ chart, open, onClose, clinical }: { chart
     event.preventDefault();
     if (!file) return setError("Choose a file to upload.");
     setBusy(true);
+    const ok = await confirm({
+        title: "File this document?",
+        description: "It is saved to the patient’s record. It cannot be deleted later, only marked as filed in error.",
+        confirmLabel: "File document",
+        kind: "permanent",
+        details: <SummaryList rows={[["File", file.name], ["Title", title], ["Kind", kind]]} />,
+      });
+    if (!ok) return;
     try {
       uploadDocument(chart.patient.id, { title, kind, note, file: await readFile(file) });
       reset();

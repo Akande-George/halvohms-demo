@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { recordVitals, vitalsSchema } from "@/lib/data";
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ export function VitalsDialog({
 }) {
   const [values, setValues] = useState<Partial<Record<Key, string>>>({});
   const [error, setError] = useState<string>();
+  const confirm = useConfirm();
 
   function close() {
     setValues({});
@@ -52,7 +54,7 @@ export function VitalsDialog({
     onClose();
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!subject) return;
     // Empty boxes are left out; the rest become numbers
@@ -64,6 +66,14 @@ export function VitalsDialog({
       setError(field ? `${field.label}: that value is outside the possible range.` : issue.message);
       return;
     }
+    const ok = await confirm({
+      title: "Save these vital signs?",
+      description: PERMANENT_NOTE,
+      confirmLabel: submitLabel,
+      kind: "permanent",
+      details: <SummaryList rows={FIELDS.filter((f) => values[f.key as Key]?.trim()).map((f) => [f.label, `${values[f.key as Key]} ${f.unit}`])} />,
+    });
+    if (!ok) return;
     try {
       recordVitals(subject.encounterId, result.data);
       afterSave?.(subject.encounterId);

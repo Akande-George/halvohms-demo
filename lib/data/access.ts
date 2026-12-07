@@ -29,7 +29,9 @@ export function allowedFacilityIds(user: Practitioner): ID[] {
   if (canViewAllFacilities(user.role)) {
     return activeOnly(listRecords("facilities")).map((f) => f.id);
   }
-  return user.facilityIds;
+  // A closed facility drops out of everyone's list, but its records stay
+  const open = new Set(activeOnly(listRecords("facilities")).map((f) => f.id));
+  return user.facilityIds.filter((id) => open.has(id));
 }
 
 /**

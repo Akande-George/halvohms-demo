@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { Check, Mic, Plus, Sparkles, Square } from "lucide-react";
 import { addDiagnosis, orderLabTest, type Consultation } from "@/lib/data";
 import { ENCOUNTER_FORMS, type EncounterForm } from "@/lib/codes/encounter-forms";
@@ -41,6 +42,17 @@ export function FormSuggestions({ consultation, form }: { consultation: Consulta
     }
   };
   const chip = "h-8 rounded-full px-3 text-xs";
+  const confirm = useConfirm();
+  async function addCoded(code: string, display?: string) {
+    const ok = await confirm({
+      title: "Add this diagnosis?",
+      description: PERMANENT_NOTE,
+      confirmLabel: "Add diagnosis",
+      kind: "permanent",
+      details: <SummaryList rows={[["ICD-10", `${code} ${display ?? ""}`], ["Certainty", "Provisional"]]} />,
+    });
+    if (ok) run(() => addDiagnosis(consultation.encounter.id, code, { verification: "provisional" }));
+  }
   return (
     <div className="space-y-2 rounded-xl bg-muted/50 p-3">
       <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -51,7 +63,7 @@ export function FormSuggestions({ consultation, form }: { consultation: Consulta
           const icd = ICD10_CODES.find((c) => c.code === code);
           const done = coded.has(code);
           return (
-            <Button key={code} type="button" variant="outline" className={chip} disabled={done} onClick={() => run(() => addDiagnosis(consultation.encounter.id, code, { verification: "provisional" }))}>
+            <Button key={code} type="button" variant="outline" className={chip} disabled={done} onClick={() => void addCoded(code, icd?.display)}>
               {done ? <Check aria-hidden /> : <Plus aria-hidden />} {code} {icd?.display}
             </Button>
           );

@@ -62,3 +62,5 @@ export * from "./timeline";
 export * from "./documents";
 export * from "./tariffs";
 export * from "./supplies";
+export * from "./catalogue-admin";
+export * from "./setup-admin";

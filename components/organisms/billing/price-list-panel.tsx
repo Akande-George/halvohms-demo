@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Tags } from "lucide-react";
-import { getPriceList, updatePrice } from "@/lib/data";
+import { Plus, Tags } from "lucide-react";
+import { getPriceList, setPriceItemArchived, updatePrice } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
 import type { ChargeCategory, PriceListItem } from "@/lib/types";
 import { formatNaira, koboToNaira, nairaToKobo } from "@/lib/utils/money";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
+import { useConfirm } from "@/components/molecules/confirm-provider";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
 import { FormField } from "@/components/molecules/form-field";
@@ -18,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AddPriceDialog, RemovedPrices } from "./price-admin";
 
 export const CATEGORY_LABEL: Record<ChargeCategory, string> = {
   consultation: "Consultation",
@@ -38,6 +40,7 @@ export function PriceListPanel({ scope }: { scope: string }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [editing, setEditing] = useState<PriceListItem | null>(null);
+  const [adding, setAdding] = useState(false);
   const { data, error } = useData(
     () => (scope === "all" ? null : getPriceList(scope, { search, category: category === "all" ? undefined : (category as ChargeCategory) })),
     [scope, search, category],
@@ -65,6 +68,11 @@ export function PriceListPanel({ scope }: { scope: string }) {
           </label>
           <ChoiceSelect id="price-category" value={category} onChange={setCategory} options={CATEGORIES} />
         </div>
+        {canEdit && (
+          <Button className="sm:ml-auto" onClick={() => setAdding(true)}>
+            <Plus aria-hidden /> Add a service
+          </Button>
+        )}
       </div>
       <Card className="py-0 shadow-soft ring-border">
         {!data ? null : data.length === 0 ? (
@@ -91,7 +99,7 @@ export function PriceListPanel({ scope }: { scope: string }) {
                   {canEdit && (
                     <TableCell className="pr-5 text-right">
                       <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
-                        Change price
+                        Edit
                       </Button>
                     </TableCell>
                   )}
@@ -101,7 +109,9 @@ export function PriceListPanel({ scope }: { scope: string }) {
           </Table>
         )}
       </Card>
+      {canEdit && <RemovedPrices facilityId={scope} />}
       <PriceDialog item={editing} onClose={() => setEditing(null)} />
+      <AddPriceDialog facilityId={scope} open={adding} onClose={() => setAdding(false)} />
     </div>
   );
 }
@@ -117,6 +127,22 @@ function PriceDialog({ item, onClose }: { item: PriceListItem | null; onClose: (
 function PriceForm({ item, onClose }: { item: PriceListItem; onClose: () => void }) {
   const [naira, setNaira] = useState(String(koboToNaira(item.priceKobo)));
   const [error, setError] = useState<string>();
+  const confirm = useConfirm();
+  async function remove() {
+    const ok = await confirm({
+      title: `Remove ${item.name}?`,
+      description: "It can no longer be charged at this facility. Bills already issued keep it. You can restore it later.",
+      confirmLabel: "Remove from list",
+      kind: "archive",
+    });
+    if (!ok) return;
+    try {
+      setPriceItemArchived(item.id, true);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
     const value = Number(naira.replace(/,/g, ""));
@@ -139,11 +165,20 @@ function PriceForm({ item, onClose }: { item: PriceListItem; onClose: () => void
       <FormField id="price-naira" label="Price (₦)" error={error}>
         <Input id="price-naira" inputMode="decimal" className="h-10" value={naira} onChange={(e) => setNaira(e.target.value.replace(/[^\d.,]/g, ""))} />
       </FormField>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit">Save price</Button>
+      <DialogFooter className="sm:justify-between">
+        {item.category !== "bed" ? (
+          <Button type="button" variant="destructive" onClick={remove}>
+            Remove from list
+          </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit">Save price</Button>
+        </div>
       </DialogFooter>
     </form>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { authoriseResult, imagingReportSchema, recordImagingReport, type ImagingWorkItem } from "@/lib/data";
 import { FormField } from "@/components/molecules/form-field";
@@ -21,8 +22,9 @@ function ReportForm({ item, onClose }: { item: ImagingWorkItem; onClose: () => v
   const [findings, setFindings] = useState("");
   const [impression, setImpression] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const confirm = useConfirm();
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = imagingReportSchema.safeParse({ findings, impression });
     if (!parsed.success) {
@@ -30,6 +32,14 @@ function ReportForm({ item, onClose }: { item: ImagingWorkItem; onClose: () => v
       for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
       return setErrors(next);
     }
+    const ok = await confirm({
+        title: "Save this report?",
+        description: "The report goes to the radiologist to sign off. Check the findings before saving.",
+        confirmLabel: "Save report",
+        kind: "permanent",
+        details: <SummaryList rows={[["Study", item.test.name], ["Patient", item.patient.name], ["Impression", parsed.data.impression]]} />,
+      });
+    if (!ok) return;
     try {
       recordImagingReport(item.request.id, `Findings: ${parsed.data.findings}\nImpression: ${parsed.data.impression}`);
       onClose();
@@ -71,12 +81,21 @@ function ReportForm({ item, onClose }: { item: ImagingWorkItem; onClose: () => v
 /** Read the report and sign it off. Needs a current RRBN or MDCN licence (checked in the data layer). */
 export function ImagingSignOffDialog({ item, onClose }: { item: ImagingWorkItem | null; onClose: () => void }) {
   const [error, setError] = useState("");
+  const confirm = useConfirm();
   const close = () => {
     setError("");
     onClose();
   };
-  function sign() {
+  async function sign() {
     if (!item) return;
+    const ok = await confirm({
+      title: "Sign off this report?",
+      description: `${PERMANENT_NOTE} The doctor sees it straight away.`,
+      confirmLabel: "Sign off",
+      kind: "permanent",
+      details: <SummaryList rows={[["Study", item.test.name], ["Patient", item.patient.name]]} />,
+    });
+    if (!ok) return;
     try {
       authoriseResult(item.request.id);
       close();

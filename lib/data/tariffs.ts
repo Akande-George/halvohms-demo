@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import type { ChargeCategory, FacilityScope, ID, Kobo, PayerTariff } from "@/lib/types";
-import { DRUGS, findDrug } from "@/lib/codes/atc";
+import { allDrugs, findDrug } from "./catalogue";
 import { can } from "@/lib/permissions";
 import { nairaToKobo } from "@/lib/utils/money";
 import { lagosDate } from "@/lib/utils/time";
@@ -48,7 +48,7 @@ export function getTariffDesk(): TariffDesk {
       payerCode: payer.code,
       payerType: payer.payerType,
       tariff,
-      drugsCovered: !tariff || tariff.formulary === "all" ? DRUGS.length : tariff.formulary.length,
+      drugsCovered: !tariff || tariff.formulary === "all" ? allDrugs().length : tariff.formulary.length,
     };
   });
   return { canEdit: can(user.role, "price-list", "update"), rows };
@@ -95,9 +95,9 @@ export function setFormularyCover(payerId: ID, drugId: ID, covered: boolean): Pa
   const tariff = activeTariff(payerId);
   if (!tariff) throw new RuleError("Set up a tariff for this payer first.");
   if (!findDrug(drugId)) throw new NotFoundError("Drug", drugId);
-  const list = tariff.formulary === "all" ? DRUGS.map((d) => d.id) : tariff.formulary;
+  const list = tariff.formulary === "all" ? allDrugs().map((d) => d.id) : tariff.formulary;
   const next = covered ? [...new Set([...list, drugId])] : list.filter((id) => id !== drugId);
-  const saved = updateRecord("tariffs", tariff.id, { formulary: next.length === DRUGS.length ? "all" : next }, user.id);
+  const saved = updateRecord("tariffs", tariff.id, { formulary: next.length === allDrugs().length ? "all" : next }, user.id);
   logAudit({ action: "update", resourceType: "PayerTariff", resourceId: tariff.id, facilityId: null, summary: `${covered ? "Added" : "Removed"} ${findDrug(drugId)!.genericName} ${covered ? "to" : "from"} the ${findRecord("payers", payerId)?.code} drug list` });
   return saved;
 }
@@ -107,7 +107,7 @@ export function setFormularyCover(payerId: ID, drugId: ID, covered: boolean): Pa
 /** Drugs this facility keeps: priced here and stocked here at some point. */
 function facilityFormulary(facilityId: ID): Set<ID> {
   const stocked = new Set(listRecords("stockBatches").filter((b) => b.facilityId === facilityId && b.itemType === "drug").map((b) => b.itemId));
-  return new Set(DRUGS.filter((d) => stocked.has(d.id) && priceFor(facilityId, d.id)).map((d) => d.id));
+  return new Set(allDrugs().filter((d) => stocked.has(d.id) && priceFor(facilityId, d.id)).map((d) => d.id));
 }
 
 export interface FormularyRow {
@@ -136,7 +136,7 @@ export function getFormulary(scope: FacilityScope, search = ""): { facilityId: I
     .filter((t) => t.tariff && t.tariff.formulary !== "all");
   const kept = facilityFormulary(facilityId);
   const q = search.trim().toLowerCase();
-  const rows = DRUGS.filter((d) => !q || d.genericName.toLowerCase().includes(q) || d.atcCode.toLowerCase().startsWith(q) || d.brandNames.some((b) => b.toLowerCase().includes(q))).map((d) => {
+  const rows = allDrugs().filter((d) => !q || d.genericName.toLowerCase().includes(q) || d.atcCode.toLowerCase().startsWith(q) || d.brandNames.some((b) => b.toLowerCase().includes(q))).map((d) => {
     const price = priceFor(facilityId, d.id);
     return {
       drugId: d.id,

@@ -1,5 +1,6 @@
 "use client";
 
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useDeferredValue, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
@@ -57,6 +58,7 @@ export function RegistrationForm() {
   const { session } = useSession();
   const [form, setForm] = useState<FormState>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
+  const confirm = useConfirm();
   const [reason, setReason] = useState("");
   const scope = session?.activeFacility ?? "all";
   const [chosenFacility, setChosenFacility] = useState("");
@@ -87,7 +89,7 @@ export function RegistrationForm() {
     };
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const input = { ...toInput(form), duplicateOverrideReason: duplicates.length > 0 ? reason.trim() || undefined : undefined };
     const result = registerPatientSchema.safeParse(input);
@@ -106,6 +108,14 @@ export function RegistrationForm() {
       if (target) document.getElementById(target)?.focus();
       return;
     }
+    const ok = await confirm({
+      title: "Register this patient?",
+      description: "A group ID and an MRN are created. Check the name, date of birth and phone: records are never deleted, only merged.",
+      confirmLabel: "Register",
+      kind: "permanent",
+      details: <SummaryList rows={[["Name", [form.given, form.middle, form.family].filter(Boolean).join(" ")], ["Sex", form.gender], ["Date of birth", form.birthDate], ["Phone", form.phone], ["Possible duplicate", duplicates.length ? `Yes: ${reason.trim()}` : ""]]} />,
+    });
+    if (!ok) return;
     try {
       const patient = registerPatient(input, facilityId!);
       router.push(`/patients/${patient.id}`);

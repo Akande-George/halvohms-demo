@@ -4,7 +4,8 @@
  * in one step, so stock and billing always agree.
  */
 import type { ID, InvoiceLine, Kobo } from "@/lib/types";
-import { BILLABLE_SUPPLIES, findInventoryItem } from "@/lib/codes/inventory-items";
+import { BILLABLE_SUPPLIES } from "@/lib/codes/inventory-items";
+import { findInventoryItem } from "./catalogue";
 import { newId } from "@/lib/utils/ids";
 import { assertCan, assertFacilityAccess } from "./access";
 import { logAudit } from "./audit";

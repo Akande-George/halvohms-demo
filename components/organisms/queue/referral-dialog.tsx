@@ -1,5 +1,6 @@
 "use client";
 
+import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { getReferralTargets, referPatient, staffName } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
@@ -40,6 +41,7 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
   const [reason, setReason] = useState("");
   const [letter, setLetter] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const confirm = useConfirm();
   const [sent, setSent] = useState<string>();
 
   function close() {
@@ -52,7 +54,7 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
     onClose();
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!subject || !user) return;
     const next: Record<string, string> = {};
@@ -64,6 +66,14 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
     const body =
       letter.trim() ||
       `Dear colleague, please see ${subject.patientName} (${subject.patientAge} years). Reason: ${reason.trim()}. Presenting complaint: ${subject.complaint}. Thank you. ${staffName(user)}.`;
+    const ok = await confirm({
+      title: "Send this referral?",
+      description: "The receiving facility sees it straight away, with the letter. It becomes part of the record.",
+      confirmLabel: "Send referral",
+      kind: "permanent",
+      details: <SummaryList rows={[["Patient", subject.patientName], ["Priority", priority], ["Reason", reason.trim()]]} />,
+    });
+    if (!ok) return;
     try {
       referPatient(subject.encounterId, target, reason.trim(), body, priority);
       setSent(targets.find((t) => t.id === target)?.name);

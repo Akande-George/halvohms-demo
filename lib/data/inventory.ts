@@ -14,8 +14,7 @@ import type {
   StockMovement,
   StockMovementType,
 } from "@/lib/types";
-import { DRUGS, findDrug } from "@/lib/codes/atc";
-import { findInventoryItem, INVENTORY_ITEMS } from "@/lib/codes/inventory-items";
+import { allDrugs, allSupplyItems, findDrug, findInventoryItem } from "./catalogue";
 import { daysUntil, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -69,9 +68,10 @@ export function getStockLevels(filter: { scope?: FacilityScope; itemType?: "drug
   const levels: StockLevel[] = [];
   for (const facilityId of ids) {
     const here = batches.filter((b) => b.facilityId === facilityId);
+    // Archived drugs and items still show while stock is left, but never raise a low-stock alert
     const catalogue = [
-      ...DRUGS.map((d) => ({ itemType: "drug" as const, itemId: d.id, name: `${d.genericName} ${d.strength}`, unit: d.unit, reorder: d.reorderLevel })),
-      ...INVENTORY_ITEMS.map((i) => ({ itemType: "item" as const, itemId: i.id, name: i.name, unit: i.unit, reorder: i.reorderLevel })),
+      ...listRecords("drugs").map((d) => ({ itemType: "drug" as const, itemId: d.id, name: `${d.genericName} ${d.strength}`, unit: d.unit, reorder: d.reorderLevel, archived: d.recordStatus !== "active" })),
+      ...listRecords("supplyItems").map((i) => ({ itemType: "item" as const, itemId: i.id, name: i.name, unit: i.unit, reorder: i.reorderLevel, archived: i.recordStatus !== "active" })),
     ].filter((c) => !filter.itemType || c.itemType === filter.itemType);
     for (const item of catalogue) {
       const itemBatches = here.filter((b) => b.itemId === item.itemId);
@@ -79,7 +79,7 @@ export function getStockLevels(filter: { scope?: FacilityScope; itemType?: "drug
       const usable = itemBatches.filter((b) => b.quantity > 0 && (!b.expiryDate || b.expiryDate > today));
       const quantity = usable.reduce((t, b) => t + b.quantity, 0);
       const nearestExpiry = usable.map((b) => b.expiryDate).filter(Boolean).sort()[0];
-      const reorderLevel = reorderLevelAt(facilityId, item.reorder, item.itemType);
+      const reorderLevel = item.archived ? 0 : reorderLevelAt(facilityId, item.reorder, item.itemType);
       levels.push({
         facilityId,
         itemType: item.itemType,
@@ -261,8 +261,8 @@ export function searchStockItems(query: string, limit = 8): StockItemOption[] {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
   const all: StockItemOption[] = [
-    ...INVENTORY_ITEMS.map((i) => ({ itemType: "item" as const, itemId: i.id, name: i.name, unit: i.unit, unitCostKobo: i.unitCostKobo })),
-    ...DRUGS.map((d) => ({ itemType: "drug" as const, itemId: d.id, name: `${d.genericName} ${d.strength}`, unit: d.unit, unitCostKobo: Math.round(d.priceKobo * 0.65) })),
+    ...allSupplyItems().map((i) => ({ itemType: "item" as const, itemId: i.id, name: i.name, unit: i.unit, unitCostKobo: i.unitCostKobo })),
+    ...allDrugs().map((d) => ({ itemType: "drug" as const, itemId: d.id, name: `${d.genericName} ${d.strength}`, unit: d.unit, unitCostKobo: Math.round(d.priceKobo * 0.65) })),
   ];
   return all.filter((o) => o.name.toLowerCase().includes(q)).slice(0, limit);
 }

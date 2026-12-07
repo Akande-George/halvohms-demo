@@ -1,5 +1,6 @@
 "use client";
 
+import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { useState, type FormEvent } from "react";
 import { dischargePatient, dischargeSchema, type InpatientView } from "@/lib/data";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
@@ -32,15 +33,24 @@ function DischargeForm({ view, onClose }: { view: InpatientView; onClose: () => 
   const [summary, setSummary] = useState(view.summaryDraft);
   const [disposition, setDisposition] = useState("home");
   const [error, setError] = useState<string>();
+  const confirm = useConfirm();
   const due = view.doses.filter((d) => d.dose.adminStatus === "due").length;
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = dischargeSchema.safeParse({ summary, disposition });
     if (!parsed.success) return setError(parsed.error.flatten().fieldErrors.summary?.[0] ?? "Check the form");
     // The draft has empty headings ("Condition at discharge: ") for the doctor to fill in
     const blank = parsed.data.summary.split("\n").find((line) => /:\s*$/.test(line));
     if (blank) return setError(`Fill in "${blank.replace(/:\s*$/, "")}" or remove that line.`);
+    const ok = await confirm({
+      title: "Discharge this patient?",
+      description: `${PERMANENT_NOTE} The bed is freed and the summary is filed in the documents.`,
+      confirmLabel: "Discharge",
+      kind: "permanent",
+      details: <SummaryList rows={[["Patient", view.patient.name], ["Discharged to", DISPOSITIONS.find((d) => d.value === parsed.data.disposition)?.label ?? parsed.data.disposition], ["Summary", parsed.data.summary.length > 240 ? `${parsed.data.summary.slice(0, 240)}…` : parsed.data.summary]]} />,
+    });
+    if (!ok) return;
     try {
       dischargePatient(view.encounter.id, parsed.data.summary, parsed.data.disposition);
       onClose();

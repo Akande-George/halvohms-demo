@@ -11,6 +11,7 @@ import { StatTile } from "@/components/molecules/stat-tile";
 import { BOARD_TAB, TabCount } from "@/components/molecules/tab-count";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ItemCataloguePanel } from "./item-catalogue-panel";
 import { MovementsPanel } from "./movements-panel";
 import { OrdersPanel } from "./orders-panel";
 import { RequisitionsPanel } from "./requisitions-panel";
@@ -48,6 +49,7 @@ export function InventoryDesk({ initialTab }: { initialTab?: string }) {
     can.orders && "orders",
     (can.requestTransfer || can.dispatchTransfer) && "transfers",
     isStore && "movements",
+    isStore && "items",
   ].filter(Boolean) as string[];
   // Wards: their own requests still with the store
   const mine = data.requisitions.filter((r) => r.requisition.requestedBy === user?.id && (r.requisition.requisitionStatus === "submitted" || r.requisition.requisitionStatus === "approved")).length;
@@ -88,6 +90,7 @@ export function InventoryDesk({ initialTab }: { initialTab?: string }) {
                   {t === "orders" && <>Purchase orders {totals.ordersOpenCount > 0 && <TabCount n={totals.ordersOpenCount} />}</>}
                   {t === "transfers" && <>Transfers {totals.transfersWaiting > 0 && <TabCount n={totals.transfersWaiting} />}</>}
                   {t === "movements" && "Stock movements"}
+                  {t === "items" && "Item catalogue"}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -107,6 +110,11 @@ export function InventoryDesk({ initialTab }: { initialTab?: string }) {
           {tabs.includes("transfers") && (
             <TabsContent value="transfers">
               <TransfersPanel rows={data.transfers} can={can} scope={scope} onError={setActionError} />
+            </TabsContent>
+          )}
+          {tabs.includes("items") && (
+            <TabsContent value="items">
+              <ItemCataloguePanel />
             </TabsContent>
           )}
           {tabs.includes("movements") && (
