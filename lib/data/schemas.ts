@@ -421,7 +421,7 @@ export type OnCallInput = z.input<typeof onCallSchema>;
 
 /** Group or facility admin changes what a staff member can do. A reason is always kept. */
 export const userAccessSchema = z.object({
-  role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "cleaner", "porter"]),
+  role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "catering-officer", "cleaner", "porter"]),
   facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
   accessLevel: z.enum(["staff", "senior", "head"]).default("staff"),
   twoFactorEnabled: z.boolean(),

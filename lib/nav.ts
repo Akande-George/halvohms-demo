@@ -29,6 +29,7 @@ import {
   UserCog,
   Users,
   Network,
+  UtensilsCrossed,
   ClipboardPen,
 } from "lucide-react";
 import type { Resource } from "@/lib/permissions";
@@ -85,6 +86,7 @@ export const NAV: NavGroup[] = [
       { label: "Inventory", href: "/inventory", resource: "inventory", icon: Boxes, ready: true },
       { label: "Staff and HR", href: "/hr", resource: "hr", icon: IdCard, ready: true },
       { label: "Roster and on-call", href: "/roster", resource: "roster", icon: CalendarRange, ready: true },
+      { label: "Cafeteria", href: "/cafeteria", resource: "cafeteria", icon: UtensilsCrossed, ready: true },
     ],
   },
   {

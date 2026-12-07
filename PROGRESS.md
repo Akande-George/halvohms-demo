@@ -529,6 +529,29 @@ Features being added, phase by phase:
 - **Security:** opening a ward round needs clinical notes access as well as inpatient access, so a theatre coordinator cannot open it. Each section also checks its own permission (vital signs and NEWS2, doses, lab results, imaging, nursing notes).
 - **Checks:** 20 new data checks (NEWS2 maths, the round contents, saving, permissions, ticking jobs, audit). `bash scripts/verify.sh` passes.
 
+## Cafeteria and ward meals (done, 2026-12-07)
+
+- **Who:** a new role, **catering officer** (Emeka Nwankwo). The head level is the **catering manager** (Iyabo Ogunleye). Each hospital with a kitchen has a "Catering and nutrition" department.
+- **Which facilities:** Ilorin and Lekki have a cafeteria. The Offa clinic does not, and shows a "No cafeteria here" message.
+- **Cafeteria page** (`/cafeteria`), in four tabs:
+  - **Menu:** 30 Nigerian dishes in naira (Lagos prices are a little higher), with diet tags such as low salt or diabetic friendly. Officers can mark a dish sold out or add one. Only the manager can change a price, and must give a reason, which goes in the audit log.
+  - **Till:** tap dishes to build an order. The buyer can be a visitor, a staff member or a patient on a ward. Pay by cash, POS or bank transfer, or for a patient, **add it to the hospital bill** (it then shows on their invoice under "Meals and cafeteria"). Prices always come from the menu, never from the screen. On phones a bar at the bottom keeps the total in view.
+  - **Today's sales:** totals by payment method. Only the manager can void a sale (with a reason). A voided bill sale is taken off the patient's invoice.
+  - **Ward meals:** every inpatient with their bed, allergies and diet (normal, diabetic, low salt, renal, soft, nil by mouth…). Doctors and nurses change a diet. The kitchen marks breakfast, lunch or supper as sent. Nil-by-mouth patients are not counted.
+- **Privacy:** the kitchen sees only bed, name, allergies and diet, not diagnoses.
+- **Data:** a menu item is a FHIR `NutritionProduct`, a sale is a `ChargeItem` and a diet is a `NutritionOrder` (`lib/data/cafeteria.ts`, `lib/data/ward-meals.ts`). Diets are seeded from each patient's diagnosis (for example, diabetes means a diabetic diet).
+- **Storage fix:** the demo data was close to the browser's 5 MB limit. Records now leave out "updated by/at" when they match "created by/at", and the status when it is "active", and these are put back when loading. Data now uses about 1.9 MB instead of 2.3 MB.
+
+## End-to-end tests (done, 2026-12-07)
+
+- **What:** Playwright opens the real app in Google Chrome and clicks through it like a person would. Each test runs three times: **phone** (Pixel 7 size), **tablet** (768 px) and **desktop** (1280 px). That makes 30 runs.
+- **What is tested** (`e2e/`):
+  - `responsive.spec.ts`: 28 main pages and a full patient chart (every tab) open without errors and never need sideways scrolling.
+  - `ward-round.spec.ts`: a doctor records a review and the jobs list grows; a nurse can read the round and tick a job but cannot write a review.
+  - `cafeteria.spec.ts`: a sale to a visitor, a meal added to a patient's bill, the manager voiding a sale, and a nurse's diet change reaching the kitchen.
+  - `access.spec.ts`: menus and blocked pages for the catering officer, cashier, Matron and HMO representative.
+- **How to run:** `npm run test:e2e`, or as step 5 of `bash scripts/verify.sh`. Stop `npm run dev` first, because the build replaces files the dev server uses.
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

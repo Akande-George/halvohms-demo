@@ -120,6 +120,8 @@ export interface Facility extends BaseRecord {
   address: Address;
   phone: string;
   active: boolean;
+  /** Has a staff and visitor cafeteria with a kitchen that also feeds the wards */
+  hasCafeteria?: boolean;
 }
 
 /** FHIR Organization (type=dept) inside a facility. */
@@ -183,6 +185,7 @@ export type RoleId =
   | "hmo-rep"
   | "store-officer"
   | "theatre-coordinator"
+  | "catering-officer"
   | "cleaner"
   | "porter";
 
@@ -919,6 +922,7 @@ export type ChargeCategory =
   | "bed"
   | "registration"
   | "consumable"
+  | "meals"
   | "other";
 
 /** One price in a facility's price list. FHIR ChargeItemDefinition. */
@@ -942,7 +946,7 @@ export interface InvoiceLine {
   /** Who pays this line */
   payer: "self" | "insurance";
   /** What created the line, so modules stay linked */
-  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery" | "LabourRecord";
+  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery" | "LabourRecord" | "CafeteriaSale";
   sourceId?: ID;
   addedAt: ISODateTime;
   /** Where the price came from: the facility price list, or the HMO's agreed tariff */
@@ -1400,6 +1404,10 @@ export interface Database {
   conditions: Condition[];
   nursingNotes: NursingNote[];
   wardRounds: WardRoundReview[];
+  menuItems: MenuItem[];
+  cafeteriaSales: CafeteriaSale[];
+  dietOrders: DietOrder[];
+  mealDeliveries: MealDelivery[];
   documents: DocumentReference[];
   serviceRequests: ServiceRequest[];
   diagnosticReports: DiagnosticReport[];
@@ -1439,3 +1447,85 @@ export interface Database {
 export type CollectionName = keyof Database;
 /** The record type stored in a collection, e.g. RecordOf<"patients"> is Patient */
 export type RecordOf<K extends CollectionName> = Database[K][number];
+
+// ─── Cafeteria and ward meals ────────────────────────────────────────────
+
+export type MenuCategory = "breakfast" | "mains" | "swallow" | "protein" | "snacks" | "drinks";
+
+/** Who a dish suits, so the kitchen can match it to a patient's diet. */
+export type DietTag = "diabetic" | "low-salt" | "soft" | "vegetarian" | "high-protein";
+
+/** A dish or drink on a facility's cafeteria menu. FHIR NutritionProduct (simplified). */
+export interface MenuItem extends BaseRecord {
+  resourceType: "NutritionProduct";
+  facilityId: ID;
+  name: string;
+  description: string;
+  category: MenuCategory;
+  priceKobo: Kobo;
+  /** Off when sold out today; the dish stays on the menu */
+  available: boolean;
+  dietTags: DietTag[];
+}
+
+export type CafeteriaCustomer = "staff" | "visitor" | "patient";
+/** "patient-bill" puts the meal on the patient's hospital invoice instead of taking money now. */
+export type CafeteriaPayment = "cash" | "pos" | "bank-transfer" | "patient-bill";
+
+export interface CafeteriaSaleLine {
+  menuItemId: ID;
+  name: string;
+  quantity: number;
+  unitPriceKobo: Kobo;
+  totalKobo: Kobo;
+}
+
+/** One sale at the cafeteria till. Never deleted: a mistake is voided with a reason. */
+export interface CafeteriaSale extends BaseRecord {
+  resourceType: "ChargeItem";
+  facilityId: ID;
+  saleNumber: string;
+  customer: CafeteriaCustomer;
+  /** The staff member, when a staff member buys */
+  staffId?: ID;
+  /** The admitted patient, when the meal goes on their bill */
+  patientId?: ID;
+  encounterId?: ID;
+  lines: CafeteriaSaleLine[];
+  totalKobo: Kobo;
+  paymentMethod: CafeteriaPayment;
+  saleStatus: "completed" | "voided";
+  soldAt: ISODateTime;
+  voidReason?: string;
+}
+
+/** Hospital diets a nurse or doctor can order for an inpatient. */
+export type DietType = "normal" | "diabetic" | "low-salt" | "soft" | "fluids-only" | "renal" | "nil-by-mouth";
+
+/** The diet ordered for one admitted patient. FHIR NutritionOrder (simplified). A new order replaces the old one. */
+export interface DietOrder extends BaseRecord {
+  resourceType: "NutritionOrder";
+  facilityId: ID;
+  patientId: ID;
+  encounterId: ID;
+  diet: DietType;
+  /** For example "No pepper" or "Small portions" */
+  note?: string;
+  orderStatus: "active" | "replaced" | "ended";
+  orderedAt: ISODateTime;
+  orderedBy: ID;
+}
+
+export type MealTime = "breakfast" | "lunch" | "supper";
+
+/** The kitchen sent one meal round to one ward. */
+export interface MealDelivery extends BaseRecord {
+  facilityId: ID;
+  wardId: ID;
+  /** Lagos calendar date */
+  date: ISODate;
+  meal: MealTime;
+  /** Patients fed; those nil by mouth are not counted */
+  servings: number;
+  sentAt: ISODateTime;
+}

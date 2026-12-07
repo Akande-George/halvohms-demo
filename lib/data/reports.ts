@@ -38,6 +38,10 @@ export interface DashboardStats {
   licenceAlerts: number;
   pendingLeave: number;
   openTasks: number;
+  cafeteriaTodayKobo: Kobo;
+  cafeteriaSalesToday: number;
+  /** Inpatients on any diet other than normal */
+  specialDiets: number;
 }
 
 /**
@@ -64,6 +68,7 @@ export function getDashboardStats(scope?: FacilityScope): DashboardStats {
     if (payerId ? c.payerId === payerId : inFacilities(c.facilityId, ids)) claimsByStatus[c.claimStatus] += 1;
   }
   const stock = getStockLevels({ scope });
+  const cafeteriaToday = here(listRecords("cafeteriaSales")).filter((s) => s.saleStatus === "completed" && lagosDate(s.soldAt) === today);
 
   return {
     facilityIds: ids,
@@ -89,6 +94,10 @@ export function getDashboardStats(scope?: FacilityScope): DashboardStats {
     licenceAlerts: getLicenceAlerts(scope).length,
     pendingLeave: here(listRecords("leaveRequests")).filter((l) => l.leaveStatus === "pending").length,
     openTasks: here(listRecords("workTasks")).filter((t) => t.taskStatus !== "done").length,
+    // Money taken at the till today (meals on hospital bills are counted with billing)
+    cafeteriaTodayKobo: sumKobo(cafeteriaToday.filter((s) => s.paymentMethod !== "patient-bill").map((s) => s.totalKobo)),
+    cafeteriaSalesToday: cafeteriaToday.length,
+    specialDiets: here(listRecords("dietOrders")).filter((d) => d.orderStatus === "active" && d.diet !== "normal" && encounters.some((e) => e.id === d.encounterId && !e.hospitalisation?.dischargedAt)).length,
   };
 }
 

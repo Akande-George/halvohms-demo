@@ -21,6 +21,8 @@ import {
   Stethoscope,
   UserPlus,
   Wallet,
+  Soup,
+  UtensilsCrossed,
 } from "lucide-react";
 import type { DashboardStats } from "@/lib/data";
 import type { RoleId } from "@/lib/types";
@@ -100,6 +102,11 @@ export function tilesFor(role: RoleId, s: DashboardStats): Tile[] {
       return [stock];
     case "theatre-coordinator":
       return [theatre, beds];
+    case "catering-officer":
+      return [
+        { label: "Cafeteria takings today", value: formatNairaWhole(s.cafeteriaTodayKobo), hint: `${n(s.cafeteriaSalesToday)} sales`, icon: UtensilsCrossed, tone: "ok" },
+        { label: "Patients to feed", value: n(s.admitted), hint: `${n(s.specialDiets)} on a special diet`, icon: Soup, tone: "violet" },
+      ];
     default:
       return [tasks];
   }

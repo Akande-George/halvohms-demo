@@ -10,6 +10,8 @@ import {
   Building2,
   ClipboardList,
   ClipboardPen,
+  Soup,
+  UtensilsCrossed,
   CalendarPlus,
   ClipboardCheck,
   FilePlus2,
@@ -64,6 +66,9 @@ const A = {
   facility: { label: "Add a facility", description: "A sub hospital or clinic", href: "/admin/facilities", icon: Building2, tone: "brand", ready: true },
   addStaff: { label: "Add staff member", description: "Give them a role and facilities", href: "/admin/users?add=1", icon: UserPlus, tone: "brand", ready: true },
   users: { label: "Users and roles", description: "Change access, two-factor", href: "/admin/users", icon: UserCog, tone: "violet", ready: true },
+  till: { label: "Cafeteria till", description: "Sell to staff and visitors", href: "/cafeteria?tab=till", icon: UtensilsCrossed, tone: "brand", ready: true },
+  wardMeals: { label: "Ward meals", description: "Diets and meal rounds", href: "/cafeteria?tab=meals", icon: Soup, tone: "violet", ready: true },
+  menu: { label: "Menu", description: "Sold out and prices", href: "/cafeteria", icon: UtensilsCrossed, tone: "info", ready: true },
   audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: true },
 } satisfies Record<string, QuickAction>;
 
@@ -106,6 +111,8 @@ function actionsForRole(role: RoleId): QuickAction[] {
       return [A.storeRequests, A.stock];
     case "theatre-coordinator":
       return [A.theatre, A.wards, A.askStore];
+    case "catering-officer":
+      return [A.till, A.wardMeals, A.menu];
     default:
       return [];
   }

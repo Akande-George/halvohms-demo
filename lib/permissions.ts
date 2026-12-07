@@ -49,6 +49,10 @@ export const RESOURCES = [
   "reports",
   "audit-log",
   "tasks",
+  // Cafeteria menu and till. view = see the menu; create = sell; update = add dishes, mark sold out; approve = change prices, void a sale
+  "cafeteria",
+  // Inpatient diets and ward meal rounds. create = order a diet; update = mark a meal round sent
+  "diet",
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -115,6 +119,9 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     insurance: V,
     roster: V,
     leave: VC,
+    cafeteria: V,
+    // Order an inpatient's hospital diet
+    diet: VC,
   },
 
   specialist: {
@@ -141,6 +148,9 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     insurance: V,
     roster: V,
     leave: VC,
+    cafeteria: V,
+    // Order an inpatient's hospital diet
+    diet: VC,
   },
 
   nurse: {
@@ -167,6 +177,9 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     inventory: VC,
     roster: V,
     leave: VC,
+    cafeteria: V,
+    // Order an inpatient's hospital diet
+    diet: VC,
   },
 
   pharmacist: {
@@ -179,6 +192,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     procurement: VC,
     roster: V,
     leave: VC,
+    cafeteria: V,
   },
 
   "lab-scientist": {
@@ -190,6 +204,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     inventory: VC,
     roster: V,
     leave: VC,
+    cafeteria: V,
   },
 
   radiographer: {
@@ -199,6 +214,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     imaging: VCUA,
     roster: V,
     leave: VC,
+    cafeteria: V,
   },
 
   "front-desk": {
@@ -210,6 +226,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     insurance: V,
     billing: V,
     leave: VC,
+    cafeteria: V,
   },
 
   cashier: {
@@ -223,6 +240,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     preauth: VC,
     claims: VCU,
     leave: VC,
+    cafeteria: V,
   },
 
   // Adds staff and gives them a role and facilities. Sees no patient or money data (minimum access).
@@ -231,6 +249,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     users: VCU,
     hr: V,
     leave: VC,
+    cafeteria: V,
   },
 
   "hr-officer": {
@@ -241,6 +260,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     // HR can add staff and assign roles too
     users: VCU,
     reports: ["view", "export"],
+    cafeteria: V,
   },
 
   // HMO reps only ever see their own payer's enrollees (enforced in the data layer)
@@ -260,6 +280,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     procurement: VCUA,
     "pharmacy-stock": V,
     leave: VC,
+    cafeteria: V,
   },
 
   "theatre-coordinator": {
@@ -269,6 +290,16 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     theatre: VCUA,
     inpatient: V,
     inventory: VC,
+    roster: V,
+    leave: VC,
+    cafeteria: V,
+  },
+
+  // Runs the cafeteria till and the kitchen's ward meal rounds. Sees ward lists with diets and allergies only.
+  "catering-officer": {
+    dashboard: V,
+    cafeteria: VCU,
+    diet: ["view", "update"],
     roster: V,
     leave: VC,
   },
@@ -335,6 +366,13 @@ export const LEVEL_EXTRAS: Partial<Record<RoleId, Partial<Record<Exclude<AccessL
   "theatre-coordinator": {
     head: { label: "Theatre manager", adds: RUNS_TEAM_ADDS, extra: RUNS_TEAM },
   },
+  "catering-officer": {
+    head: {
+      label: "Catering manager",
+      adds: ["Change menu prices", "Void a cafeteria sale (with a reason)", ...RUNS_TEAM_ADDS],
+      extra: { ...RUNS_TEAM, cafeteria: ["view", "create", "update", "approve"] },
+    },
+  },
 };
 
 /** The levels a role can have, starting with "staff". Admin roles have only one. */
@@ -389,6 +427,7 @@ export const ROLE_LABELS: Record<RoleId, string> = {
   "hmo-rep": "HMO representative",
   "store-officer": "Store officer",
   "theatre-coordinator": "Theatre coordinator",
+  "catering-officer": "Catering officer",
   cleaner: "Cleaner",
   porter: "Porter",
 };

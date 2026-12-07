@@ -72,5 +72,8 @@ export * from "./labour";
 export * from "./teams";
 export * from "./departments-desk";
 export * from "./ward-round-schemas";
+export * from "./cafeteria-schemas";
+export * from "./cafeteria";
+export * from "./ward-meals";
 export * from "./ward-round";
 export * from "./ward-round-actions";

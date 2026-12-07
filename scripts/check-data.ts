@@ -48,7 +48,7 @@ check("no negative stock", seed.stockBatches.every((b) => b.quantity >= 0));
 
 // ─── 2. One patient through the hospital ────────────────────────────────
 const users = D.getDemoUsers();
-check("a demo user for every role, plus a staff nurse next to the Matron", users.length === 18 && new Set(users.map((u) => u.role)).size === 17, `${users.length}`);
+check("a demo user for every role, plus the Matron and the catering manager", users.length === 20 && new Set(users.map((u) => u.role)).size === 18, `${users.length}`);
 const signIn = (role: string) => {
   D.signInAs(users.find((u) => u.role === role)!.id);
   if (D.getSession()!.activeFacility === "all") D.setActiveFacility("fac-ilr");
@@ -1393,6 +1393,80 @@ D.resetDemoData();
   signIn("theatre-coordinator");
   blocked("a theatre coordinator (no clinical notes) cannot open the ward round", () => D.getWardRound("ward-ilr-mmw"));
   blocked("a theatre coordinator cannot list ward rounds either", () => D.getWardRoundList("fac-ilr"));
+}
+signIn("doctor");
+
+// ─── Cafeteria and ward meals ───────────────────────────────────────────
+D.resetDemoData();
+{
+  const officer = D.getDemoUsers().find((u) => u.role === "catering-officer" && !u.accessLevel)!;
+  const manager = D.getDemoUsers().find((u) => u.role === "catering-officer" && u.accessLevel === "head")!;
+  const asOfficer = () => D.signInAs(officer.id);
+  asOfficer();
+  const desk = D.getCafeteriaDesk("fac-ilr");
+  check("Ilorin has a menu of at least 25 Nigerian dishes in kobo", desk.menu.length >= 25 && desk.menu.every((m) => Number.isInteger(m.priceKobo) && m.priceKobo > 0));
+  check("this morning's sales are seeded, one voided", desk.sales.length >= 5 && desk.sales.some((s) => s.saleStatus === "voided"));
+  check("Lagos prices are higher than Ilorin", (() => { signIn("group-super-admin"); const l = D.getCafeteriaDesk("fac-lag").menu.find((m) => m.name.startsWith("Jollof"))!; const i = D.getCafeteriaDesk("fac-ilr").menu.find((m) => m.name.startsWith("Jollof"))!; return l.priceKobo > i.priceKobo; })());
+  check("the Offa clinic has no cafeteria", !D.getCafeteriaFacilities("all").some((f) => f.id === "fac-ofa"));
+  blocked("a sale cannot be made at a facility without a cafeteria", () => D.recordSale("fac-ofa", { customer: "visitor", paymentMethod: "cash", lines: [{ menuItemId: desk.menu[0].id, quantity: 1 }] }));
+
+  asOfficer();
+  const jollof = desk.menu.find((m) => m.name.startsWith("Jollof"))!;
+  const water = desk.menu.find((m) => m.name.startsWith("Bottled water"))!;
+  const sale = D.recordSale("fac-ilr", { customer: "visitor", paymentMethod: "cash", lines: [{ menuItemId: jollof.id, quantity: 2 }, { menuItemId: water.id, quantity: 1 }] });
+  check("the till prices a sale from the menu", sale.totalKobo === jollof.priceKobo * 2 + water.priceKobo && sale.saleNumber.startsWith("CAF-ILR-"));
+  blocked("a sale needs at least one item", () => D.recordSale("fac-ilr", { customer: "visitor", paymentMethod: "cash", lines: [] }));
+  blocked("a visitor's meal cannot go on a hospital bill", () => D.recordSale("fac-ilr", { customer: "visitor", paymentMethod: "patient-bill", lines: [{ menuItemId: water.id, quantity: 1 }] }));
+  const soldOut = desk.menu.find((m) => !m.available)!;
+  blocked("a sold-out dish cannot be sold", () => D.recordSale("fac-ilr", { customer: "visitor", paymentMethod: "cash", lines: [{ menuItemId: soldOut.id, quantity: 1 }] }));
+  D.setMenuItemAvailable(soldOut.id, true);
+  check("the officer marks a dish available again", D.getCafeteriaDesk("fac-ilr").menu.find((m) => m.id === soldOut.id)!.available);
+  blocked("only the catering manager changes prices", () => D.changeMenuPrice(jollof.id, { priceNaira: 1800, reason: "Rice price went up" }));
+  blocked("only the catering manager voids a sale", () => D.voidSale(sale.id, { reason: "Wrong order" }));
+
+  const stay = desk.buyers.patients[0];
+  const billed = D.recordSale("fac-ilr", { customer: "patient", encounterId: stay.encounterId, paymentMethod: "patient-bill", lines: [{ menuItemId: jollof.id, quantity: 1 }] });
+  signIn("cashier");
+  const invoiceWith = () => D.getInvoices({ scope: "fac-ilr" }).find((i) => i.lines.some((l) => l.sourceType === "CafeteriaSale" && l.sourceId === billed.id));
+  const inv = invoiceWith();
+  const line = inv?.lines.find((l) => l.sourceId === billed.id);
+  check("a patient's meal lands on their hospital bill, self-pay", !!line && line.category === "meals" && line.payer === "self" && line.totalKobo === jollof.priceKobo);
+
+  D.signInAs(manager.id);
+  D.changeMenuPrice(jollof.id, { priceNaira: 1800, reason: "Rice price went up" });
+  check("the manager changes a price (kept in kobo)", D.getCafeteriaDesk("fac-ilr").menu.find((m) => m.id === jollof.id)!.priceKobo === 180_000);
+  blocked("a price change needs a reason", () => D.changeMenuPrice(jollof.id, { priceNaira: 1900, reason: "" }));
+  D.voidSale(billed.id, { reason: "Patient was fasting for theatre" });
+  signIn("cashier");
+  const after = invoiceWith()!;
+  check("voiding a billed meal reverses the charge on the bill", after.lines.filter((l) => l.sourceId === billed.id).reduce((t, l) => t + l.totalKobo, 0) === 0);
+  D.signInAs(manager.id);
+  blocked("a sale cannot be voided twice", () => D.voidSale(billed.id, { reason: "Again" }));
+  check("the voided sale stays on record", D.getCafeteriaDesk("fac-ilr").sales.some((s) => s.id === billed.id && s.saleStatus === "voided"));
+
+  // Ward meals
+  const meals = D.getWardMeals("fac-ilr");
+  check("diets are seeded from conditions (diabetic, low salt, renal)", (meals.totals.diabetic ?? 0) > 0 && (meals.totals["low-salt"] ?? 0) > 0 && (meals.totals.renal ?? 0) > 0);
+  check("the kitchen sees allergies", meals.wards.some((w) => w.patients.some((p) => p.allergies.length > 0)));
+  check("breakfast already went to the wards today", meals.wards.every((w) => !!w.sent.breakfast));
+  blocked("the kitchen cannot order a diet", () => D.setDietOrder(meals.wards[0].patients[0].encounterId, { diet: "soft" }));
+  const ward = meals.wards[0];
+  D.markMealSent(ward.ward.id, "lunch");
+  blocked("lunch cannot be sent to the same ward twice", () => D.markMealSent(ward.ward.id, "lunch"));
+
+  signIn("nurse");
+  const target = D.getWardMeals("fac-ilr").wards[0].patients[0];
+  D.setDietOrder(target.encounterId, { diet: "nil-by-mouth", note: "Fasting for a scan" });
+  const now = D.getWardMeals("fac-ilr").wards[0].patients.find((p) => p.encounterId === target.encounterId)!;
+  check("a nurse orders a diet and the kitchen sees it", now.diet === "nil-by-mouth" && now.note === "Fasting for a scan");
+  blocked("the same diet cannot be ordered twice", () => D.setDietOrder(target.encounterId, { diet: "nil-by-mouth", note: "Fasting for a scan" }));
+  blocked("a nurse cannot use the till", () => D.recordSale("fac-ilr", { customer: "visitor", paymentMethod: "cash", lines: [{ menuItemId: water.id, quantity: 1 }] }));
+  check("a nurse can read the menu", D.getCafeteriaDesk("fac-ilr").menu.length > 0 && !D.getCafeteriaDesk("fac-ilr").can.sell);
+  check("a nurse does not see the till's sales", D.getCafeteriaDesk("fac-ilr").sales.length === 0);
+  asOfficer();
+  blocked("the catering officer cannot open patient records", () => D.getPatients());
+  signIn("hmo-rep");
+  blocked("an HMO rep cannot see the cafeteria", () => D.getCafeteriaDesk("fac-ilr"));
 }
 signIn("doctor");
 

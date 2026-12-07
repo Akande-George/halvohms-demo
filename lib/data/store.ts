@@ -15,7 +15,7 @@ import { buildSeed, DEFAULT_HOSPITAL } from "@/lib/seed";
 const PREFIX = "hms-demo:v1:";
 const META_KEY = `${PREFIX}meta`;
 /** Bump this when the shape of stored data changes; old data is then re-seeded. */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 11;
 
 interface StoreMeta {
   schemaVersion: number;
@@ -72,6 +72,39 @@ function writeKey(key: string, value: unknown): void {
   }
 }
 
+// ─── Compact storage ────────────────────────────────────────────────────
+// The browser keeps only about 5 MB, and most records were never edited, so
+// "updated by/at" repeat "created by/at" and the status is "active". Those
+// copies are left out when saving and put back when loading. Every record in
+// memory still has all its fields.
+
+/** Collections without the standard record fields are stored as they are. */
+const PLAIN_COLLECTIONS = new Set<string>(["auditEvents", "breakGlassGrants"]);
+
+type Row = Record<string, unknown>;
+
+function packRows(name: string, rows: unknown): unknown {
+  if (PLAIN_COLLECTIONS.has(name) || !Array.isArray(rows)) return rows;
+  return rows.map((row: Row) => {
+    const packed = { ...row };
+    if (packed.updatedAt === packed.createdAt) delete packed.updatedAt;
+    if (packed.updatedBy === packed.createdBy) delete packed.updatedBy;
+    if (packed.recordStatus === "active") delete packed.recordStatus;
+    return packed;
+  });
+}
+
+function unpackRows<T>(name: string, rows: T): T {
+  if (PLAIN_COLLECTIONS.has(name) || !Array.isArray(rows)) return rows;
+  for (const row of rows as Row[]) {
+    if (!("createdAt" in row)) continue;
+    row.updatedAt ??= row.createdAt;
+    row.updatedBy ??= row.createdBy;
+    row.recordStatus ??= "active";
+  }
+  return rows;
+}
+
 /** Where the visitor's hospital name is kept. It survives "Reset demo data". */
 const HOSPITAL_KEY = `${PREFIX}setting:hospital`;
 
@@ -90,7 +123,7 @@ function freshSeed(): Database {
 function writeSeed(seed: Database): void {
   memory = {};
   for (const name of Object.keys(seed) as CollectionName[]) {
-    writeKey(PREFIX + name, seed[name]);
+    writeKey(PREFIX + name, packRows(name, seed[name]));
     (memory as Record<string, unknown>)[name] = seed[name];
   }
   const meta: StoreMeta = { schemaVersion: SCHEMA_VERSION, seededAt: new Date().toISOString() };
@@ -119,7 +152,7 @@ export function readCollection<K extends CollectionName>(name: K): Database[K] {
   ensureSeeded();
   const cached = memory[name];
   if (cached) return cached;
-  const stored = readKey<Database[K]>(PREFIX + name) ?? ([] as unknown as Database[K]);
+  const stored = unpackRows(name, readKey<Database[K]>(PREFIX + name) ?? ([] as unknown as Database[K]));
   memory[name] = stored;
   return stored;
 }
@@ -138,7 +171,7 @@ export function writeCollection<K extends CollectionName>(name: K, rows: Databas
   }
   ensureSeeded();
   memory[name] = rows;
-  writeKey(PREFIX + name, rows);
+  writeKey(PREFIX + name, packRows(name, rows));
   if (!silent) notify();
 }
 

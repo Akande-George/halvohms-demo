@@ -54,6 +54,8 @@ function panelsFor(role: RoleId, scope: FacilityScope): ReactNode[] {
       return [<LowStockPanel key="stock" scope={scope} />];
     case "theatre-coordinator":
       return [<TheatrePanel key="t" scope={scope} />, <InpatientsPanel key="ip" scope={scope} />];
+    case "catering-officer":
+      return [];
     default:
       return [];
   }

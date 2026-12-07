@@ -9,6 +9,7 @@ export const ROLE_GROUPS: { label: string; roles: RoleId[] }[] = [
   { label: "Clinical", roles: ["doctor", "specialist", "nurse", "theatre-coordinator"] },
   { label: "Diagnostics and pharmacy", roles: ["lab-scientist", "radiographer", "pharmacist"] },
   { label: "Front office and finance", roles: ["front-desk", "cashier", "store-officer"] },
+  { label: "Catering", roles: ["catering-officer"] },
   { label: "Partners and support", roles: ["hmo-rep", "cleaner", "porter"] },
 ];
 
@@ -28,11 +29,13 @@ export const ROLE_TRY: Record<RoleId, string> = {
   "hmo-rep": "Review pre-authorisations and claims for your own enrollees only.",
   "store-officer": "Raise purchase orders, receive stock and move it between facilities.",
   "theatre-coordinator": "Manage the theatre list, team and pre-op checklists.",
+  "catering-officer": "Run the cafeteria till for staff and visitors, keep the menu up to date and send meals to the wards by diet.",
   cleaner: "A simple task list: bed cleans after discharge.",
   porter: "A simple task list: moving patients and samples.",
 };
 
 /** Extra text for sign-ins at a senior or head level, keyed "role:level". */
 export const LEVEL_TRY: Record<string, string> = {
+  "catering-officer:head": "The catering manager: everything the catering officer does, plus menu prices, voiding sales and the kitchen team's rota and leave.",
   "nurse:head": "The Matron: everything a nurse does, plus the nurses' rota, their leave requests, staff records and attendance, and her department's supply requests.",
 };
