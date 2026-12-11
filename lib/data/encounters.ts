@@ -10,7 +10,7 @@ import { logAudit } from "./audit";
 import { postCharge } from "./billing";
 import { NotFoundError, PermissionError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
-import { ensureMrnAt } from "./patients";
+import { assertAlive, ensureMrnAt } from "./patients";
 import { soapSchema } from "./schemas";
 import { assertIsDoctorAt, assertMayAssignDoctor } from "./front-desk-rules";
 
@@ -69,6 +69,8 @@ function consultationFee(input: OpenEncounterInput): { code: string; description
  * No permission check: callers (check-in, walk-in, createEncounter) do that.
  */
 export function openEncounter(input: OpenEncounterInput, actorId: ID): Encounter {
+  const patient = findRecord("patients", input.patientId);
+  if (patient) assertAlive(patient);
   const coverage = activeOnly(listRecords("coverages")).find((c) => c.patientId === input.patientId && c.coverageStatus === "active");
   const encounter = insertRecord(
     "encounters",

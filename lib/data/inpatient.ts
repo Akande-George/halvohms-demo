@@ -131,7 +131,7 @@ export function transferBed(encounterId: ID, newBedId: ID): Encounter {
  * Bed-days are charged per started day since admission. Days already on the
  * invoice (from earlier charges or a ward move) are not charged twice.
  */
-function chargeUnbilledBedDays(encounter: Encounter, actorId: ID): void {
+export function chargeUnbilledBedDays(encounter: Encounter, actorId: ID): void {
   const stay = encounter.hospitalisation!;
   const ward = findRecord("wards", stay.wardId)!;
   const days = Math.max(1, Math.ceil((Date.now() - Date.parse(stay.admittedAt)) / 86_400_000));

@@ -3,14 +3,14 @@
 @import "shadcn/tailwind.css";
 
 /*
- * MEDhub has one (light) theme. Without this line, shadcn's "dark:" styles
+ * Halvo HMS has one (light) theme. Without this line, shadcn's "dark:" styles
  * would switch on whenever the visitor's computer is in dark mode, giving
  * grey inputs on a light page. Dark styles now only apply inside class="dark".
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Theme for MEDhub: a calm, modern clinical workspace.
+ * Theme for Halvo HMS: a calm, modern clinical workspace.
  * Cool grey canvas, white rounded cards, indigo for actions, and soft
  * pastel tints for statuses. shadcn/ui components read these colour names
  * (primary, muted, border...), so every shadcn part follows this palette.
@@ -26,7 +26,7 @@
   --popover: #ffffff;
   --popover-foreground: #101828;
 
-  --primary: #4a45a8; /* MEDhub indigo (chosen by the client): buttons, links, the active menu item */
+  --primary: #4a45a8; /* Halvo HMS indigo (chosen by the client): buttons, links, the active menu item */
   --primary-foreground: #ffffff;
   --primary-strong: #3b3787; /* hover */
   --secondary: #f2f4f7;

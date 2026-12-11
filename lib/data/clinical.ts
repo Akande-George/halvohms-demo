@@ -2,8 +2,8 @@
  * Clinical findings: vital signs (LOINC Observations), diagnoses (ICD-10
  * Conditions) and documents.
  */
-import type { Condition, DocumentReference, ID, Observation } from "@/lib/types";
-import { icd10 } from "@/lib/codes/icd10";
+import type { Condition, DocumentReference, Encounter, ID, Observation } from "@/lib/types";
+import { icd10 } from "./diagnosis-codes";
 import { interpretVital, VITAL_SIGNS, type VitalSignKey } from "@/lib/codes/loinc";
 import { lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan } from "./access";
@@ -25,8 +25,20 @@ export function recordVitals(encounterId: ID, input: VitalsInput): Observation[]
     const metres = values.height / 100;
     values.bmi = Math.round((values.weight / (metres * metres)) * 10) / 10;
   }
-  const at = nowIso();
-  const saved = (Object.keys(values) as VitalSignKey[])
+  const saved = saveVitalSigns(encounter, values, user.id);
+  const flagged = saved.filter((o) => o.interpretation && o.interpretation !== "N").length;
+  logAudit({ action: "create", resourceType: "Observation", patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Recorded ${saved.length} vital signs${flagged ? ` (${flagged} abnormal)` : ""}` });
+  return saved;
+}
+
+/**
+ * Save vital signs as LOINC observations on a visit. No permission check:
+ * the caller has already checked (for example an ambulance handover).
+ */
+export function saveVitalSigns(encounter: Pick<Encounter, "id" | "facilityId" | "patientId">, values: Partial<Record<VitalSignKey, number>>, actorId: ID, at = nowIso()): Observation[] {
+  const user = { id: actorId };
+  const encounterId = encounter.id;
+  return (Object.keys(values) as VitalSignKey[])
     .filter((key) => values[key] !== undefined)
     .map((key) => {
       const def = VITAL_SIGNS[key];
@@ -51,9 +63,6 @@ export function recordVitals(encounterId: ID, input: VitalsInput): Observation[]
         "obs",
       );
     });
-  const flagged = saved.filter((o) => o.interpretation && o.interpretation !== "N").length;
-  logAudit({ action: "create", resourceType: "Observation", patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Recorded ${saved.length} vital signs${flagged ? ` (${flagged} abnormal)` : ""}` });
-  return saved;
 }
 
 /** Correct a mistaken entry: it stays in the record, marked "entered-in-error". */

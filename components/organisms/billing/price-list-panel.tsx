@@ -31,6 +31,8 @@ export const CATEGORY_LABEL: Record<ChargeCategory, string> = {
   registration: "Registration and cards",
   consumable: "Supplies and consumables",
   meals: "Meals and cafeteria",
+  ambulance: "Ambulance",
+  mortuary: "Mortuary",
   other: "Other",
 };
 const CATEGORIES = [{ value: "all", label: "All categories" }, ...Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))];

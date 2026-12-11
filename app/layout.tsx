@@ -9,8 +9,8 @@ const sans = Plus_Jakarta_Sans({ variable: "--font-app-sans", subsets: ["latin"]
 const mono = Geist_Mono({ variable: "--font-app-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: "MEDhub demo",
-  description: "MEDhub hospital management system: a demo for multi-facility hospitals, with fake Nigerian data.",
+  title: "Halvo HMS demo",
+  description: "Halvo HMS: a hospital management demo for multi-facility hospitals, with fake Nigerian data.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

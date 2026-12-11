@@ -29,6 +29,8 @@ export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
   "referral-letter": "Referral letter",
   "consent-form": "Consent form",
   "discharge-summary": "Discharge summary",
+  "ambulance-handover": "Ambulance handover",
+  "death-certificate": "Medical certificate of cause of death",
   "medical-report": "Medical report",
   "sick-note": "Sick note",
   "external-result": "Result from another provider",

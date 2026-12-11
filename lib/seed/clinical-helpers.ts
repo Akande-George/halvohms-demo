@@ -123,6 +123,12 @@ export function addVitals(
   at: ISODateTime,
   by: ID,
 ): void {
+  // A nurse's check always includes breathing rate and oxygen level (SpO2). If a seed set
+  // left them out, add likely readings (fixed, not random, so other demo data stays the same).
+  const isNurseCheck = values.temperature !== undefined || values.heartRate !== undefined || values.systolic !== undefined;
+  const unwell = (values.heartRate ?? 0) > 110 || (values.temperature ?? 0) >= 38;
+  if (isNurseCheck && values.respiratoryRate === undefined) values = { ...values, respiratoryRate: unwell ? 22 : 16 };
+  if (isNurseCheck && values.spo2 === undefined) values = { ...values, spo2: (values.heartRate ?? 0) > 110 ? 96 : 98 };
   for (const key of Object.keys(values) as VitalSignKey[]) {
     const value = values[key]!;
     const def = VITAL_SIGNS[key];

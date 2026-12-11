@@ -138,7 +138,7 @@ export const VITAL_SHORT_NAMES: Record<string, string> = {
   "8480-6": "BP systolic",
   "8462-4": "BP diastolic",
   "8867-4": "Pulse",
-  "9279-1": "Breathing rate",
+  "9279-1": "Respiration",
   "8310-5": "Temperature",
   "59408-5": "Oxygen (SpO₂)",
   "29463-7": "Weight",

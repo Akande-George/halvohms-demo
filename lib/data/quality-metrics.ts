@@ -53,7 +53,7 @@ export function getQualityDashboard(scope?: FacilityScope): QualityDashboard {
 
   // 2. Medicines on the wards: doses not given in the last 24 hours, and doses overdue now
   const doses = here(activeOnly(listRecords("medicationAdministrations")));
-  const notGiven = doses.filter((d) => ["missed", "refused", "held"].includes(d.adminStatus) && d.note !== "Patient discharged" && Date.parse(d.scheduledAt) <= now && now - Date.parse(d.scheduledAt) < DAY).length;
+  const notGiven = doses.filter((d) => ["missed", "refused", "held"].includes(d.adminStatus) && d.note !== "Patient discharged" && d.note !== "Patient died" && Date.parse(d.scheduledAt) <= now && now - Date.parse(d.scheduledAt) < DAY).length;
   const overdue = doses.filter((d) => d.adminStatus === "due" && Date.parse(d.scheduledAt) < now - HOUR).length;
 
   // 3. Deteriorating inpatients: early warning score (NEWS2) of 5 or more

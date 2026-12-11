@@ -40,7 +40,7 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
   return (
     <div className="flex h-full flex-col">
       <div className="px-4 pt-5 pb-4">
-        <Brand href={home} title={hospital?.name ?? "MEDhub"} subtitle="Powered by MEDhub" />
+        <Brand href={home} title={hospital?.name ?? "Halvo HMS"} subtitle="Powered by Halvo HMS" />
       </div>
 
       <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-3 pb-4">

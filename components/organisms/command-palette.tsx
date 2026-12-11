@@ -39,7 +39,7 @@ export function CommandPalette({ who, open, onOpenChange, onReset }: { who: Prac
   const switchable = facilities.length > 1 || canViewAllFacilities(who.role);
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search MEDhub" description="Jump to a page or run an action">
+    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search Halvo HMS" description="Jump to a page or run an action">
       <Command>
         <CommandInput placeholder="Search pages and actions…" />
         <CommandList>

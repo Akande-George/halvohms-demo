@@ -94,7 +94,26 @@ export const prescriptionSchema = z.object({
   quantity: z.number().int().min(1).max(10_000),
   instructions: z.string().trim().max(300).optional(),
   overrides: z.array(z.object({ warning: z.string(), reason: requiredText("Override reason", 300) })).optional(),
+  /** Injections given at the clinic on a schedule: how many, how often, from when */
+  injectionCourse: z
+    .object({
+      doses: z.number({ message: "Enter how many injections" }).int().min(1, "At least 1 injection").max(52, "At most 52 injections"),
+      everyDays: z.number({ message: "Enter how often" }).int().min(1, "At least every day").max(180, "At most every 180 days"),
+      firstDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date of the first injection"),
+    })
+    .optional(),
 });
+/** A diagnosis missing from the list: its name and ICD-10 code (a letter, two digits, then an optional part after a dot). */
+export const diagnosisCodeSchema = z.object({
+  display: z.string().trim().min(3, "Enter the name of the diagnosis").max(120),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]\d{2}(\.[0-9A-Z]{1,4})?$/, "Enter the ICD-10 code, for example D24 or N60.2"),
+});
+export type DiagnosisCodeInput = z.input<typeof diagnosisCodeSchema>;
+
 export type PrescriptionInput = z.input<typeof prescriptionSchema>;
 
 export const bookAppointmentSchema = z.object({
@@ -422,7 +441,7 @@ export type OnCallInput = z.input<typeof onCallSchema>;
 
 /** Group or facility admin changes what a staff member can do. A reason is always kept. */
 export const userAccessSchema = z.object({
-  role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "catering-officer", "quality-officer", "cleaner", "porter"]),
+  role: z.enum(["group-super-admin", "facility-admin", "administrator", "doctor", "specialist", "nurse", "pharmacist", "lab-scientist", "radiographer", "front-desk", "cashier", "hr-officer", "store-officer", "theatre-coordinator", "catering-officer", "quality-officer", "dispatcher", "paramedic", "emt", "ambulance-driver", "mortuary-attendant", "cleaner", "porter"]),
   facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
   accessLevel: z.enum(["staff", "senior", "head"]).default("staff"),
   twoFactorEnabled: z.boolean(),

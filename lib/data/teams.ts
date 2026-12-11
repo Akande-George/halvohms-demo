@@ -4,13 +4,15 @@
  *  - staff with the same role (a Matron manages the nurses), and
  *  - everyone in a department they head (a head of Internal medicine
  *    manages that department's doctors, nurses and others).
+ * The Medical Director manages every doctor and consultant at their facility.
  */
 import type { ID, Practitioner } from "@/lib/types";
-import { roleCan } from "@/lib/permissions";
+import { isMedicalDirector, roleCan } from "@/lib/permissions";
 import { PermissionError } from "./errors";
 import { activeOnly, listRecords } from "./records";
 
 type TeamPower = "leave" | "roster" | "hr";
+type StaffRef = Pick<Practitioner, "id" | "role" | "departmentId"> & { facilityIds?: ID[] };
 
 /** Does the role itself (not the level) give facility-wide power here? */
 function facilityWide(manager: Practitioner, power: TeamPower): boolean {
@@ -27,8 +29,10 @@ export function headedDepartments(personId: ID): ID[] {
 }
 
 /** Is `staff` part of the team `manager` looks after for this power? */
-export function managesStaff(manager: Practitioner, staff: Pick<Practitioner, "id" | "role" | "departmentId">, power: TeamPower): boolean {
+export function managesStaff(manager: Practitioner, staff: StaffRef, power: TeamPower): boolean {
   if (facilityWide(manager, power)) return true;
+  // The Medical Director looks after the doctors (Medical Officers, residents and consultants) at their facility
+  if (isMedicalDirector(manager) && (staff.role === "doctor" || staff.role === "specialist") && (!staff.facilityIds || staff.facilityIds.includes(manager.medicalDirectorOf!))) return true;
   if ((manager.accessLevel ?? "staff") === "staff") return false;
   if (staff.role === manager.role) return true;
   return !!staff.departmentId && headedDepartments(manager.id).includes(staff.departmentId);
@@ -48,7 +52,7 @@ export function teamIds(manager: Practitioner, power: TeamPower): Set<ID> | null
 }
 
 /** Throw unless the manager looks after this person. */
-export function assertManages(manager: Practitioner, staff: Pick<Practitioner, "id" | "role" | "departmentId"> | undefined, power: TeamPower): void {
+export function assertManages(manager: Practitioner, staff: StaffRef | undefined, power: TeamPower): void {
   if (!staff || managesStaff(manager, staff, power)) return;
   throw new PermissionError(power === "roster" ? "You can only change the rota for your own team." : "That person is not in your team.");
 }

@@ -99,6 +99,20 @@ export const ICD10_CODES: Icd10Code[] = [
   { code: "Z23", display: "Need for immunisation against single bacterial diseases" },
   { code: "Z30.0", display: "General counselling and advice on contraception" },
   { code: "Z34.9", display: "Supervision of normal pregnancy, unspecified" },
+  // Used on death certificates (WHO medical certificate of cause of death)
+  { code: "A41.9", display: "Sepsis, unspecified" },
+  { code: "I21.9", display: "Acute myocardial infarction, unspecified" },
+  { code: "I46.9", display: "Cardiac arrest, unspecified" },
+  { code: "J96.0", display: "Acute respiratory failure" },
+  { code: "N17.9", display: "Acute kidney failure, unspecified" },
+  { code: "O72.1", display: "Other immediate postpartum haemorrhage" },
+  { code: "P21.9", display: "Birth asphyxia, unspecified" },
+  { code: "R57.0", display: "Cardiogenic shock" },
+  { code: "R57.1", display: "Hypovolaemic shock" },
+  { code: "R96.0", display: "Instantaneous death" },
+  { code: "R99", display: "Other ill-defined and unspecified causes of mortality" },
+  { code: "S06.9", display: "Intracranial injury, unspecified" },
+  { code: "V89.2", display: "Person injured in motor-vehicle accident, traffic" },
 ];
 
 /** Turn a code like "I10" into a FHIR Coding. Throws if the code is unknown. */

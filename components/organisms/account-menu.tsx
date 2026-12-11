@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { signOut, staffName } from "@/lib/data";
-import { levelLabel } from "@/lib/permissions";
+import { personLabel } from "@/lib/permissions";
 import type { Practitioner } from "@/lib/types";
 import { UserMenu } from "@/components/molecules/user-menu";
 
@@ -12,7 +12,7 @@ export function AccountMenu({ user, compact, onReset }: { user: Practitioner; co
   return (
     <UserMenu
       compact={compact}
-      person={{ given: user.name.given, family: user.name.family, name: staffName(user), email: user.email, roleLabel: levelLabel(user.role, user.accessLevel), twoFactor: user.twoFactorEnabled }}
+      person={{ given: user.name.given, family: user.name.family, name: staffName(user), email: user.email, roleLabel: personLabel(user), twoFactor: user.twoFactorEnabled }}
       onSwitchRole={() => router.push("/")}
       onChangeHospital={() => router.push("/setup")}
       onReset={onReset}

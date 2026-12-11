@@ -132,13 +132,13 @@ export function RoundPatientView({ p, canReview, canTick, onReview }: { p: Round
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="Medicines" icon={Pill}>
+        <Section title="Medications" icon={Pill}>
           {p.medicines.length === 0 ? (
             <p className="text-sm text-muted-foreground">No active prescriptions in this stay.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <caption className="sr-only">Medicines and doses in the last 24 hours</caption>
+                <caption className="sr-only">Medications and doses in the last 24 hours</caption>
                 <thead>
                   <tr className="text-left text-xs text-muted-foreground">
                     <th scope="col" className="py-1 pr-2 font-medium">

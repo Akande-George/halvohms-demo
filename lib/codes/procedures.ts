@@ -40,6 +40,11 @@ export const SERVICE_FEES = [
   { code: "CONS-FU", name: "Follow-up consultation", category: "consultation" as const, naira: 5000 },
   { code: "CONS-EMER", name: "Emergency consultation", category: "consultation" as const, naira: 12000 },
   { code: "NURS-DRESS", name: "Wound dressing", category: "procedure" as const, naira: 3000 },
+  { code: "AMB-BLS", name: "Ambulance, basic life support", category: "ambulance" as const, naira: 25000 },
+  { code: "AMB-ALS", name: "Ambulance, advanced life support (paramedic crew)", category: "ambulance" as const, naira: 45000 },
+  { code: "MORT-DAY", name: "Mortuary storage, per day", category: "mortuary" as const, naira: 5000 },
+  { code: "MORT-EMB", name: "Embalming", category: "mortuary" as const, naira: 40000 },
+  { code: "NURS-INJ", name: "Injection given at the clinic", category: "procedure" as const, naira: 1000 },
 ];
 
 export function findProcedure(id: string): ProcedureDef | undefined {

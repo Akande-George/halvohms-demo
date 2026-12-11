@@ -21,12 +21,12 @@ export const hospitalProfileSchema = z.object({
 
 export type HospitalProfileInput = z.input<typeof hospitalProfileSchema>;
 
-/** True once the visitor has told us their hospital name (or chosen the MEDhub default). */
+/** True once the visitor has told us their hospital name (or chosen the Halvo HMS default). */
 export function isDemoSetUp(): boolean {
   return readHospitalProfile() !== null;
 }
 
-/** The hospital the demo is for. MEDhub Hospital until the visitor sets their own. */
+/** The hospital the demo is for. Halvo Hospital until the visitor sets their own. */
 export function getHospitalProfile(): HospitalProfile {
   return readHospitalProfile() ?? DEFAULT_HOSPITAL;
 }

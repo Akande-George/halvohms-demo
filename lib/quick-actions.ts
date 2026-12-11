@@ -29,6 +29,7 @@ import {
   FileClock,
   IdCard,
   UserCog,
+  Siren,
 } from "lucide-react";
 import type { AccessLevel, RoleId } from "@/lib/types";
 
@@ -69,14 +70,22 @@ const A = {
   till: { label: "Cafeteria till", description: "Sell to staff and visitors", href: "/cafeteria?tab=till", icon: UtensilsCrossed, tone: "brand", ready: true },
   wardMeals: { label: "Ward meals", description: "Diets and meal rounds", href: "/cafeteria?tab=meals", icon: Soup, tone: "violet", ready: true },
   menu: { label: "Menu", description: "Sold out and prices", href: "/cafeteria", icon: UtensilsCrossed, tone: "info", ready: true },
+  ambulanceBoard: { label: "Ambulance board", description: "Log a call, send an ambulance", href: "/ambulance", icon: Siren, tone: "danger", ready: true },
+  myTrip: { label: "My trip", description: "Status, vitals and handover", href: "/ambulance", icon: Siren, tone: "danger", ready: true },
+  mortuary: { label: "Mortuary", description: "Receive, clear and release bodies", href: "/deaths", icon: ClipboardList, tone: "brand", ready: true },
+  injections: { label: "Injection clinic", description: "Booked injections due today", href: "/injections", icon: ClipboardCheck, tone: "info", ready: true },
+  countersign: { label: "Countersign certificates", description: "Death certificates waiting for you", href: "/deaths?tab=register", icon: ClipboardCheck, tone: "danger", ready: true },
+  deathRegister: { label: "Death register", description: "Certificates and causes", href: "/deaths?tab=register", icon: ClipboardCheck, tone: "info", ready: true },
   qualityLog: { label: "Incidents and feedback", description: "Log, assign and close cases", href: "/quality", icon: ClipboardList, tone: "brand", ready: true },
   qualityMeasures: { label: "How care is going", description: "Waiting, medicines, warning scores", href: "/quality", icon: ShieldCheck, tone: "ok", ready: true },
   audit: { label: "Audit log", description: "Who opened which record", href: "/admin/audit", icon: ScrollText, tone: "info", ready: true },
 } satisfies Record<string, QuickAction>;
 
 /** Shortcuts for this person. A head (for example the Matron) also gets team shortcuts first. */
-export function quickActionsFor(role: RoleId, level: AccessLevel = "staff"): QuickAction[] {
+export function quickActionsFor(role: RoleId, level: AccessLevel = "staff", medicalDirector = false): QuickAction[] {
   const base = actionsForRole(role);
+  // The Medical Director: certificates to countersign, then the doctors' leave and rota
+  if (medicalDirector) return [A.countersign, A.leave, A.roster, ...base.filter((a) => a !== A.leave && a !== A.roster)].slice(0, 5);
   if (level !== "head") return base;
   return [A.leave, A.roster, ...base.filter((a) => a !== A.leave && a !== A.roster)].slice(0, 5);
 }
@@ -92,7 +101,7 @@ function actionsForRole(role: RoleId): QuickAction[] {
     case "specialist":
       return [A.nextPatient, A.wardRound, A.theatre, A.findPatient];
     case "nurse":
-      return [A.triage, A.wards, A.wardRound, A.askStore];
+      return [A.triage, A.injections, A.wards, A.wardRound, A.askStore];
     case "pharmacist":
       return [A.dispense, A.askStore];
     case "lab-scientist":
@@ -115,6 +124,14 @@ function actionsForRole(role: RoleId): QuickAction[] {
       return [A.theatre, A.wards, A.askStore];
     case "catering-officer":
       return [A.till, A.wardMeals, A.menu];
+    case "dispatcher":
+      return [A.ambulanceBoard, A.findPatient];
+    case "paramedic":
+    case "emt":
+    case "ambulance-driver":
+      return [A.myTrip];
+    case "mortuary-attendant":
+      return [A.mortuary, A.deathRegister];
     case "quality-officer":
       return [A.qualityLog, A.qualityMeasures, A.findPatient];
     default:

@@ -4,7 +4,7 @@
  * go to the audit log; nothing is deleted.
  */
 import type { AccessLevel, ID, Practitioner, RoleId } from "@/lib/types";
-import { can, canGrantRole, CLINICAL_ROLES, LEVEL_EXTRAS, levelLabel, levelsFor, needsTwoFactor, PERMISSIONS, REGULATOR_BY_ROLE, RESOURCES, ROLE_LABELS, requiresTwoFactor, type Action, type Resource } from "@/lib/permissions";
+import { can, canGrantRole, CLINICAL_ROLES, LEVEL_EXTRAS, levelLabel, levelsFor, personLabel, needsTwoFactor, PERMISSIONS, REGULATOR_BY_ROLE, RESOURCES, ROLE_LABELS, requiresTwoFactor, type Action, type Resource } from "@/lib/permissions";
 import { addDays, lagosDate } from "@/lib/utils/time";
 import { allowedFacilityIds, assertCan, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -87,7 +87,7 @@ export function getUserDesk(): UserDesk {
       roleLabel: ROLE_LABELS[p.role],
       title: p.title,
       accessLevel: p.accessLevel ?? "staff",
-      levelLabel: levelLabel(p.role, p.accessLevel),
+      levelLabel: personLabel(p),
       heads: departments.filter((d) => d.headId === p.id).map((d) => d.name),
       facilityIds: p.facilityIds,
       facilityNames: p.facilityIds.map((f) => names.get(f) ?? f),
@@ -164,7 +164,7 @@ export function getLevelChoices(role: RoleId): { level: AccessLevel; label: stri
   return levelsFor(role).map((level) => ({ level, label: level === "staff" ? `${ROLE_LABELS[role]} (standard)` : levelLabel(role, level), adds: level === "staff" ? [] : (LEVEL_EXTRAS[role]?.[level]?.adds ?? []) }));
 }
 
-/** The next staff number, e.g. MDH-0042, using the hospital's code. */
+/** The next staff number, e.g. HLV-0042, using the hospital's code. */
 function nextStaffNumber(): string {
   const code = getHospitalProfile().code;
   const pattern = new RegExp(`^${code}-(\\d+)$`);

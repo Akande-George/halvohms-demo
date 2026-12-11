@@ -55,7 +55,7 @@ function CommandDialog({
         )}
         showCloseButton={showCloseButton}
       >
-        {/* MEDhub change: title inside the content, so it is not left on the page when closed */}
+        {/* Halvo HMS change: title inside the content, so it is not left on the page when closed */}
         <DialogHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

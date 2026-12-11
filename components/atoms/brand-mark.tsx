@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils/cn";
 
-/** The MEDhub logo mark: a medical cross inside a rounded indigo square. */
+/** The Halvo HMS logo mark: a medical cross inside a rounded indigo square. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#5d58c0] to-[#3b3787] shadow-sm ring-1 ring-black/5", className)}>

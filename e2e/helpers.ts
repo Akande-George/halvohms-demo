@@ -7,7 +7,7 @@ import { expect, type Page } from "@playwright/test";
 export async function signInAs(page: Page, name: string): Promise<void> {
   await page.goto("/");
   const person = page.locator(`button:has-text("${name}"), a:has-text("${name}")`).first();
-  const firstVisit = page.getByRole("button", { name: "Use MEDhub Hospital" });
+  const firstVisit = page.getByRole("button", { name: "Use Halvo Hospital" });
   // A brand-new browser is first asked which hospital the demo is for
   await expect(person.or(firstVisit)).toBeVisible();
   if (await firstVisit.isVisible()) await firstVisit.click();

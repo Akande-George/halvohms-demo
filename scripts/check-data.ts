@@ -12,7 +12,7 @@ import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
 import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
-import { can } from "@/lib/permissions";
+import { can, personLabel } from "@/lib/permissions";
 import { news2 } from "@/lib/utils/news2";
 import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
@@ -48,7 +48,7 @@ check("no negative stock", seed.stockBatches.every((b) => b.quantity >= 0));
 
 // ─── 2. One patient through the hospital ────────────────────────────────
 const users = D.getDemoUsers();
-check("a demo user for every role, plus the Matron, the catering manager, a departmental front desk and a resident doctor", users.length === 23 && new Set(users.map((u) => u.role)).size === 19, `${users.length}`);
+check("a demo user for every role, plus the Matron, the catering manager, a departmental front desk and a resident doctor", users.length === 29 && new Set(users.map((u) => u.role)).size === 24, `${users.length}`);
 /** An active doctor at a facility, straight from the seed (front desk no longer sees a doctor list). */
 const doctorAt = (facilityId: string) => seed.practitioners.find((p) => p.role === "doctor" && p.employmentStatus === "active" && p.facilityIds.includes(facilityId))!;
 const signIn = (role: string) => {
@@ -61,7 +61,7 @@ const patient = D.registerPatient({
   given: "Adaeze", family: "Nwankwo", gender: "female", birthDate: "1994-07-21", phone: "0809 555 1234",
   addressLine: "4 Unity Road", city: "Ilorin", state: "Kwara", consentTreatment: true,
 });
-check("registration gives an MPI id and an Ilorin MRN", /^MDH-\d+$/.test(patient.mpiId) && patient.mrns[0].mrn.startsWith("ILR-"), `${patient.mpiId} ${patient.mrns[0].mrn}`);
+check("registration gives an MPI id and an Ilorin MRN", /^HLV-\d+$/.test(patient.mpiId) && patient.mrns[0].mrn.startsWith("ILR-"), `${patient.mpiId} ${patient.mrns[0].mrn}`);
 check("phone stored in +234 format", patient.phone === "+2348095551234");
 check("duplicate check finds her again", D.findDuplicatePatients({ given: "Adaeze", family: "Nwankwo", birthDate: "1994-07-21" }).length === 1);
 const doctor = users.find((u) => u.role === "doctor")!;
@@ -1633,6 +1633,250 @@ signIn("doctor");
   check("logging a case is audited", D.getAuditEvents({}).some((a) => a.resourceType === "QualityCase" && a.resourceId === opened.id));
   signIn("nurse");
   blocked("a nurse cannot open the quality log", () => D.getQualityCases());
+}
+
+// ─── Ambulance service ──────────────────────────────────────────────────
+{
+  signIn("group-super-admin");
+  const everyone = D.getStaff({ scope: "all" });
+  const nameOf = (p: { name: { given: string; family: string } }) => `${p.name.given} ${p.name.family}`;
+  const ambulanceRoles = ["dispatcher", "paramedic", "emt", "ambulance-driver", "mortuary-attendant"];
+  // Staff added by hand (ambulance, mortuary, Medical Directors) must not repeat a name from the general staff pool
+  const addedByHand = (p: (typeof everyone)[number]) => ambulanceRoles.includes(p.role) || !!p.medicalDirectorOf;
+  const otherNames = new Set(everyone.filter((p) => !addedByHand(p)).map(nameOf));
+  const clashes = everyone.filter((p) => addedByHand(p) && otherNames.has(nameOf(p))).map(nameOf);
+  check("no hand-added staff member shares a name with other staff", clashes.length === 0, clashes.join(", "));
+  signIn("dispatcher");
+  const board = D.getDispatchBoard("fac-ilr");
+  check("the dispatch board shows live calls, waiting ones first", board.live.length >= 2 && board.live[0].trip.tripStatus === "awaiting-dispatch", board.live.map((r) => r.trip.reference).join(", "));
+  check("the fleet shows an ambulance off the road", board.fleet.some((f) => f.ambulance.ambulanceStatus === "out-of-service" && !!f.ambulance.outOfServiceReason));
+  blocked("a call needs a priority", () => D.logAmbulanceCall({ source: "112", callerName: "Ade", callerPhone: "08031234567", address: "Unity Road", complaint: "Man collapsed at the bus stop" } as never, "fac-ilr"));
+  const call = D.logAmbulanceCall({ source: "112", callerName: "Mr Ade Bello", callerPhone: "08031234567", address: "Unity Road, Ilorin", complaint: "Man collapsed at the bus stop, breathing", priority: "red", casualtyGender: "male", casualtyAge: "50" }, "fac-ilr");
+  check("a new call waits for an ambulance", call.tripStatus === "awaiting-dispatch" && /^AMB-ILR-\d{4}$/.test(call.reference), call.reference);
+  const opts = D.getDispatchOptions(call.id);
+  const als = opts.ambulances.find((a) => a.type === "ALS")!;
+  const driver = opts.crew.find((c) => c.role === "driver")!;
+  const emt = opts.crew.find((c) => c.role === "emt")!;
+  const medic = opts.crew.find((c) => c.role === "paramedic")!;
+  check("busy crew are not offered", !opts.crew.some((c) => c.name.includes("Salami")) && !opts.ambulances.some((a) => a.ambulanceStatus !== "available"));
+  blocked("a crew needs a driver", () => D.dispatchAmbulance(call.id, als.id, [medic.id]));
+  blocked("a red call needs a paramedic", () => D.dispatchAmbulance(call.id, als.id, [emt.id, driver.id]));
+  const busy = users.find((u) => u.role === "paramedic")!;
+  blocked("someone on another call cannot be sent", () => D.dispatchAmbulance(call.id, als.id, [busy.id, driver.id]));
+  const sent = D.dispatchAmbulance(call.id, als.id, [medic.id, emt.id, driver.id]);
+  check("dispatching puts the ambulance on the call", sent.tripStatus === "dispatched" && D.getDispatchBoard("fac-ilr").fleet.find((f) => f.ambulance.id === als.id)?.ambulance.ambulanceStatus === "on-call");
+
+  // The crew move the trip on and record care
+  D.signInAs(driver.id);
+  D.advanceTrip(call.id);
+  blocked("a driver cannot record care", () => D.recordCrewVitals(call.id, { heartRate: "110" }));
+  D.signInAs(emt.id);
+  D.recordCrewVitals(call.id, { systolic: "96", diastolic: "60", heartRate: "124", respiratoryRate: "28", spo2: "90", gcs: "12" });
+  D.addCareNote(call.id, { kind: "treatment", text: "Oxygen by face mask, recovery position" });
+  blocked("an EMT cannot give medicines", () => D.addCareNote(call.id, { kind: "medicine", text: "Adrenaline 1 mg IV" }));
+  D.signInAs(medic.id);
+  D.addCareNote(call.id, { kind: "medicine", text: "Aspirin 300 mg chewed" });
+  blocked("hand over only after arriving at hospital", () => D.handOverPatient(call.id, { summary: "Collapsed at bus stop, low oxygen, given oxygen and aspirin." }));
+  D.advanceTrip(call.id);
+  D.advanceTrip(call.id);
+  // The paramedic out on the road-crash call is not on this crew
+  D.signInAs(busy.id);
+  blocked("only the crew on the trip can hand over", () => D.handOverPatient(call.id, { summary: "Collapsed at bus stop, low oxygen, given oxygen and aspirin." }));
+  D.signInAs(medic.id);
+  const done = D.handOverPatient(call.id, { summary: "Collapsed at bus stop, low oxygen, given oxygen and aspirin." });
+  check("handover registers the unknown patient and opens an emergency visit", done.patient.name.given === "Unknown" && done.encounter.class === "EMER" && done.trip.tripStatus === "handed-over");
+  signIn("nurse");
+  const inQueue = D.getQueue({ scope: "fac-ilr" }).find((q) => q.encounter.id === done.encounter.id);
+  check("the patient is in the emergency queue", !!inQueue && inQueue.encounter.reason.startsWith("Brought in by ambulance"));
+  const chart = D.getPatientChart(done.patient.id);
+  check("the crew's vitals are on the emergency visit", chart.vitals.some((o) => o.encounterId === done.encounter.id && o.code.display.toLowerCase().includes("heart")), `${chart.vitals.filter((o) => o.encounterId === done.encounter.id).length}`);
+  check("the handover note is filed", chart.documents.some((d) => d.kind === "ambulance-handover" && d.body?.includes("Aspirin 300 mg")));
+  signIn("cashier");
+  const bill = D.getInvoices({ patientId: done.patient.id }).flatMap((i) => i.lines);
+  check("the ambulance fee is on the bill", bill.some((l) => l.code === "AMB-ALS"), bill.map((l) => l.code).join(", "));
+  signIn("dispatcher");
+  check("the ambulance is free again", D.getDispatchBoard("fac-ilr").fleet.find((f) => f.ambulance.id === als.id)?.ambulance.ambulanceStatus === "available");
+
+  // Cancel and fleet rules
+  const second = D.logAmbulanceCall({ source: "hospital-line", callerName: "Mrs Kemi Ojo", callerPhone: "08034567890", address: "Taiwo Isale", complaint: "Child with high fever and fits", priority: "amber" }, "fac-ilr");
+  blocked("cancelling needs a reason", () => D.cancelAmbulanceCall(second.id, ""));
+  check("a call can be cancelled with a reason", D.cancelAmbulanceCall(second.id, "Family drove the child in").tripStatus === "cancelled");
+  const live = D.getDispatchBoard("fac-ilr").fleet.find((f) => f.ambulance.ambulanceStatus === "on-call")!;
+  blocked("an ambulance on a call cannot be taken off the road", () => D.setAmbulanceInService(live.ambulance.id, false, "Service"));
+  check("nurses cannot dispatch ambulances", !can("nurse", "ambulance") && !can("ambulance-driver", "patients") && can("paramedic", "prehospital-care", "approve") && !can("emt", "prehospital-care", "approve"));
+  signIn("ambulance-driver");
+  check("the demo driver is on the live road-crash trip", D.getMyTrip()?.trip.priority === "red");
+  check("drivers do not see linked patient names", D.getDispatchBoard("fac-ilr").finished.every((r) => !r.patientName));
+  signIn("nurse");
+}
+
+// ─── Deaths and the mortuary ────────────────────────────────────────────
+{
+  signIn("doctor");
+  const doctor = D.getCurrentUser()!;
+  const stay = D.getInpatients("fac-ilr").find((e) => D.getMar(e.id).some((m) => m.adminStatus === "due"))!;
+  const bedId = stay.hospitalisation!.bedId;
+  const lagosNow = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(Date.now() - 20 * 60_000));
+  const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date(Date.now() - 20 * 60_000));
+  blocked("a cause of death must be an ICD-10 code", () => D.recordDeath({ patientId: stay.patientId, encounterId: stay.id, diedDate: lagosToday, diedTime: lagosNow, place: "ward", causeChain: [{ code: "XYZ" }], manner: "natural" }));
+  blocked("the time of death cannot be in the future", () => D.recordDeath({ patientId: stay.patientId, encounterId: stay.id, diedDate: "2099-01-01", diedTime: "10:00", place: "ward", causeChain: [{ code: "J96.0" }], manner: "natural" }));
+  signIn("nurse");
+  blocked("a nurse cannot certify a death", () => D.recordDeath({ patientId: stay.patientId, encounterId: stay.id, diedDate: lagosToday, diedTime: lagosNow, place: "ward", causeChain: [{ code: "J96.0" }], manner: "natural" }));
+  D.signInAs(doctor.id);
+  const death = D.recordDeath({ patientId: stay.patientId, encounterId: stay.id, diedDate: lagosToday, diedTime: lagosNow, place: "ward", causeChain: [{ code: "J96.0", interval: "4 hours" }, { code: "J18.9", interval: "6 days" }], contributing: [{ code: "I10" }], manner: "natural" });
+  check("a death gets an MCCD certificate number and is not a coroner case", /^MCCD-ILR-\d{4}-\d{4}$/.test(death.certificateNumber) && !death.coronerCase, death.certificateNumber);
+  blocked("a death cannot be recorded twice", () => D.recordDeath({ patientId: stay.patientId, diedDate: lagosToday, diedTime: lagosNow, place: "ward", causeChain: [{ code: "J96.0" }], manner: "natural" }));
+  const chart = D.getPatientChart(stay.patientId);
+  check("the patient is marked as died", !!chart.patient.deceased && chart.patient.deceased.deathRecordId === death.id);
+  const ended = chart.encounters.find((e) => e.id === stay.id)!;
+  check("the admission ends with 'died'", ended.encounterStatus === "finished" && ended.hospitalisation?.dischargeDisposition === "died");
+  check("the bed goes for a terminal clean", D.getWardMap("fac-ilr").flatMap((w) => w.beds).find((b) => b.bed.id === bedId)?.bed.bedStatus === "cleaning");
+  check("medicines still due are stopped", D.getMar(stay.id).every((m) => m.adminStatus !== "due") && D.getMar(stay.id).some((m) => m.note === "Patient died"));
+  check("the certificate is on the chart", chart.documents.some((d) => d.kind === "death-certificate" && d.body?.includes("J18.9")));
+  signIn("front-desk");
+  blocked("no new visits for someone who has died", () => D.walkIn({ patientId: stay.patientId, departmentId: "dep-ilr-gopd", reason: "Follow-up" }, "fac-ilr"));
+  check("records staff can read the death register", D.getDeathRegister("fac-ilr").some((r) => r.record.id === death.id && r.mortuaryStatus === "awaiting-admission"));
+  signIn("porter");
+  check("a porter is asked to take the body to the mortuary", D.getTasks({ scope: "fac-ilr" }).some((t) => t.description.includes("to the mortuary")));
+
+  // Mortuary
+  signIn("mortuary-attendant");
+  const board = D.getMortuaryBoard("fac-ilr");
+  check("the new death waits to be received", board.awaiting.some((a) => a.death.id === death.id));
+  const free = D.getFreeMortuarySpaces("fac-ilr");
+  const taken = board.kept[0].mortuaryCase.space;
+  blocked("a taken space cannot be used", () => D.admitToMortuary(death.id, { space: taken, property: "Clothing" }));
+  blocked("the property list is needed", () => D.admitToMortuary(death.id, { space: free[0], property: "" }));
+  const received = D.admitToMortuary(death.id, { space: free[0], property: "Wedding ring, clothing" });
+  check("the body gets a tag and a space", /^MRT-ILR-\d{4}$/.test(received.tagNumber) && received.space === free[0], received.tagNumber);
+  blocked("the same body cannot be received twice", () => D.admitToMortuary(death.id, { space: free[1], property: "Clothing" }));
+  D.recordEmbalming(received.id);
+  const release = { collectorName: "Mr Tunde Ade", relationship: "Son", phone: "08031112222", idType: "nin" as const, idNumber: "12345678901", familySigned: true as const };
+  blocked("the family must sign at release", () => D.releaseBody(received.id, { ...release, familySigned: false as never }));
+  blocked("a body is not released before the Medical Director countersigns", () => D.releaseBody(received.id, release));
+  const attendant = D.getCurrentUser()!;
+  blocked("a Medical Officer cannot countersign", () => D.countersignDeath(death.id));
+  const ilrDirector = D.getDemoUsers().find((u) => u.medicalDirectorOf === "fac-ilr")!;
+  D.signInAs(ilrDirector.id);
+  D.countersignDeath(death.id);
+  check("the Medical Director countersigns the certificate", D.getDeathRegister("fac-ilr").find((r) => r.record.id === death.id)?.countersignedBy?.includes(ilrDirector.name.family) === true);
+  blocked("a certificate is countersigned only once", () => D.countersignDeath(death.id));
+  D.signInAs(attendant.id);
+  const out = D.releaseBody(received.id, release);
+  check("the body is released and storage is charged", out.mortuaryCase.caseStatus === "released" && out.unpaidKobo > 0, `owes ${out.unpaidKobo}`);
+  const coroner = D.getMortuaryBoard("fac-ilr").kept.find((k) => k.mortuaryCase.coronerHold)!;
+  blocked("a coroner case cannot be released before police clearance", () => D.releaseBody(coroner.mortuaryCase.id, release));
+  D.recordPoliceClearance(coroner.mortuaryCase.id, "Insp. Bala Musa", "KW/ILR/RTA/2291");
+  check("after police clearance it can be released", D.releaseBody(coroner.mortuaryCase.id, release).mortuaryCase.caseStatus === "released");
+  check("only doctors certify deaths; the mortuary sees no clinical notes", can("doctor", "death-records", "create") && !can("nurse", "death-records", "create") && !can("mortuary-attendant", "clinical-notes") && !can("nurse", "mortuary"));
+  signIn("nurse");
+}
+
+// ─── Medical Director and Medical Officers ─────────────────────────────
+{
+  signIn("group-super-admin");
+  const staff = D.getStaff({ scope: "all" });
+  const directors = staff.filter((p) => p.medicalDirectorOf);
+  const facilities = ["fac-ilr", "fac-lag", "fac-ofa"];
+  check("each facility has exactly one Medical Director", facilities.every((f) => directors.filter((p) => p.medicalDirectorOf === f).length === 1), directors.map((p) => `${p.name.family}@${p.medicalDirectorOf}`).join(", "));
+  // Heads of department keep their head label, which says what extra powers they have
+  check("every other doctor is a Medical Officer", staff.filter((p) => p.role === "doctor" && !p.medicalDirectorOf && p.grade !== "resident" && (p.accessLevel ?? "staff") === "staff").every((p) => personLabel(p) === "Medical officer") && directors.every((p) => personLabel(p) === "Medical Director"));
+
+  // Appointing a new Medical Director hands the post over
+  const lagosDirector = directors.find((p) => p.medicalDirectorOf === "fac-lag")!;
+  // A consultant who works in Ilorin and Lagos
+  const next = staff.find((p) => p.name.given === "Chinedu" && p.name.family === "Okafor" && p.role === "specialist")!;
+  check("the Lagos choices include a consultant who also works in Ilorin", D.getMedicalDirectors("fac-lag").rows[0].candidates.some((c) => c.id === next.id));
+  blocked("an appointment needs a reason", () => D.appointMedicalDirector("fac-lag", next.id, ""));
+  const resident = staff.find((p) => p.grade === "resident")!;
+  blocked("a doctor in training cannot be Medical Director", () => D.appointMedicalDirector("fac-ilr", resident.id, "Board decision"));
+  D.appointMedicalDirector("fac-lag", next.id, "Board of trustees, December meeting");
+  blocked("one doctor cannot direct two facilities", () => D.appointMedicalDirector("fac-ilr", next.id, "Board decision"));
+  const after = D.getStaff({ scope: "all" });
+  check("appointing a new Medical Director makes the old one a Medical Officer", after.filter((p) => p.medicalDirectorOf === "fac-lag").map((p) => p.id).join() === next.id && !after.find((p) => p.id === lagosDirector.id)!.medicalDirectorOf);
+
+  // Powers
+  const director = D.getDemoUsers().find((u) => u.medicalDirectorOf === "fac-ilr")!;
+  check("the Medical Director sees quality, countersigns deaths and runs the doctors' leave and rota", can(director, "quality") && !can(director, "quality", "create") && can(director, "death-records", "approve") && can(director, "leave", "approve") && can(director, "roster", "create"));
+  check("a Medical Officer has none of these", !can("doctor", "quality") && !can("doctor", "death-records", "approve") && !can("doctor", "leave", "approve"));
+  signIn("doctor");
+  const officer = D.getCurrentUser()!;
+  const doctorLeave = D.requestLeave({ leaveType: "annual", startDate: addDays(monday, 14), endDate: addDays(monday, 15), reason: "Family wedding in Ogbomoso" }, "fac-ilr");
+  signIn("nurse");
+  const nurseLeaveMd = D.requestLeave({ leaveType: "annual", startDate: addDays(monday, 21), endDate: addDays(monday, 21), reason: "Child's graduation" }, "fac-ilr");
+  D.signInAs(director.id);
+  check("the Medical Director sees the doctors' leave requests", D.getLeaveRequests({ scope: "fac-ilr", status: "pending" }).some((l) => l.id === doctorLeave.id));
+  check("and approves a Medical Officer's leave", D.decideLeave(doctorLeave.id, { approve: true }).leaveStatus === "approved" && doctorLeave.practitionerId === officer.id);
+  blocked("but not a nurse's leave", () => D.decideLeave(nurseLeaveMd.id, { approve: true }));
+  check("the Medical Director can read the quality measures", D.getQualityDashboard("fac-ilr").measures.length === 6);
+  signIn("nurse");
+}
+
+// ─── Clinic injection courses ───────────────────────────────────────────
+{
+  D.resetDemoData();
+  const today = lagosDate();
+  signIn("front-desk");
+  const doc = doctorAt("fac-ilr");
+  const visit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, departmentId: doc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Typhoid follow-up" });
+  D.signInAs(doc.id);
+  D.startConsultation(visit.encounter.id);
+  const encounterId = visit.encounter.id;
+  blocked("only injections can be booked as a clinic course", () => D.prescribe(encounterId, { drugId: "drug-pcm-500", dose: "1 g", frequency: "TDS", durationDays: 1, quantity: 3, injectionCourse: { doses: 3, everyDays: 1, firstDate: today } }));
+  blocked("a course cannot start in the past", () => D.prescribe(encounterId, { drugId: "drug-ceftriaxone", dose: "1 g", frequency: "x", durationDays: 1, quantity: 3, injectionCourse: { doses: 3, everyDays: 7, firstDate: addDays(today, -1) } }));
+  const rx = D.prescribe(encounterId, { drugId: "drug-ceftriaxone", dose: "1 g", frequency: "x", durationDays: 1, quantity: 3, injectionCourse: { doses: 3, everyDays: 7, firstDate: today } });
+  const course = D.getInjectionCourses(STORY_ID_TAJUDEEN).find((c) => c.request.id === rx.id)!;
+  const [d1, , d3] = course.doses.map((d) => d.dose.id);
+  check(
+    "a course books every dose on the calendar",
+    course.doses.map((d) => d.dose.scheduledDate).join() === [today, addDays(today, 7), addDays(today, 14)].join() && rx.durationDays === 15 && rx.frequency === "Weekly at the clinic",
+    `${rx.frequency}, ${rx.durationDays} days`,
+  );
+  blocked("a doctor cannot record an injection", () => D.recordInjection(d1, { site: "left-deltoid" }));
+  signIn("nurse");
+  const nurse = D.getCurrentUser()!;
+  check("the dose due today is in the injection clinic", D.getInjectionClinic("fac-ilr").due.some((r) => r.dose.id === d1));
+  blocked("the injection site is needed", () => D.recordInjection(d1, { site: "" }));
+  blocked("a dose cannot be given weeks early", () => D.recordInjection(d3, { site: "left-deltoid" }));
+  const given = D.recordInjection(d1, { site: "left-deltoid", note: "No reaction after 15 minutes" });
+  check("the nurse who gave it is recorded, with the site", given.doseStatus === "given" && given.givenBy === nurse.id && given.site === "left-deltoid");
+  blocked("the same dose cannot be given twice", () => D.recordInjection(d1, { site: "left-deltoid" }));
+  // Nurses do not see bills, so the cashier checks
+  signIn("cashier");
+  check("the injection fee goes on the bill", D.getPatientChart(STORY_ID_TAJUDEEN).invoices.some((i) => i.lines.some((l) => l.code === "NURS-INJ" && l.sourceId === d1)));
+  D.signInAs(nurse.id);
+  check("given today shows in the clinic", D.getInjectionClinic("fac-ilr").givenToday.some((r) => r.dose.id === d1 && r.givenByName === D.staffName(nurse)));
+
+  // A missed dose from the demo data, given late
+  const overdue = D.getInjectionClinic("fac-ilr").overdue;
+  check("a missed dose shows as overdue", overdue.length > 0 && overdue.every((r) => r.state === "missed"), overdue.map((r) => r.patientName).join(", "));
+  const late = D.recordInjection(overdue[0].dose.id, { site: "right-gluteal" });
+  check("a late dose is noted as late", /late/.test(late.note ?? ""), late.note);
+
+  // The doctor stops the course: doses to come are cancelled, the given one stays
+  D.signInAs(doc.id);
+  blocked("stopping a course needs a reason", () => D.stopInjectionCourse(rx.id, ""));
+  D.stopInjectionCourse(rx.id, "Fever settled, switched to oral treatment");
+  const stopped = D.getInjectionCourses(STORY_ID_TAJUDEEN).find((c) => c.request.id === rx.id)!;
+  check("stopping a course cancels the doses to come and keeps the given one", stopped.doses.map((d) => d.state).join() === "given,cancelled,cancelled" && stopped.request.requestStatus === "cancelled");
+  check("a nurse records injections; doctors prescribe them", can("nurse", "medication-administration", "create") && !can("doctor", "medication-administration", "create"));
+
+  // A diagnosis missing from the ICD-10 list is added once and found by everyone afterwards
+  check("fibroadenoma is not on the built-in list", D.searchIcd10("fibroadenoma").length === 0);
+  check(
+    "the ICD-10 code is filled in from the reference by name or another name",
+    D.suggestIcd10Code("fibroadenoma")?.code === "D24" && D.suggestIcd10Code("Piles")?.code === "I84.9" && D.suggestIcd10Code("Bell's palsy")?.code === "G51.0" && D.suggestIcd10Code("Zzyzx syndrome") === undefined,
+  );
+  blocked("an added diagnosis needs a proper ICD-10 code", () => D.addDiagnosisCode({ display: "Fibroadenoma of breast", code: "breast lump" }));
+  blocked("a code already on the list cannot be added again", () => D.addDiagnosisCode({ display: "Something else", code: "B50.9" }));
+  const added = D.addDiagnosisCode({ display: "Fibroadenoma of breast", code: "d24" });
+  check("the code is stored in capitals and found by search", added.code === "D24" && D.searchIcd10("fibroad")[0]?.code === "D24" && D.searchIcd10("D24")[0]?.display === "Fibroadenoma of breast");
+  blocked("the same diagnosis name cannot be added twice", () => D.addDiagnosisCode({ display: "fibroadenoma of breast", code: "D24.9" }));
+  const condition = D.addDiagnosis(encounterId, "D24");
+  check("the added diagnosis can be used on a visit", condition.code.code === "D24" && condition.code.display === "Fibroadenoma of breast");
+  signIn("nurse");
+  blocked("a nurse cannot add to the diagnosis list", () => D.addDiagnosisCode({ display: "Lipoma of skin", code: "D17.0" }));
+  check("other staff find it too", D.searchIcd10("fibroadenoma").length === 1);
 }
 
 // ─── 4. Demo set up for the visitor's own hospital ──────────────────────

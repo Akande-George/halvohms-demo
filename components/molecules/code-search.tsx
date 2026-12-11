@@ -24,6 +24,8 @@ export function CodeSearch({
   options,
   onPick,
   minChars = 2,
+  addLabel,
+  onAddNew,
 }: {
   id: string;
   label: string;
@@ -33,6 +35,9 @@ export function CodeSearch({
   options: CodeOption[];
   onPick: (key: string) => void;
   minChars?: number;
+  /** When nothing matches, offer to add what was typed, e.g. "to the diagnosis list" */
+  addLabel?: string;
+  onAddNew?: (text: string) => void;
 }) {
   const open = query.trim().length >= minChars;
   return (
@@ -40,7 +45,16 @@ export function CodeSearch({
       <SearchField id={id} value={query} onChange={onQuery} label={label} placeholder={placeholder} />
       {open && (
         <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border bg-card" aria-label={`${label}: matches`}>
-          {options.length === 0 && <li className="px-3 py-3 text-sm text-muted-foreground">Nothing matches “{query.trim()}”.</li>}
+          {options.length === 0 && (
+            <li className="flex flex-wrap items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
+              <span className="flex-1">Nothing matches “{query.trim()}”.</span>
+              {onAddNew && (
+                <button type="button" onClick={() => onAddNew(query.trim())} className="rounded-md px-2 py-1 font-medium text-primary hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
+                  Add “{query.trim()}” {addLabel ?? "to the list"}
+                </button>
+              )}
+            </li>
+          )}
           {options.map((o) => (
             <li key={o.key}>
               <button

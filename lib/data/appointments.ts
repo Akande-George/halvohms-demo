@@ -10,7 +10,7 @@ import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
 import { allowedFacilityIds, assertCan, assertFacilityAccess, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { openEncounter } from "./encounters";
-import { ensureMrnAt } from "./patients";
+import { assertAlive, ensureMrnAt } from "./patients";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { bookAppointmentSchema, type BookAppointmentInput } from "./schemas";
@@ -55,6 +55,8 @@ function loadPatient(id: ID): Patient {
   const patient = findRecord("patients", id);
   if (!patient) throw new NotFoundError("Patient", id);
   assertPatientAccess(patient);
+  // Bookings, check-ins, walk-ins and referrals are refused once a death is recorded
+  assertAlive(patient);
   return patient;
 }
 
@@ -113,7 +115,7 @@ export function rescheduleAppointment(id: ID, start: string): Appointment {
 }
 
 /** Next queue number at this facility today. */
-function nextQueueNumber(facilityId: ID): number {
+export function nextQueueNumber(facilityId: ID): number {
   const today = lagosDate();
   const used = listRecords("appointments").filter((a) => a.facilityId === facilityId && lagosDate(a.start) === today && a.queueNumber);
   return used.reduce((max, a) => Math.max(max, a.queueNumber!), 0) + 1;

@@ -32,6 +32,8 @@ import {
   UtensilsCrossed,
   ClipboardPen,
   Signature,
+  Ambulance,
+  Flower2,
 } from "lucide-react";
 import type { Resource } from "@/lib/permissions";
 
@@ -71,9 +73,12 @@ export const NAV: NavGroup[] = [
       { label: "Ward rounds", href: "/wards/round", resource: "clinical-notes", icon: ClipboardPen, ready: true },
       { label: "To co-sign", href: "/cosign", resource: "cosign", icon: Signature, ready: true },
       { label: "Quality and safety", href: "/quality", resource: "quality", icon: ShieldCheck, ready: true },
+      { label: "Ambulance", href: "/ambulance", resource: "ambulance", icon: Ambulance, ready: true },
+      { label: "Deaths and mortuary", href: "/deaths", resource: "death-records", icon: Flower2, ready: true },
       { label: "Theatre", href: "/theatre", resource: "theatre", icon: Scissors, ready: true },
       { label: "Maternity", href: "/maternity", resource: "maternity", icon: Baby, ready: true },
       { label: "Immunisation", href: "/immunisations", resource: "immunisations", icon: Syringe, ready: true },
+      { label: "Injection clinic", href: "/injections", resource: "medication-administration", icon: CalendarClock, ready: true },
     ],
   },
   {

@@ -17,8 +17,9 @@ import { BillingTab } from "./tab-billing";
 import { BreakGlassPanel } from "./break-glass-panel";
 import { DocumentsTab } from "./tab-documents";
 import { TimelineTab } from "./tab-timeline";
-import { MedicinesTab } from "./tab-medicines";
+import { MedicationsTab } from "./tab-medications";
 import { PatientBanner } from "./patient-banner";
+import { DeathPanel } from "../../deaths/death-panel";
 import { PregnancyTab } from "./tab-pregnancy";
 import { PrivacyTab } from "./tab-privacy";
 import { ResultsTab } from "./tab-results";
@@ -75,7 +76,7 @@ export function PatientChartView({ patientId }: { patientId: string }) {
     { id: "timeline", label: "Timeline", show: !chart.limitedView && can(user, "encounters") },
     { id: "visits", label: `Visits (${chart.encounters.length})`, show: !chart.limitedView && can(user, "encounters") },
     { id: "results", label: "Results", show: !chart.limitedView && (can(user, "lab-results") || can(user, "imaging")) },
-    { id: "medicines", label: "Medicines", show: !chart.limitedView && can(user, "prescriptions") },
+    { id: "medications", label: "Medications", show: !chart.limitedView && can(user, "prescriptions") },
     { id: "immunisations", label: "Immunisations", show: !chart.limitedView && can(user, "immunisations") },
     { id: "pregnancy", label: "Pregnancies", show: !chart.limitedView && can(user, "maternity") && chart.patient.gender === "female" && ageInYears(chart.patient.birthDate) >= 10 },
     { id: "billing", label: chart.limitedView ? "Claims" : "Billing", show: chart.limitedView || can(user, "billing") || can(user, "claims") },
@@ -87,6 +88,7 @@ export function PatientChartView({ patientId }: { patientId: string }) {
     <>
       {back}
       <PatientBanner patient={chart.patient} coverages={chart.coverages} mrns={mrns} admittedTo={admission ? chart.names[admission.wardId] : undefined} emergencyAccess={chart.emergencyAccess} />
+      <DeathPanel patient={chart.patient} encounterId={chart.encounters.find((e) => e.class === "IMP" && e.encounterStatus === "in-progress")?.id ?? chart.encounters.find((e) => !["finished", "cancelled"].includes(e.encounterStatus))?.id} limitedView={chart.limitedView} />
 
       {chart.hiddenRecordCount > 0 && (
         <Alert className="mt-4 border-info/25 bg-info-tint text-info-foreground">
@@ -120,8 +122,8 @@ export function PatientChartView({ patientId }: { patientId: string }) {
         <TabsContent value="results">
           <ResultsTab chart={chart} />
         </TabsContent>
-        <TabsContent value="medicines">
-          <MedicinesTab chart={chart} />
+        <TabsContent value="medications">
+          <MedicationsTab chart={chart} />
         </TabsContent>
         <TabsContent value="immunisations">{tabs.some((t) => t.id === "immunisations") && <ImmunisationCard patientId={chart.patient.id} patientName={`${chart.patient.name.given} ${chart.patient.name.family}`} canRecord={can(user, "immunisations", "create")} />}</TabsContent>
         <TabsContent value="pregnancy">{tabs.some((t) => t.id === "pregnancy") && <PregnancyTab chart={chart} canBook={can(user, "maternity", "create")} />}</TabsContent>

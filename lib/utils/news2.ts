@@ -39,7 +39,7 @@ function band(value: number | undefined, bands: [number, number][], top: number)
 
 export function news2(v: News2Input): News2Result {
   const parts: News2Part[] = [
-    { label: "Breathing rate", value: v.respiratoryRate, unit: "/min", points: band(v.respiratoryRate, [[8, 3], [11, 1], [20, 0], [24, 2]], 3) },
+    { label: "Respiration", value: v.respiratoryRate, unit: "/min", points: band(v.respiratoryRate, [[8, 3], [11, 1], [20, 0], [24, 2]], 3) },
     { label: "Oxygen (SpO₂)", value: v.spo2, unit: "%", points: band(v.spo2, [[91, 3], [93, 2], [95, 1]], 0) },
     { label: "BP systolic", value: v.systolic, unit: "mmHg", points: band(v.systolic, [[90, 3], [100, 2], [110, 1], [219, 0]], 3) },
     { label: "Pulse", value: v.heartRate, unit: "/min", points: band(v.heartRate, [[40, 3], [50, 1], [90, 0], [110, 1], [130, 2]], 3) },

@@ -11,6 +11,8 @@ export const ROLE_GROUPS: { label: string; roles: RoleId[] }[] = [
   { label: "Front office and finance", roles: ["front-desk", "cashier", "store-officer"] },
   { label: "Catering", roles: ["catering-officer"] },
   { label: "Quality and patient safety", roles: ["quality-officer"] },
+  { label: "Ambulance service", roles: ["dispatcher", "paramedic", "emt", "ambulance-driver"] },
+  { label: "Mortuary", roles: ["mortuary-attendant"] },
   { label: "Partners and support", roles: ["hmo-rep", "cleaner", "porter"] },
 ];
 
@@ -30,6 +32,11 @@ export const ROLE_TRY: Record<RoleId, string> = {
   "hmo-rep": "Review pre-authorisations and claims for your own enrollees only.",
   "store-officer": "Raise purchase orders, receive stock and move it between facilities.",
   "theatre-coordinator": "Manage the theatre list, team and pre-op checklists.",
+  "mortuary-attendant": "Receive bodies into the mortuary with their property, keep the register, and release each body to the family once the police and paperwork allow.",
+  dispatcher: "Take emergency calls, send the nearest free ambulance and crew, and follow every trip until the patient is handed over.",
+  paramedic: "Lead the ambulance crew: assess at the scene, record vitals, care and medicines on the way, and hand over to the emergency team.",
+  emt: "Crew the ambulance: take vitals, give first aid on the way, and hand over to the emergency team.",
+  "ambulance-driver": "Drive the ambulance and update the trip: on scene, on the way to hospital, arrived.",
   "quality-officer": "Watch waiting times, missed medicines, warning scores and claim rejections, and follow up incidents, complaints and compliments until they are closed.",
   "catering-officer": "Run the cafeteria till for staff and visitors, keep the menu up to date and send meals to the wards by diet.",
   cleaner: "A simple task list: bed cleans after discharge.",
@@ -39,6 +46,7 @@ export const ROLE_TRY: Record<RoleId, string> = {
 /** Extra text for sign-ins at a senior or head level, keyed "role:level". */
 export const LEVEL_TRY: Record<string, string> = {
   // Front desk: keyed by desk type instead of level
+  "doctor:medical-director": "The Medical Director: everything a Medical Officer does, plus the doctors' leave and rota, the quality measures, and countersigning every death certificate before a body is released.",
   "doctor:resident": "A doctor in training: see patients, write notes and book operations. Discharge summaries and operations you lead wait for your consultant to co-sign.",
   "front-desk:outpatient": "The main front desk: register patients, book them into any department and send them to the nurses. The nurses or doctors assign the doctor.",
   "front-desk:departmental": "A clinic's own front desk: book and check in patients for obstetrics and gynaecology only, then send them to the nurses.",

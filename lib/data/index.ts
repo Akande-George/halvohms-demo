@@ -49,6 +49,16 @@ export * from "./front-desk-rules";
 export * from "./supervision";
 export * from "./quality";
 export * from "./quality-metrics";
+// Only the checked functions; trip loaders stay inside the data layer
+export { cancelAmbulanceCall, dispatchAmbulance, logAmbulanceCall, setAmbulanceInService } from "./ambulance";
+export * from "./ambulance-crew";
+export * from "./ambulance-board";
+export * from "./ambulance-schemas";
+export { courseDates, doseState, everyLabel, getInjectionClinic, getInjectionCourses, INJECTION_ROUTES, recordInjection, SITE_LABEL, stopInjectionCourse, type ClinicDoseRow, type DoseRow, type DoseState, type InjectionCourseView } from "./injections";
+export { appointMedicalDirector, getMedicalDirectors, type MedicalDirectorRow } from "./medical-director";
+export { countersignDeath, getDeathRecordForPatient, getDeathRegister, MANNER_LABEL, MORTUARY_SPACES, PLACE_LABEL, recordDeath, underlyingCause, type DeathRow } from "./deaths";
+export * from "./death-schemas";
+export { admitToMortuary, daysKept, getFreeMortuarySpaces, getMortuaryBoard, recordEmbalming, recordPoliceClearance, releaseBody, type AwaitingRow, type MortuaryRow } from "./mortuary";
 export * from "./consultation";
 export * from "./laboratory";
 export * from "./pharmacy-board";

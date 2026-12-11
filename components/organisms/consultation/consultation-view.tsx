@@ -180,7 +180,7 @@ export function ConsultationView({ encounterId }: { encounterId: string }) {
                         ["Note", encounter.soap ? "Saved" : "No note saved"],
                         ["Diagnoses", c.diagnoses.map((d) => `${d.code.code} ${d.code.display}`).join("\n")],
                         ["Tests ordered", String(c.orders.length)],
-                        ["Medicines", String(c.prescriptions.length)],
+                        ["Medications", String(c.prescriptions.length)],
                       ]}
                     />
                   ),

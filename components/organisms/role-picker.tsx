@@ -11,7 +11,7 @@ import {
   staffName, deskLabel } from "@/lib/data";
 import { LEVEL_TRY, ROLE_GROUPS, ROLE_TRY } from "@/lib/demo-roles";
 import { useData, useSession } from "@/lib/hooks/use-data";
-import { can, levelLabel } from "@/lib/permissions";
+import { can, levelLabel, personLabel } from "@/lib/permissions";
 import type { Practitioner, RoleId } from "@/lib/types";
 import { SectionLabel } from "@/components/atoms/section-label";
 import { RoleRow } from "@/components/molecules/role-row";
@@ -110,18 +110,17 @@ export function RolePicker() {
                       // Outpatient front desk before a departmental one
                       Number(a.deskType === "departmental") -
                         Number(b.deskType === "departmental") ||
-                      // Attending doctor before a resident
+                      // Medical officer, then Medical Director, then a resident
                       Number(a.grade === "resident") -
-                        Number(b.grade === "resident"),
+                        Number(b.grade === "resident") ||
+                      Number(!!a.medicalDirectorOf) -
+                        Number(!!b.medicalDirectorOf),
                   )
                   .map((person) => (
                     <li key={person.id}>
                       <RoleRow
                         roleLabel={
-                          deskLabel(person) ??
-                          (person.grade === "resident"
-                            ? "Resident doctor"
-                            : levelLabel(role, person.accessLevel))
+                          deskLabel(person) ?? personLabel(person)
                         }
                         blurb={
                           (person.accessLevel &&
@@ -130,6 +129,8 @@ export function RolePicker() {
                             LEVEL_TRY[`${role}:${person.deskType}`]) ||
                           (person.grade === "resident" &&
                             LEVEL_TRY[`${role}:resident`]) ||
+                          (person.medicalDirectorOf &&
+                            LEVEL_TRY[`${role}:medical-director`]) ||
                           ROLE_TRY[role]
                         }
                         person={{

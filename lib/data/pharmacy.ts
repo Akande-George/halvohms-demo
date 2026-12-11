@@ -21,6 +21,8 @@ import { NotFoundError, RuleError } from "./errors";
 import { availableQuantity, getStockLevels, takeStock, usableBatches, type StockLevel } from "./inventory";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
 import { prescriptionSchema, type PrescriptionInput } from "./schemas";
+import { assertCourseAllowed, bookCourseDoses, cancelRemainingDoses } from "./injections";
+import { everyLabel } from "./injection-schedule";
 
 export interface PrescriptionWarning {
   kind: "allergy" | "duplicate" | "same-class";
@@ -86,6 +88,8 @@ export function prescribe(encounterId: ID, input: PrescriptionInput): Medication
   const overrides = data.overrides ?? [];
   const missing = warnings.filter((w) => !overrides.some((o) => o.warning === w.message));
   if (missing.length > 0) throw new RuleError(`Give a reason to override: ${missing.map((w) => w.message).join(" ")}`);
+  const course = data.injectionCourse;
+  if (course) assertCourseAllowed(drug.route, course);
 
   const request = insertRecord(
     "medicationRequests",
@@ -100,9 +104,11 @@ export function prescribe(encounterId: ID, input: PrescriptionInput): Medication
       strength: drug.strength,
       form: drug.form,
       route: drug.route,
-      frequency: data.frequency,
+      // A clinic course sets how often and for how long from its schedule
+      frequency: course ? `${everyLabel(course.everyDays)} at the clinic` : data.frequency,
       dose: data.dose,
-      durationDays: data.durationDays,
+      durationDays: course ? (course.doses - 1) * course.everyDays + 1 : data.durationDays,
+      injectionCourse: course,
       quantity: data.quantity,
       instructions: data.instructions,
       requestStatus: "active",
@@ -114,6 +120,7 @@ export function prescribe(encounterId: ID, input: PrescriptionInput): Medication
     user.id,
     "mr",
   );
+  bookCourseDoses(request, user.id);
   logAudit({
     action: "create",
     resourceType: "MedicationRequest",
@@ -133,6 +140,7 @@ export function cancelPrescription(id: ID, reason: string): MedicationRequest {
   assertFacilityAccess(user, request.facilityId, "This prescription");
   if (request.dispenseStatus === "dispensed") throw new RuleError("Already dispensed. Stop it instead of cancelling.");
   const updated = updateRecord("medicationRequests", id, { requestStatus: "cancelled" }, user.id);
+  cancelRemainingDoses({ medicationRequestId: id }, reason, user.id);
   logAudit({ action: "status-change", resourceType: "MedicationRequest", resourceId: id, patientId: request.patientId, facilityId: request.facilityId, reason, summary: `Cancelled ${request.genericName}` });
   return updated;
 }
@@ -144,6 +152,7 @@ export function stopMedication(id: ID, reason: string): MedicationRequest {
   if (!request) throw new NotFoundError("Prescription", id);
   assertFacilityAccess(user, request.facilityId, "This prescription");
   const updated = updateRecord("medicationRequests", id, { requestStatus: "completed" }, user.id);
+  cancelRemainingDoses({ medicationRequestId: id }, reason, user.id);
   logAudit({ action: "status-change", resourceType: "MedicationRequest", resourceId: id, patientId: request.patientId, facilityId: request.facilityId, reason, summary: `Stopped ${request.genericName}` });
   return updated;
 }

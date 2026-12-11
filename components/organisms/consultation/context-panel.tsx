@@ -1,11 +1,13 @@
 import { TriangleAlert } from "lucide-react";
 import { unitLabel, type Consultation } from "@/lib/data";
-import { VITAL_SHORT_NAMES } from "@/lib/codes/loinc";
+import { VITAL_SHORT_NAMES, VITAL_SIGNS } from "@/lib/codes/loinc";
 import type { Observation } from "@/lib/types";
 import { formatTime } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { cn } from "@/lib/utils/cn";
+
+const ALWAYS_SHOWN = [VITAL_SIGNS.respiratoryRate.code, VITAL_SIGNS.spo2.code];
 
 function latestPerSign(vitals: Observation[]): Observation[] {
   const seen = new Set<string>();
@@ -54,6 +56,13 @@ export function ContextPanel({ consultation }: { consultation: Consultation }) {
                 </div>
               );
             })}
+            {/* Respiration and oxygen level are always listed, so a missing reading stands out */}
+            {ALWAYS_SHOWN.filter((code) => !vitals.some((o) => o.code.code === code)).map((code) => (
+              <div key={code} className="flex justify-between gap-3 px-5 py-2">
+                <dt className="text-muted-foreground">{VITAL_SHORT_NAMES[code]}</dt>
+                <dd className="text-muted-foreground">Not taken</dd>
+              </div>
+            ))}
           </dl>
         )}
       </PanelCard>
@@ -72,7 +81,7 @@ export function ContextPanel({ consultation }: { consultation: Consultation }) {
         )}
       </PanelCard>
 
-      <PanelCard title="Current medicines" description="From earlier visits">
+      <PanelCard title="Current medications" description="From earlier visits">
         {consultation.currentMedicines.length === 0 ? (
           <p className="px-5 pb-4 text-sm text-muted-foreground">None</p>
         ) : (

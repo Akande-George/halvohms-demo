@@ -1,4 +1,4 @@
-# MEDhub hospital management demo
+# Halvo HMS hospital management demo
 
 A clickable sales demo of a multi-facility hospital management system for Nigerian hospital groups. Visitors type their hospital's name, pick a role (doctor, nurse, cashier, HMO officer and 13 more) and work through real workflows on made-up patients.
 

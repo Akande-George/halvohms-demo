@@ -5,6 +5,7 @@ import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge, type Tone } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Card } from "@/components/ui/card";
+import { InjectionCourses } from "@/components/organisms/injections/injection-courses";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const DISPENSE: Record<string, { label: string; tone: Tone }> = {
@@ -13,8 +14,20 @@ const DISPENSE: Record<string, { label: string; tone: Tone }> = {
   dispensed: { label: "Dispensed", tone: "ok" },
 };
 
-/** Prescriptions: generic name first, strength and form, ATC code, dose, and whether the pharmacy has dispensed them. */
-export function MedicinesTab({ chart }: { chart: PatientChart }) {
+/**
+ * Medications: prescriptions (generic name first, strength and form, ATC code,
+ * dose, and whether the pharmacy has dispensed them), then clinic injection courses.
+ */
+export function MedicationsTab({ chart }: { chart: PatientChart }) {
+  return (
+    <div className="space-y-4">
+      <PrescriptionTable chart={chart} />
+      <InjectionCourses patientId={chart.patient.id} patientName={`${chart.patient.name.given} ${chart.patient.name.family}`} />
+    </div>
+  );
+}
+
+function PrescriptionTable({ chart }: { chart: PatientChart }) {
   if (chart.prescriptions.length === 0) {
     return (
       <Card className="shadow-soft ring-border">
@@ -27,7 +40,7 @@ export function MedicinesTab({ chart }: { chart: PatientChart }) {
       <Table>
         <TableHeader>
           <TableRow className="bg-muted/60 hover:bg-muted/60">
-            <TableHead className="pl-5">Medicine</TableHead>
+            <TableHead className="pl-5">Medication</TableHead>
             <TableHead>How to take</TableHead>
             <TableHead className="hidden lg:table-cell">Prescribed</TableHead>
             <TableHead className="pr-5">Status</TableHead>

@@ -1,6 +1,6 @@
 /**
  * Builds the complete demo database for the visitor's hospital
- * (MEDhub Hospital until they type their own name).
+ * (Halvo Hospital until they type their own name).
  *
  * The order matters: facilities before staff, stock before prescriptions
  * (dispensing takes from batches), clinical data before claims (claims are
@@ -26,6 +26,9 @@ import { seedWardRounds } from "./ward-rounds";
 import { seedCafeteria } from "./cafeteria";
 import { seedSupervision } from "./supervision";
 import { seedQualityCases } from "./quality";
+import { seedAmbulanceService } from "./ambulance";
+import { seedMortuary } from "./mortuary";
+import { seedInjectionCourses } from "./injections";
 
 export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEFAULT_HOSPITAL): Database {
   const ctx = createContext(now, profile);
@@ -47,6 +50,9 @@ export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEF
   seedCafeteria(ctx);
   seedSupervision(ctx);
   seedQualityCases(ctx);
+  seedAmbulanceService(ctx);
+  seedInjectionCourses(ctx);
+  seedMortuary(ctx);
   return ctx.db;
 }
 

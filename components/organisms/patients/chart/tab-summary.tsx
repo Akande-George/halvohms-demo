@@ -12,7 +12,7 @@ import { PanelCard } from "@/components/molecules/panel-card";
 import { VitalTile } from "@/components/molecules/vital-tile";
 
 const SHOWN_VITALS = ["temperature", "heartRate", "respiratoryRate", "spo2", "weight", "bmi"] as const;
-const VITAL_LABELS: Record<string, string> = { temperature: "Temperature", heartRate: "Pulse", respiratoryRate: "Breathing rate", spo2: "Oxygen (SpO₂)", weight: "Weight", bmi: "BMI" };
+const VITAL_LABELS: Record<string, string> = { temperature: "Temperature", heartRate: "Pulse", respiratoryRate: "Respiration", spo2: "Oxygen (SpO₂)", weight: "Weight", bmi: "BMI" };
 
 /** The newest reading of each vital sign. */
 function latestByCode(vitals: Observation[]): Map<string, Observation> {

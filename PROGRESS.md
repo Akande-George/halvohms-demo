@@ -59,15 +59,15 @@ You can now open the demo, pick a role and see that role's home page.
 - Today's seeded queue is placed around the time you open the demo, so waiting times always look real (`lib/seed/context.ts`).
 - Buttons are a little larger than shadcn's defaults so they are easy to tap on a tablet.
 
-## Phase 2b: MEDhub brand, "your hospital" setup and new look (done, 2026-12-06)
+## Phase 2b: Halvo HMS brand, "your hospital" setup and new look (done, 2026-12-06)
 
-The product is now called **MEDhub**, and the demo is built around the visitor's own hospital.
+The product is now called **Halvo HMS**, and the demo is built around the visitor's own hospital.
 
 **What exists**
 
 - **Start page** (`/`):
   - On a first visit it asks "Which hospital is this demo for?" and suggests a short code from the name, which the visitor can edit. It shows a live preview of the three facilities.
-  - "Use MEDhub Hospital" skips this step.
+  - "Use Halvo Hospital" skips this step.
   - After setup it shows **"Where to?"**, one row per role, grouped as before.
 - **Change hospital** (`/setup`, also in the account menu) rebuilds the demo with a new name.
 - The name and code flow through everything:
@@ -386,11 +386,11 @@ As **Nurse**, **Lab scientist**, **Pharmacist** or **Theatre coordinator**, the 
 
 **CLAUDE.md**: all 15 modules have working pages, the seed minimums pass (81 patients, 40 staff, 3 facilities, 72 drugs, 51 lab tests, 88 ICD-10 codes, 6 HMOs, claims in every status), and the rules (kobo, UTC, no hard delete, audit, break glass, two-factor flag, facility scope) are covered by the data checks.
 
-**Helium OS** (heliumhealth.com/helium-os): features MEDhub already had: scheduling and calendar, outpatient flow, queue control, nursing notes and vitals, e-prescribing, e-labs, order tracking, inpatient care and beds, discharge billing, payments by cash, transfer, POS and insurance, claims and reconciliation, operational reports and analytics, role-based access, audit trail, multi-location, inventory, imaging ready for PACS, procedures in theatre, team management.
+**Helium OS** (heliumhealth.com/helium-os): features Halvo HMS already had: scheduling and calendar, outpatient flow, queue control, nursing notes and vitals, e-prescribing, e-labs, order tracking, inpatient care and beds, discharge billing, payments by cash, transfer, POS and insurance, claims and reconciliation, operational reports and analytics, role-based access, audit trail, multi-location, inventory, imaging ready for PACS, procedures in theatre, team management.
 
 Features being added, phase by phase:
 
-| Helium OS feature | MEDhub phase |
+| Helium OS feature | Halvo HMS phase |
 | --- | --- |
 | Timeline charting, document management (uploads), medical reports, smart encounter forms, AI scribe | 18 |
 | Drug formularies, tariff and scheme management, store and consumables billing | 19 |
@@ -466,7 +466,7 @@ Features being added, phase by phase:
 ## Administrator role and adding staff (done, 2026-12-07)
 
 - **New role, Administrator** (Mr Olawale Akintola, systems administrator, all three facilities). Adds staff, gives them a role and facilities, and turns on two-factor sign-in. Following the minimum-access rule, an Administrator cannot open patients, bills or claims. Their dashboard shows licence alerts and an "Add staff member" shortcut.
-- **Add staff member** (Users and roles page, top right) asks for: name, sex, phone, work email, role, job title, start date, facilities and department. Clinical roles also need their practising licence (number and expiry) from the right regulator: MDCN, NMCN, PCN, MLSCN or RRBN. The new person gets the next staff number (for example MDH-0042) and can sign in at once.
+- **Add staff member** (Users and roles page, top right) asks for: name, sex, phone, work email, role, job title, start date, facilities and department. Clinical roles also need their practising licence (number and expiry) from the right regulator: MDCN, NMCN, PCN, MLSCN or RRBN. The new person gets the next staff number (for example HLV-0042) and can sign in at once.
 - **Who can add staff and change roles**: the group super admin, facility admins, Administrators and HR officers. HR used to be able to look at users only. Each can only hand out roles below their own, so nobody can promote themselves:
   - group super admin: any role
   - facility admin: any role except group super admin and facility admin
@@ -584,6 +584,70 @@ Features being added, phase by phase:
   - **Minimum access:** the quality officer can find a patient by name but has no access to clinical notes, results or prescriptions. A case can only name a patient registered at that facility, and the warning-score count is a checked, counts-only function (`countRaisedNews2`).
   - New **Quality and safety** page (`/quality`), menu item, dashboard panels and shortcuts. Seeded with 8 cases across the three facilities in every status.
 - **Checks:** new data checks for the theatre team, co-sign scope and every quality rule, and `e2e/quality.spec.ts`. Fixed a timing race in the resident sign-in test. `bash scripts/verify.sh` passes (54 browser runs).
+
+## Renamed to Halvo HMS
+
+- The product is now called **Halvo HMS** (was MEDhub). The default demo hospital is **Halvo Hospital** with the short code **HLV** (was MDH), so new MPI ids and staff numbers start with "HLV-". Browsers that had picked the old default switch to the new one automatically. Earlier sections of this file still say MEDhub because they describe what was built at the time.
+- The stored data version went from 11 to 12, so every browser rebuilds its demo data once. This also brings in the staff added recently (quality control officer, resident doctor, departmental front desk).
+
+## Ambulance service
+
+- **Four new roles:** ambulance dispatcher (Mrs Morenike Akinwande), paramedic (Mr Abdulrahman Salami), emergency medical technician (Mr Femi Adeyemi) and ambulance driver (Mr Godwin Edet), plus more crew in Lagos and Offa. 14 ambulance staff in all.
+- **Fleet:** 6 ambulances (advanced ALS or basic BLS) across the three facilities, one off the road for brake repairs. The dispatcher can take an ambulance off the road with a reason, or put it back.
+- **Calls and trips** (`lib/data/ambulance.ts`, `ambulance-crew.ts`, `ambulance-board.ts`):
+  - The dispatcher logs a call (112, hospital line or police; address, landmark, what happened, red, amber or green), then sends a free ambulance and crew. Rules: a driver plus a paramedic or EMT; nobody already out on a call; red calls need a paramedic and an ALS ambulance.
+  - The crew move the trip on: at the scene, patient on board, arrived at hospital. The paramedic or EMT records vitals (including GCS) and care; only paramedics record medicines. Drivers update the status only and never see patient records.
+  - **Handover** puts the patient straight into the emergency queue, waiting for the emergency team, with the crew's last vitals as the visit's first vital signs and a handover note with the whole care record. The ambulance fee (₦25,000 BLS, ₦45,000 ALS) goes on the bill. An unknown patient is registered from what the crew know ("Unknown male", rough age); front desk completes the details later.
+  - A trip can also be closed at the scene (treated there, refused, or dead at the scene) or cancelled, always with a reason. Response time (call to scene) is shown.
+- New **Ambulance** page (`/ambulance`): live calls, fleet, finished today; crew see "Your trip" first. Dashboard panel and shortcuts for all four roles. Seeded calls in every state, including a live road crash with the demo paramedic and driver on it.
+- **Checks:** data checks for every dispatch and crew rule, a check that no ambulance staff name repeats another staff member's, and `e2e/ambulance.spec.ts`. `bash scripts/verify.sh` passes (63 browser runs).
+
+## Deaths and the mortuary
+
+- **Recording a death** (`lib/data/deaths.ts`): a doctor or specialist clicks **Record death** on the patient's chart and fills in the WHO medical certificate of cause of death: date, time and place; Part I, the chain of causes as ICD-10 codes (immediate cause first, underlying cause last, with how long each lasted); Part II, other conditions that contributed; and how the death came about. It gets a certificate number like `MCCD-ILR-2026-0004`. Nurses and front desk can read the death register but cannot certify.
+  - **What happens next, automatically:** the patient is marked as died (the record is kept, never deleted) and no new visit can be opened. An admission ends as "died" with unbilled bed days charged. The bed goes for a terminal clean (a cleaner gets the task) and a porter is asked to take the body to the mortuary. Medicine doses still due are stopped. Future appointments, orders not yet started (charges reversed) and planned operations are cancelled. The certificate is filed on the chart.
+  - **Coroner cases:** any death that is not natural, and anyone brought in dead, is a coroner case. The form warns the doctor, and the mortuary will not release the body until police clearance is recorded.
+- **New role: Mortuary attendant** (Mr Oladele Garuba in Ilorin, Mr Chukwudi Anyanwu in Lagos). The Offa clinic has no mortuary. The attendant sees no clinical notes.
+- **Mortuary** (`lib/data/mortuary.ts`): receive a body (a body tag `MRT-ILR-0004`, a cold room space A1 to B6, and a list of property received); record police clearance (officer and reference); record embalming (₦40,000); release to the family, recording who collected, their relationship, phone and ID, with a signature for the body and property. Storage is charged at release (₦5,000 a day). **An unpaid bill shows as a reminder but does not stop a release.**
+- New **Deaths and mortuary** page (`/deaths`): the mortuary board and the death register. Dashboard panel and shortcuts for the attendant. Seeded with four deaths: one released to the family, a road-crash coroner case waiting for the police, one ready to release, and one this morning waiting to be received.
+- The stored data version went from 12 to 13, so browsers rebuild their demo data once and pick up the ambulance and mortuary staff.
+- **Checks:** data checks for every death and mortuary rule, and `e2e/deaths.spec.ts`. `bash scripts/verify.sh` passes (69 browser runs).
+
+## Medical Director and Medical Officers
+
+- **Doctors now have a post:** each facility has **one Medical Director**; every other doctor is a **Medical Officer**. This sits on top of the existing ranks: residents are still supervised trainees, and consultants and heads of department keep their titles. Labels now read "Medical Director", "Medical officer" or "Resident doctor" on the role picker, the account menu and user management.
+- **Seeded Medical Directors:** Dr Abdulwahab Olarewaju (Ilorin, also a role-picker sign-in), Dr Ebere Fashola (Lagos) and Dr Mariam Jimoh (Offa). Each works in General outpatients and sees patients like any doctor.
+- **Only one per facility** (`lib/data/medical-director.ts`): admins appoint a Medical Director from the new **Medical Directors** panel on the Departments page, with a reason (audited). The person they replace goes back to being a Medical Officer automatically, so a facility can never have two. Residents cannot be appointed, and one doctor cannot direct two facilities.
+- **Extra powers** (`MEDICAL_DIRECTOR` in `lib/permissions.ts`, team rules in `lib/data/teams.ts`):
+  - approves the doctors' and consultants' leave, rota and swaps at their facility (not other staff's)
+  - sees the quality measures and incident log (read only)
+  - **countersigns every death certificate** at their facility. Until then the mortuary cannot release the body. Their own certificates count as countersigned. Their dashboard shows "Death certificates to countersign", and the death register has a Countersign button.
+- The stored data version went from 13 to 14, so browsers rebuild their demo data once.
+- **Checks:** data checks for every Medical Director rule, and three new browser tests in `e2e/deaths.spec.ts`. `bash scripts/verify.sh` passes (75 browser runs).
+
+## Medications and clinic injection courses
+
+- The chart tab **Medicines** is now **Medications** (also on the consultation screen, the side panel and ward rounds), because it covers injections too, not only tablets.
+- **Injection courses** (`lib/data/injections.ts`): when the doctor prescribes an injection (IM, IV or SC), they can tick **Give at the clinic as a course of injections** and set how many, how often and the first date. Every dose is booked on a calendar straight away. Four course drugs were added: epoetin alfa, medroxyprogesterone (Depo-Provera), benzathine penicillin and hydroxocobalamin (vitamin B12).
+- **On the patient's Medications tab:** a month calendar for each course (given, due today, missed, coming up), and a list of every dose with the date, time, nurse who gave it and the site on the body.
+- **New Injection clinic page** (`/injections`) for nurses: due today, overdue in the last 30 days, and given today. Also a nurse dashboard panel and shortcut.
+- **Rules:** only nurses record injections, and the nurse signed in is saved as the one who gave it. The site is required. A dose can be given up to 2 days early; a late dose is noted as late. Doses are given in order. Each injection adds a ₦1,000 fee to the bill. The last dose finishes the course. The doctor can stop a course with a reason (doses still to come are cancelled); a death cancels them too.
+- Seeded with five courses, including Musa's weekly epoetin (dose 7 due today) and one overdue penicillin injection.
+
+## Adding a diagnosis that is not on the list
+
+- In the consultation, when the diagnosis search finds nothing, it offers **Add "…" to the diagnosis list**. That opens a small form with the name (filled in from the search) and its ICD-10 code (needed for HMO claims). **Save and add diagnosis** saves it to the list for every facility and adds it to the visit.
+- Added diagnoses are kept in their own list (`lib/data/diagnosis-codes.ts`), with who added them and when, and are never deleted. Search, claims and death certificates all use the built-in list plus the added ones. A code or name already on the list cannot be added twice. Nurses cannot add to the list.
+- **The ICD-10 code fills itself in** from a built-in reference of about 150 common conditions (`lib/codes/icd10-reference.ts`), matched by name or everyday names ("piles", "fibroids", "apollo"). The doctor can change it. If the name is not in the reference, the form says so and asks for the code.
+- The stored data version went from 14 to 15, so browsers rebuild their demo data once.
+- **Checks:** data checks for injections and added diagnoses, plus `e2e/injections.spec.ts` and `e2e/new-diagnosis.spec.ts`. `bash scripts/verify.sh` passes (84 browser runs).
+
+## Vital signs: SpO2 and respiration
+
+- The consultation's **Vital signs today** card always lists **Respiration** and **Oxygen (SpO₂)**, showing "Not taken" when they were not measured.
+- The demo's nurse checks now include both readings (fixed values, so the rest of the demo data is unchanged).
+- "Breathing rate" is now called **Respiration** everywhere (vitals form, chart summary, warning score, ambulance).
+- The stored data version went from 15 to 16. `bash scripts/verify.sh` passes (84 browser runs).
 
 ## All phases done
 

@@ -102,6 +102,11 @@ export function tilesFor(role: RoleId, s: DashboardStats): Tile[] {
       return [stock];
     case "theatre-coordinator":
       return [theatre, beds];
+    case "mortuary-attendant":
+    case "dispatcher":
+    case "paramedic":
+    case "emt":
+    case "ambulance-driver":
     case "quality-officer":
       // Their measures are shown in the quality panel below instead
       return [];

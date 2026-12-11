@@ -1,10 +1,10 @@
 /**
  * The hospital the demo is built for. Visitors type their own hospital name
- * on the start page; until they do, the demo uses MEDhub Hospital.
+ * on the start page; until they do, the demo uses Halvo Hospital.
  */
 import type { HospitalProfile } from "@/lib/types";
 
-export const DEFAULT_HOSPITAL: HospitalProfile = { name: "MEDhub Hospital", code: "MDH" };
+export const DEFAULT_HOSPITAL: HospitalProfile = { name: "Halvo Hospital", code: "HLV" };
 
 /** Words that make poor initials: "St. Mary's Hospital" → "SM", not "SMH". */
 const SKIP_WORDS = new Set(["the", "of", "and", "&", "hospital", "hospitals", "clinic", "clinics", "health", "medical", "centre", "center", "group", "ltd", "limited"]);
@@ -38,5 +38,5 @@ export function facilityNames(profile: HospitalProfile) {
 /** "Lagoon Hospitals" → "lagoonhospitals.example", for made-up staff emails. */
 export function emailDomain(profile: HospitalProfile): string {
   const slug = profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  return `${slug || "medhub"}.example`;
+  return `${slug || "halvo"}.example`;
 }

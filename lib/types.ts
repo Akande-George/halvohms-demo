@@ -110,7 +110,7 @@ export interface Facility extends BaseRecord {
   organisationId: ID;
   /** Parent facility, so sub hospitals sit under a main hospital and clinics under a sub hospital. */
   parentFacilityId: ID | null;
-  /** Short internal code, e.g. "MDH-ILR" */
+  /** Short internal code, e.g. "HLV-ILR" */
   code: string;
   /** Nigeria Health Facility Registry ID */
   nhfrId: string;
@@ -187,6 +187,11 @@ export type RoleId =
   | "theatre-coordinator"
   | "catering-officer"
   | "quality-officer"
+  | "dispatcher"
+  | "paramedic"
+  | "emt"
+  | "ambulance-driver"
+  | "mortuary-attendant"
   | "cleaner"
   | "porter";
 
@@ -236,7 +241,7 @@ export interface CoSignature {
 
 export interface Practitioner extends BaseRecord {
   resourceType: "Practitioner";
-  /** Staff number, e.g. "MDH-0012" */
+  /** Staff number, e.g. "HLV-0012" */
   staffNumber: string;
   name: HumanName;
   gender: Gender;
@@ -261,6 +266,11 @@ export interface Practitioner extends BaseRecord {
   grade?: DoctorGrade;
   /** Residents only: the attending who supervises them and co-signs their work */
   supervisorId?: ID;
+  /**
+   * Doctors and consultants only: the facility this person is Medical Director
+   * of. Each facility has at most one. A doctor without it is a Medical Officer.
+   */
+  medicalDirectorOf?: ID;
   licence?: ProfessionalLicence;
   /** Clinicians must have two-factor sign-in. */
   twoFactorEnabled: boolean;
@@ -324,6 +334,8 @@ export interface Patient extends BaseRecord {
   mergedIntoId?: ID;
   /** Babies born here: the mother's patient id (FHIR RelatedPerson, relationship MTH) */
   motherId?: ID;
+  /** Set when a doctor records the death (FHIR Patient.deceasedDateTime) */
+  deceased?: { at: ISODateTime; deathRecordId: ID };
 }
 
 // ─── Privacy (Nigeria Data Protection Act 2023) ─────────────────────────
@@ -561,7 +573,7 @@ export interface DocumentReference extends BaseRecord {
   cosign?: CoSignature;
 }
 
-export type DocumentKind = "referral-letter" | "consent-form" | "discharge-summary" | "medical-report" | "sick-note" | "external-result" | "scan" | "other";
+export type DocumentKind = "referral-letter" | "consent-form" | "discharge-summary" | "ambulance-handover" | "death-certificate" | "medical-report" | "sick-note" | "external-result" | "scan" | "other";
 
 export interface DocumentAttachment {
   fileName: string;
@@ -712,6 +724,54 @@ export interface MedicationRequest extends BaseRecord {
   overriddenWarnings?: { warning: string; reason: string }[];
   /** Set when the pharmacist puts it on hold to query the prescriber */
   hold?: { reason: string; by: ID; at: ISODateTime };
+  /**
+   * Injections the patient comes back to the clinic for (for example a weekly
+   * epoetin or a 3-monthly contraceptive injection). Each dose is an InjectionDose.
+   */
+  injectionCourse?: InjectionCourse;
+}
+
+/**
+ * A diagnosis a doctor added because it was missing from the built-in ICD-10
+ * list. It still has a real ICD-10 code (needed for HMO claims). Shared by the
+ * whole group, so it shows in everyone's search from then on.
+ */
+export interface AddedDiagnosisCode extends BaseRecord {
+  resourceType: "CodeSystemConcept";
+  code: string;
+  display: string;
+}
+
+/** How a clinic injection course is spread out: `doses` injections, one every `everyDays` days. */
+export interface InjectionCourse {
+  doses: number;
+  everyDays: number;
+  firstDate: ISODate;
+}
+
+export type InjectionSite = "left-deltoid" | "right-deltoid" | "left-gluteal" | "right-gluteal" | "left-thigh" | "right-thigh" | "abdomen" | "left-arm-vein" | "right-arm-vein";
+
+/**
+ * One injection in a clinic course (FHIR MedicationAdministration, outpatient).
+ * Booked when the course is prescribed; the nurse who gives it is recorded.
+ * A dose still "scheduled" after its date shows as missed. Never deleted.
+ */
+export interface InjectionDose extends BaseRecord {
+  resourceType: "MedicationAdministration";
+  facilityId: ID;
+  patientId: ID;
+  medicationRequestId: ID;
+  /** 1, 2, 3 ... in the course */
+  doseNumber: number;
+  scheduledDate: ISODate;
+  doseStatus: "scheduled" | "given" | "cancelled";
+  givenAt?: ISODateTime;
+  /** The nurse who gave it */
+  givenBy?: ID;
+  site?: InjectionSite;
+  note?: string;
+  /** Why it was cancelled (course stopped, patient died) */
+  cancelReason?: string;
 }
 
 /** FHIR MedicationDispense */
@@ -973,6 +1033,8 @@ export type ChargeCategory =
   | "registration"
   | "consumable"
   | "meals"
+  | "ambulance"
+  | "mortuary"
   | "other";
 
 /** One price in a facility's price list. FHIR ChargeItemDefinition. */
@@ -996,7 +1058,7 @@ export interface InvoiceLine {
   /** Who pays this line */
   payer: "self" | "insurance";
   /** What created the line, so modules stay linked */
-  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery" | "LabourRecord" | "CafeteriaSale";
+  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery" | "LabourRecord" | "CafeteriaSale" | "AmbulanceTrip" | "MortuaryCase" | "InjectionDose";
   sourceId?: ID;
   addedAt: ISODateTime;
   /** Where the price came from: the facility price list, or the HMO's agreed tariff */
@@ -1464,6 +1526,171 @@ export interface QualityCase extends BaseRecord {
   updates: { at: ISODateTime; by: ID; text: string }[];
 }
 
+// ─── Ambulance service ──────────────────────────────────────────────────
+
+/** BLS = basic life support (EMT crew); ALS = advanced life support (paramedic crew). */
+export type AmbulanceType = "BLS" | "ALS";
+export type AmbulanceStatus = "available" | "on-call" | "out-of-service";
+
+/** One ambulance (a FHIR Device in a real backend). */
+export interface Ambulance extends BaseRecord {
+  resourceType: "Ambulance";
+  facilityId: ID;
+  /** Radio call sign, e.g. "ILR-AMB-1" */
+  callSign: string;
+  plateNumber: string;
+  type: AmbulanceType;
+  ambulanceStatus: AmbulanceStatus;
+  /** Why it is out of service, e.g. "Brake repair" */
+  outOfServiceReason?: string;
+}
+
+/** Red = life-threatening, amber = serious, green = minor. */
+export type TripPriority = "red" | "amber" | "green";
+export type TripStatus =
+  | "awaiting-dispatch"
+  | "dispatched"
+  | "on-scene"
+  | "transporting"
+  | "arrived"
+  | "handed-over"
+  | "no-transport"
+  | "cancelled";
+export type CrewRole = "paramedic" | "emt" | "driver";
+
+/** Vital signs taken by the crew. Same units as the ward (LOINC vital signs), plus the Glasgow coma scale. */
+export interface CrewVitals {
+  systolic?: number;
+  diastolic?: number;
+  heartRate?: number;
+  respiratoryRate?: number;
+  temperature?: number;
+  spo2?: number;
+  /** Glasgow coma scale, 3 to 15 */
+  gcs?: number;
+}
+
+/** One entry in the crew's care record on the way. */
+export interface PrehospitalEntry {
+  at: ISODateTime;
+  by: ID;
+  /** vitals; treatment = first aid and procedures (EMT or paramedic); medicine = paramedics only */
+  kind: "vitals" | "treatment" | "medicine";
+  text: string;
+  vitals?: CrewVitals;
+}
+
+/**
+ * One emergency call and the ambulance trip that answers it, from the call
+ * to the handover in the emergency department. Never deleted: cancelled
+ * calls keep their reason.
+ */
+export interface AmbulanceTrip extends BaseRecord {
+  resourceType: "AmbulanceTrip";
+  facilityId: ID;
+  /** e.g. "AMB-ILR-0004" */
+  reference: string;
+  source: "112" | "hospital-line" | "police" | "other";
+  callerName: string;
+  callerPhone: string;
+  address: string;
+  landmark?: string;
+  /** What happened, in the caller's words */
+  complaint: string;
+  priority: TripPriority;
+  /** Known patient, if the caller gave a name we found */
+  patientId?: ID;
+  /** What the caller or crew can tell about the casualty */
+  casualty: { name?: string; gender: Gender; approxAge?: number };
+  ambulanceId?: ID;
+  crew: { role: CrewRole; practitionerId: ID }[];
+  tripStatus: TripStatus;
+  /** Every status change, oldest first (used for response times) */
+  timeline: { status: TripStatus; at: ISODateTime; by: ID }[];
+  care: PrehospitalEntry[];
+  /** Set when the crew hand the patient over to the emergency department */
+  handover?: { at: ISODateTime; by: ID; encounterId: ID; summary: string };
+  /** Why it was cancelled, or why nobody was taken to hospital */
+  outcomeReason?: string;
+}
+
+// ─── Deaths and the mortuary ────────────────────────────────────────────
+
+/** How the death came about. Anything but "natural" is reported to the police and coroner. */
+export type MannerOfDeath = "natural" | "accident" | "assault" | "self-harm" | "undetermined";
+export type PlaceOfDeath = "ward" | "emergency" | "theatre" | "brought-in-dead" | "other";
+
+/** One cause on the certificate: an ICD-10 code, and how long before death it started. */
+export interface CauseOfDeath {
+  code: string;
+  display: string;
+  /** e.g. "3 days", "2 years" */
+  interval?: string;
+}
+
+/**
+ * A death, certified by a doctor, in the shape of the WHO medical certificate
+ * of cause of death (MCCD). In FHIR this is an Observation of death plus a
+ * Composition for the certificate. Never deleted; a mistake is marked
+ * entered-in-error.
+ */
+export interface DeathRecord extends BaseRecord {
+  resourceType: "DeathRecord";
+  facilityId: ID;
+  patientId: ID;
+  /** The visit or admission the patient died in, if any */
+  encounterId?: ID;
+  diedAt: ISODateTime;
+  /** The doctor who confirmed and certified the death */
+  certifiedById: ID;
+  place: PlaceOfDeath;
+  /** Part I: the chain of events, the immediate cause first, the underlying cause last */
+  causeChain: CauseOfDeath[];
+  /** Part II: other conditions that contributed */
+  contributing: CauseOfDeath[];
+  manner: MannerOfDeath;
+  /** Unnatural deaths and people brought in dead are coroner cases: the body is held until police clearance */
+  coronerCase: boolean;
+  /** e.g. "MCCD-ILR-2026-0004" */
+  certificateNumber: string;
+  /** The Medical Director's countersignature. The body is released only after this. */
+  countersigned?: { by: ID; at: ISODateTime };
+  notes?: string;
+}
+
+export type MortuaryCaseStatus = "in-mortuary" | "released";
+export type ReleaseIdType = "nin" | "drivers-licence" | "voters-card" | "passport";
+
+/** A body kept in the hospital mortuary, from admission to release to the family. */
+export interface MortuaryCase extends BaseRecord {
+  resourceType: "MortuaryCase";
+  facilityId: ID;
+  patientId: ID;
+  deathRecordId: ID;
+  /** Body tag, e.g. "MRT-ILR-0007" */
+  tagNumber: string;
+  /** Cold room space, e.g. "A3" */
+  space: string;
+  admittedAt: ISODateTime;
+  /** Valuables and clothing received with the body */
+  property: string;
+  embalmedAt?: ISODateTime;
+  /** Coroner case: cannot be released until the police clear it */
+  coronerHold: boolean;
+  policeClearance?: { at: ISODateTime; by: ID; officer: string; reference: string };
+  caseStatus: MortuaryCaseStatus;
+  release?: {
+    at: ISODateTime;
+    by: ID;
+    collectorName: string;
+    relationship: string;
+    phone: string;
+    idType: ReleaseIdType;
+    idNumber: string;
+    undertaker?: string;
+  };
+}
+
 // ─── The whole demo database ────────────────────────────────────────────
 
 /**
@@ -1501,6 +1728,12 @@ export interface Database {
   medicationAdministrations: MedicationAdministration[];
   theatreBookings: TheatreBooking[];
   qualityCases: QualityCase[];
+  ambulances: Ambulance[];
+  ambulanceTrips: AmbulanceTrip[];
+  injectionDoses: InjectionDose[];
+  addedDiagnosisCodes: AddedDiagnosisCode[];
+  deathRecords: DeathRecord[];
+  mortuaryCases: MortuaryCase[];
   immunizations: Immunization[];
   pregnancies: Pregnancy[];
   antenatalVisits: AntenatalVisit[];

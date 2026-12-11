@@ -13,8 +13,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { tilesFor } from "@/lib/dashboard-tiles";
 import { ComparisonTable } from "./comparison-table";
 import { QuickActionsPanel } from "./quick-actions-panel";
+import { CountersignPanel } from "./panels-deaths";
+import { InjectionsPanel } from "./panels-injections";
 import { BalancesPanel, ClaimsPanel, LeavePanel, LicencePanel, LowStockPanel, PreAuthPanel } from "./panels-office";
 import { QualityCasesPanel, QualityMeasuresPanel } from "./panels-quality";
+import { AmbulancePanel, MortuaryPanel } from "./panels-ambulance";
 import { InpatientsPanel, OrdersPanel, PrescriptionsPanel, QueuePanel, TheatrePanel } from "./panels-care";
 
 /** The lists shown under the tiles, by role. */
@@ -34,7 +37,7 @@ function panelsFor(role: RoleId, scope: FacilityScope): ReactNode[] {
     case "specialist":
       return [<QueuePanel key="q" scope={scope} />, <TheatrePanel key="t" scope={scope} />];
     case "nurse":
-      return [<QueuePanel key="q" scope={scope} />, <InpatientsPanel key="ip" scope={scope} />];
+      return [<QueuePanel key="q" scope={scope} />, <InjectionsPanel key="inj" scope={scope} />, <InpatientsPanel key="ip" scope={scope} />];
     case "pharmacist":
       return [<PrescriptionsPanel key="rx" scope={scope} />, <LowStockPanel key="stock" scope={scope} />];
     case "lab-scientist":
@@ -57,6 +60,13 @@ function panelsFor(role: RoleId, scope: FacilityScope): ReactNode[] {
       return [<TheatrePanel key="t" scope={scope} />, <InpatientsPanel key="ip" scope={scope} />];
     case "catering-officer":
       return [];
+    case "mortuary-attendant":
+      return [<MortuaryPanel key="mrt" scope={scope} />];
+    case "dispatcher":
+    case "paramedic":
+    case "emt":
+    case "ambulance-driver":
+      return [<AmbulancePanel key="amb" scope={scope} />];
     case "quality-officer":
       return [<QualityMeasuresPanel key="qm" scope={scope} />, <QualityCasesPanel key="qc" scope={scope} />];
     default:
@@ -91,7 +101,10 @@ export function Dashboard() {
 
   const where = scope === "all" ? "All facilities" : getFacility(scope).name;
   const name = user.role === "doctor" || user.role === "specialist" ? `Dr ${user.name.family}` : user.name.given;
-  const [main, ...rest] = panelsFor(user.role, scope);
+  const panels = panelsFor(user.role, scope);
+  // The Medical Director also sees the death certificates waiting for them
+  if (user.medicalDirectorOf) panels.splice(1, 0, <CountersignPanel key="md" scope={scope} facilityId={user.medicalDirectorOf} />);
+  const [main, ...rest] = panels;
 
   return (
     <>
@@ -116,7 +129,7 @@ export function Dashboard() {
       )}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         {main && <div className="grid lg:col-span-2">{main}</div>}
-        <QuickActionsPanel role={user.role} level={user.accessLevel} />
+        <QuickActionsPanel role={user.role} level={user.accessLevel} medicalDirector={!!user.medicalDirectorOf} />
       </div>
       {rest.length > 0 && <div className="mt-4 grid gap-4 lg:grid-cols-2">{rest}</div>}
     </>

@@ -84,7 +84,7 @@ export function UserMenu({
         <DropdownMenuSeparator />
         <div className="flex items-center justify-between px-2 py-1.5 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5 font-semibold text-foreground">
-            <BrandMark className="size-5 rounded-md" /> MEDhub
+            <BrandMark className="size-5 rounded-md" /> Halvo HMS
           </span>
           <span>Demo · fake data</span>
         </div>

@@ -25,7 +25,7 @@ import type {
   PreAuthStatus,
 } from "@/lib/types";
 import { pad } from "@/lib/utils/ids";
-import { icd10 } from "@/lib/codes/icd10";
+import { icd10 } from "./diagnosis-codes";
 import { formatNaira, nairaToKobo, sumKobo } from "@/lib/utils/money";
 import { daysUntil, formatDate, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, payerRestriction, requireFacility, resolveScope } from "./access";

@@ -15,7 +15,7 @@ import { buildSeed, DEFAULT_HOSPITAL } from "@/lib/seed";
 const PREFIX = "hms-demo:v1:";
 const META_KEY = `${PREFIX}meta`;
 /** Bump this when the shape of stored data changes; old data is then re-seeded. */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 16;
 
 interface StoreMeta {
   schemaVersion: number;
@@ -111,10 +111,13 @@ const HOSPITAL_KEY = `${PREFIX}setting:hospital`;
 /** The hospital the demo is set up for, or null if the visitor has not chosen yet. */
 export function readHospitalProfile(): HospitalProfile | null {
   if (!isBrowser()) return null;
-  return readKey<HospitalProfile>(HOSPITAL_KEY);
+  const saved = readKey<HospitalProfile>(HOSPITAL_KEY);
+  // The product was renamed from MEDhub: a browser that chose the old default gets the new one
+  if (saved?.code === "MDH" && saved.name === "MEDhub Hospital") return DEFAULT_HOSPITAL;
+  return saved;
 }
 
-/** Build a fresh seed for the saved hospital (MEDhub Hospital if none is saved). */
+/** Build a fresh seed for the saved hospital (Halvo Hospital if none is saved). */
 function freshSeed(): Database {
   return buildSeed(new Date(), readHospitalProfile() ?? DEFAULT_HOSPITAL);
 }

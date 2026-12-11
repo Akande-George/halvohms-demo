@@ -49,7 +49,7 @@ export function HospitalSetup({ redirectTo }: { redirectTo?: string }) {
       <div className="text-center">
         <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">{current ? "Change the hospital name" : "Which hospital is this demo for?"}</h1>
         <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-          We will set up MEDhub with your hospital&apos;s name: a main hospital, a branch and a clinic, filled with made-up patients and staff.
+          We will set up Halvo HMS with your hospital&apos;s name: a main hospital, a branch and a clinic, filled with made-up patients and staff.
         </p>
       </div>
 

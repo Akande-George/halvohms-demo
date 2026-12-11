@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { HeadDialog } from "./head-dialog";
+import { MedicalDirectorPanel } from "./medical-director-panel";
 
 const KIND = { clinical: "Clinical", diagnostic: "Diagnostic", support: "Support", administrative: "Administrative" } as const;
 
@@ -62,6 +63,7 @@ export function DepartmentsDesk() {
           <StatTile icon={UserX} tone={headless ? "warn" : "ok"} label="No head yet" value={String(headless)} hint={headless ? "Choose one so leave and rota have an owner" : "Every department is covered"} index={2} />
         </div>
 
+        <MedicalDirectorPanel scope={scope} onSaved={setSaved} />
         {data.facilities.length === 0 && <EmptyState icon={Network} title="No facilities in view" />}
         {data.facilities.map((facility) => (
           <PanelCard key={facility.id} title={facility.name} description={`${facility.rows.length} departments${facility.headless ? `, ${facility.headless} without a head` : ""}`}>

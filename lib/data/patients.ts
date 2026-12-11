@@ -5,7 +5,7 @@
  * them gives them its own MRN. Registration checks the whole group for
  * likely duplicates (name, date of birth, phone) before creating anyone.
  */
-import type { AllergyIntolerance, FacilityScope, ID, Patient } from "@/lib/types";
+import type { AllergyIntolerance, FacilityScope, Gender, ID, Patient } from "@/lib/types";
 import { newId, pad } from "@/lib/utils/ids";
 import { nowIso } from "@/lib/utils/time";
 import { assertCan, assertPatientAccess, canAccessPatient, enrolleeIds, payerRestriction, requireFacility, resolveScope } from "./access";
@@ -146,7 +146,7 @@ export function findDuplicatePatients(input: { given: string; family: string; bi
 
 function nextMpiId(): string {
   const highest = listRecords("patients").reduce((max, p) => Math.max(max, Number(p.mpiId.replace(/\D/g, "")) || 0), 100_000);
-  // MPI ids start with the hospital's short code, e.g. "MDH-0100047"
+  // MPI ids start with the hospital's short code, e.g. "HLV-0100047"
   const code = listRecords("organisations")[0]?.code ?? "MPI";
   return `${code}-${pad(highest + 7, 7)}`;
 }
@@ -222,6 +222,53 @@ export function registerPatient(input: RegisterPatientInput, facilityId?: ID): P
     reason: data.duplicateOverrideReason,
     summary: duplicates.length > 0 ? `Registered ${patientName(patient)} despite ${duplicates.length} possible duplicate(s)` : `Registered ${patientName(patient)}`,
   });
+  return patient;
+}
+
+/** No new visits, bookings or orders for someone whose death is recorded. */
+export function assertAlive(patient: Pick<Patient, "deceased" | "name">): void {
+  if (patient.deceased) throw new RuleError(`${patient.name.given} ${patient.name.family} has died. Their record is kept, but no new care can be booked.`);
+}
+
+/**
+ * Register someone brought in by ambulance whose full details are not known
+ * yet (for example an unconscious road accident victim). Uses what the crew
+ * know: a name or "Unknown male", gender, rough age, the scene address and the
+ * caller's phone. Front desk completes the record later. No registration fee
+ * and no permission check: the handover was already checked.
+ */
+export function registerEmergencyPatient(
+  input: { name?: string; gender: Gender; approxAge?: number; phone: string; address: string },
+  facilityId: ID,
+  actorId: ID,
+): Patient {
+  const at = nowIso();
+  // "Musa Bello" → given Musa, family Bello. No name → "Unknown male"
+  const parts = input.name?.trim().split(/\s+/).filter(Boolean) ?? [];
+  const given = parts.length > 1 ? parts.slice(0, -1).join(" ") : (parts[0] ?? "Unknown");
+  const family = parts.length > 1 ? parts[parts.length - 1] : input.gender === "female" ? "female" : input.gender === "male" ? "male" : "person";
+  const age = input.approxAge ?? 35;
+  const patient = insertRecord(
+    "patients",
+    {
+      resourceType: "Patient",
+      facilityId,
+      mpiId: nextMpiId(),
+      mrns: [{ facilityId, mrn: nextMrn(facilityId), assignedAt: at }],
+      name: { given, family },
+      gender: input.gender,
+      // Only an estimate: 1 January of the likely birth year
+      birthDate: `${new Date().getUTCFullYear() - age}-01-01`,
+      phone: input.phone,
+      address: { line: input.address, city: "", state: "", country: "NG" },
+      maritalStatus: "unknown",
+      allergies: [],
+      active: true,
+    },
+    actorId,
+    "pat",
+  );
+  logAudit({ action: "create", resourceType: "Patient", resourceId: patient.id, patientId: patient.id, facilityId, summary: `Registered ${patientName(patient)} on arrival by ambulance (details to be completed)` });
   return patient;
 }
 

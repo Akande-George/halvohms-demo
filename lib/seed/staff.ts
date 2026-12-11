@@ -10,6 +10,9 @@ import { dateFromNow, nigerianPhone, stamp, type SeedContext } from "./context";
 import { emailDomain } from "./profile";
 import { dep, FAC } from "./organisation";
 import { PAYER } from "./insurance";
+import { addAmbulanceStaff } from "./ambulance";
+import { addMortuaryStaff } from "./mortuary";
+import { addMedicalDirectors } from "./medical-directors";
 
 const ALL_FACILITIES = [FAC.ILR, FAC.LAG, FAC.OFA];
 
@@ -309,6 +312,9 @@ export function seedStaff(ctx: SeedContext): void {
   addDepartmentalDesk(ctx);
   addDoctorsInTraining(ctx);
   addQualityOfficer(ctx);
+  addAmbulanceStaff(ctx);
+  addMortuaryStaff(ctx);
+  addMedicalDirectors(ctx);
   // One sign-in account per role for the role picker, preferring the main hospital.
   // Marked here so later role changes by an admin cannot swap the demo accounts.
   const byRole = new Map<string, Practitioner>();

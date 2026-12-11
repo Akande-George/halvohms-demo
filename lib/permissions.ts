@@ -55,6 +55,15 @@ export const RESOURCES = [
   "diet",
   // Attendings co-sign residents' discharge summaries and resident-led operations. approve = co-sign
   "cosign",
+  // Ambulance calls and trips. create = log a call and dispatch; update = move a trip on;
+  // approve = hand the patient over to the emergency department
+  "ambulance",
+  // The crew's care record on the way. create = vitals and first aid; approve = give medicines (paramedics)
+  "prehospital-care",
+  // Death certificates (WHO cause of death). create = certify a death (doctors)
+  "death-records",
+  // The mortuary. create = admit a body; update = police clearance, embalming; approve = release to the family
+  "mortuary",
   // Quality dashboard and the incident and feedback log. create = log a case; update = assign, add notes, close
   "quality",
 ] as const;
@@ -105,6 +114,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     dashboard: V,
     // Only a resident's own supervisor can sign; the page lists just their items
     cosign: ["view", "approve"],
+    // Doctors certify deaths
+    "death-records": VC,
     patients: VCU,
     consent: VC,
     appointments: VCU,
@@ -135,6 +146,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   specialist: {
     dashboard: V,
     cosign: ["view", "approve"],
+    // Doctors certify deaths
+    "death-records": VC,
     patients: VCU,
     consent: VC,
     appointments: VCU,
@@ -164,6 +177,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   nurse: {
     dashboard: V,
+    "death-records": V,
     patients: ["view", "update"],
     consent: VC,
     appointments: V,
@@ -228,6 +242,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   "front-desk": {
     dashboard: V,
+    // Records officers give certified copies of death certificates to families
+    "death-records": V,
     patients: VCU,
     consent: VCU,
     appointments: VCU,
@@ -323,6 +339,50 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
     leave: VC,
   },
 
+  // Ambulance service. The dispatcher takes calls, sends ambulances and runs the fleet board
+  dispatcher: {
+    dashboard: V,
+    ambulance: VCU,
+    patients: V,
+    roster: V,
+    leave: VC,
+  },
+  // Senior paramedic: leads the crew, records care including medicines, hands over to the emergency department
+  paramedic: {
+    dashboard: V,
+    ambulance: ["view", "update", "approve"],
+    "prehospital-care": ["view", "create", "approve"],
+    patients: V,
+    roster: V,
+    leave: VC,
+  },
+  // Emergency medical technician: vitals and first aid, no medicines. Can hand over (BLS crews have no paramedic)
+  emt: {
+    dashboard: V,
+    ambulance: ["view", "update", "approve"],
+    "prehospital-care": VC,
+    patients: V,
+    roster: V,
+    leave: VC,
+  },
+  // Drives and updates the trip status only; no patient records
+  "ambulance-driver": {
+    dashboard: V,
+    ambulance: ["view", "update"],
+    roster: V,
+    leave: VC,
+  },
+
+  // Receives bodies into the mortuary, keeps the register and releases bodies to families
+  "mortuary-attendant": {
+    dashboard: V,
+    mortuary: ["view", "create", "update", "approve"],
+    "death-records": V,
+    patients: V,
+    roster: V,
+    leave: VC,
+  },
+
   // Task view only
   cleaner: { tasks: ["view", "update"] },
   porter: { tasks: ["view", "update"] },
@@ -331,7 +391,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 // ─── Access levels within a role ────────────────────────────────────────
 
 /** Someone signed in: their role, and how senior they are within it. */
-export type Who = RoleId | { role: RoleId; accessLevel?: AccessLevel };
+export type Who = RoleId | { role: RoleId; accessLevel?: AccessLevel; medicalDirectorOf?: string };
 
 /** What "senior" and "head" mean for each role, and what they add. */
 export interface LevelInfo {
@@ -346,6 +406,28 @@ const RUNS_TEAM: PermissionMap = { roster: VCUA, leave: VCUA, hr: V };
 const RUNS_TEAM_ADDS = ["Draw up and approve the team rota and swaps", "Approve or reject leave for their team", "See the team's staff records and attendance"];
 // Approve supply requests from their own department only; issuing, counting and transfers stay with the store
 const APPROVES_SUPPLIES: PermissionMap = { inventory: ["view", "create", "approve"] };
+
+/**
+ * The Medical Director: one doctor per facility, on top of their own level.
+ * Runs the doctors' leave and rota, sees the quality measures and incident log
+ * (read only), and countersigns every death certificate at the facility.
+ */
+export const MEDICAL_DIRECTOR: LevelInfo = {
+  label: "Medical Director",
+  adds: ["Approve doctors' leave, rota and swaps", "See quality measures and incidents", "Countersign death certificates"],
+  extra: { ...RUNS_TEAM, quality: V, "death-records": ["view", "create", "approve"] },
+};
+
+/** Is this person the Medical Director of a facility? */
+export function isMedicalDirector(who: Who): boolean {
+  return typeof who !== "string" && !!who.medicalDirectorOf && (who.role === "doctor" || who.role === "specialist");
+}
+
+/** "Medical Director", "Medical officer", or nothing for other roles (consultants keep their title). */
+export function doctorPostLabel(who: { role: RoleId; medicalDirectorOf?: string }): string | undefined {
+  if (isMedicalDirector(who)) return "Medical Director";
+  return who.role === "doctor" ? "Medical officer" : undefined;
+}
 
 export const LEVEL_EXTRAS: Partial<Record<RoleId, Partial<Record<Exclude<AccessLevel, "staff">, LevelInfo>>>> = {
   nurse: {
@@ -405,6 +487,18 @@ export function levelLabel(role: RoleId, level: AccessLevel = "staff"): string {
   return level === "staff" ? ROLE_LABELS[role] : (LEVEL_EXTRAS[role]?.[level]?.label ?? ROLE_LABELS[role]);
 }
 
+/**
+ * The label for a person: "Medical Director" or "Medical officer" for doctors,
+ * "Resident doctor" for doctors in training, otherwise their level label
+ * ("Matron (chief nurse)", or the role name).
+ */
+export function personLabel(p: { role: RoleId; accessLevel?: AccessLevel; grade?: string; medicalDirectorOf?: string }): string {
+  if (isMedicalDirector(p)) return "Medical Director";
+  if (p.role === "doctor" && p.grade === "resident") return "Resident doctor";
+  if (p.role === "doctor" && (p.accessLevel ?? "staff") === "staff") return "Medical officer";
+  return levelLabel(p.role, p.accessLevel);
+}
+
 /** Extra permissions for this level; a head also gets everything a senior gets. */
 function extrasFor(role: RoleId, level: AccessLevel = "staff"): PermissionMap[] {
   const extras = LEVEL_EXTRAS[role];
@@ -417,6 +511,7 @@ export function can(who: Who, resource: Resource, action: Action = "view"): bool
   const role = typeof who === "string" ? who : who.role;
   if (PERMISSIONS[role][resource]?.includes(action)) return true;
   if (typeof who === "string") return false;
+  if (isMedicalDirector(who) && MEDICAL_DIRECTOR.extra[resource]?.includes(action)) return true;
   return extrasFor(role, who.accessLevel).some((map) => map[resource]?.includes(action));
 }
 
@@ -448,6 +543,11 @@ export const ROLE_LABELS: Record<RoleId, string> = {
   "theatre-coordinator": "Theatre coordinator",
   "catering-officer": "Catering officer",
   "quality-officer": "Quality control officer",
+  dispatcher: "Ambulance dispatcher",
+  paramedic: "Paramedic",
+  emt: "Emergency medical technician",
+  "ambulance-driver": "Ambulance driver",
+  "mortuary-attendant": "Mortuary attendant",
   cleaner: "Cleaner",
   porter: "Porter",
 };

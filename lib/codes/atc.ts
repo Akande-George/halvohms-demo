@@ -35,7 +35,8 @@ function d(
   };
 }
 
-export const DRUGS: Drug[] = [
+/** The main formulary. Its stock is seeded with random amounts (see seedStock). */
+const MAIN_DRUGS: Drug[] = [
   // Antimalarials
   d("al", "Artemether + lumefantrine", "P01BF01", "20 mg/120 mg", "tablet", "oral", "pack of 24", "BD for 3 days", 4500, ["Coartem", "Lonart"], { reorderLevel: 40 }),
   d("artesunate-inj", "Artesunate", "P01BE03", "60 mg", "injection", "IV", "vial", "At 0, 12, 24 h then daily", 3500, ["Larinate"], { reorderLevel: 30 }),
@@ -123,6 +124,20 @@ export const DRUGS: Drug[] = [
   // Eye
   d("chloramphenicol-eye", "Chloramphenicol", "S01AA01", "0.5%", "drops", "ophthalmic", "bottle 10 mL", "6 hourly", 800),
 ];
+
+/**
+ * Injections patients come back to the clinic for, on a schedule. Kept in their
+ * own list so their stock can be seeded without random numbers, leaving the
+ * rest of the demo data unchanged.
+ */
+export const COURSE_DRUGS: Drug[] = [
+  d("epoetin", "Epoetin alfa", "B03XA01", "4000 IU/0.4 mL", "injection", "SC", "prefilled syringe", "Weekly", 9500, ["Eprex"], { reorderLevel: 20 }),
+  d("medroxyprogesterone", "Medroxyprogesterone acetate", "G03AC06", "150 mg/mL", "injection", "IM", "vial", "Every 12 weeks", 1200, ["Depo-Provera"], { reorderLevel: 30 }),
+  d("benzathine-penicillin", "Benzathine benzylpenicillin", "J01CE08", "2.4 MU", "injection", "IM", "vial", "Every 4 weeks", 1800, ["Penadur"], { reorderLevel: 30 }),
+  d("hydroxocobalamin", "Hydroxocobalamin", "B03BA03", "1 mg/mL", "injection", "IM", "ampoule", "Every 3 months", 600, ["Vitamin B12"], { reorderLevel: 30 }),
+];
+
+export const DRUGS: Drug[] = [...MAIN_DRUGS, ...COURSE_DRUGS];
 
 export function findDrug(id: string): Drug | undefined {
   return DRUGS.find((drug) => drug.id === id);

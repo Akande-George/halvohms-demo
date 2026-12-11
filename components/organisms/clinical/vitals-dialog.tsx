@@ -14,7 +14,7 @@ const FIELDS = [
   { key: "systolic", label: "Systolic BP", unit: "mmHg" },
   { key: "diastolic", label: "Diastolic BP", unit: "mmHg" },
   { key: "heartRate", label: "Pulse", unit: "/min" },
-  { key: "respiratoryRate", label: "Breathing rate", unit: "/min" },
+  { key: "respiratoryRate", label: "Respiration", unit: "/min" },
   { key: "temperature", label: "Temperature", unit: "°C" },
   { key: "spo2", label: "Oxygen (SpO₂)", unit: "%" },
   { key: "weight", label: "Weight", unit: "kg" },

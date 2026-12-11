@@ -3,7 +3,7 @@
  * roster and on-call, clinic schedules, cleaner/porter tasks and some audit history.
  */
 import type { ID, ISODate, ShiftType } from "@/lib/types";
-import { DRUGS } from "@/lib/codes/atc";
+import { COURSE_DRUGS, DRUGS } from "@/lib/codes/atc";
 import { INVENTORY_ITEMS } from "@/lib/codes/inventory-items";
 import { pad } from "@/lib/utils/ids";
 import { sumKobo } from "@/lib/utils/money";
@@ -29,7 +29,9 @@ export function seedStock(ctx: SeedContext): void {
   for (const facility of ctx.db.facilities) {
     const scale = facility.id === FAC.ILR ? 1 : facility.id === FAC.LAG ? 0.7 : 0.3;
     const store = staffFor(ctx, facility.id, "store-officer");
-    const drugs = facility.type === "clinic" ? DRUGS.filter((d) => CLINIC_DRUGS.has(d.id)) : DRUGS;
+    // Course injections get fixed stock in seedInjectionCourses, so the random numbers here stay the same
+    const main = DRUGS.filter((d) => !COURSE_DRUGS.includes(d));
+    const drugs = facility.type === "clinic" ? main.filter((d) => CLINIC_DRUGS.has(d.id)) : main;
 
     for (const drug of drugs) {
       const reorder = Math.max(5, Math.round(drug.reorderLevel * scale));
@@ -56,7 +58,7 @@ export function seedStock(ctx: SeedContext): void {
   }
 }
 
-function addBatch(
+export function addBatch(
   ctx: SeedContext,
   facilityId: ID,
   itemType: "drug" | "item",

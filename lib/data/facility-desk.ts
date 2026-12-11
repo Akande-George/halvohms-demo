@@ -82,7 +82,7 @@ export function getFacilityDesk(): FacilityDesk {
   };
 }
 
-/** "Abuja" → "MDH-ABU", adding a number if that code is taken. */
+/** "Abuja" → "HLV-ABU", adding a number if that code is taken. */
 export function suggestFacilityCode(city: string): string {
   const letters = city.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
   if (letters.length < 3) return "";

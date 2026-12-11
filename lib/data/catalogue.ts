@@ -6,7 +6,10 @@
  * Drugs and store items are stored records (seeded from lib/codes), so admins
  * can add, edit and archive them; see catalogue-admin.ts.
  */
-export { ICD10_CODES, icd10, searchIcd10, type Icd10Code } from "@/lib/codes/icd10";
+export { ICD10_CODES, type Icd10Code } from "@/lib/codes/icd10";
+// Look-ups and search cover the built-in list and diagnoses added by doctors
+export { addDiagnosisCode, allDiagnosisCodes, icd10, searchIcd10 } from "./diagnosis-codes";
+export { suggestIcd10Code, type Icd10Suggestion } from "@/lib/codes/icd10-reference";
 export { LAB_TESTS, VITAL_SIGNS, findLabTest, interpret, interpretVital, labCoding, unitLabel, type VitalSignKey } from "@/lib/codes/loinc";
 export { ALLERGY_CLASSES, drugCoding, drugLabel } from "@/lib/codes/atc";
 export { IMAGING_TESTS, PROCEDURES, SERVICE_FEES, findImagingTest, findProcedure, imagingCoding, procedureCoding } from "@/lib/codes/procedures";

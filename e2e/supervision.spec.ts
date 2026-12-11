@@ -7,7 +7,7 @@ import { expectNoSidewaysScroll, open, signInAs } from "./helpers";
 
 test("the role picker offers a resident doctor sign-in", async ({ page }) => {
   await page.goto("/");
-  const firstVisit = page.getByRole("button", { name: "Use MEDhub Hospital" });
+  const firstVisit = page.getByRole("button", { name: "Use Halvo Hospital" });
   const resident = page.getByText("Resident doctor", { exact: true });
   // Wait for either the first-visit setup screen or the role picker, whichever loads
   await expect(firstVisit.or(resident).first()).toBeVisible();
