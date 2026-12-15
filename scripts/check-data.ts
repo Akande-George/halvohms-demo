@@ -2148,10 +2148,23 @@ if (swapAsker) {
   check("swap chat: the asker's unread count ignores system lines", D.getUnreadMessageCount() === askerUnread);
   const approvedLine = D.getMessages(chat.id).at(-1)!;
   check("swap chat: approval adds a short 'Approved by <role> <name>' line", approvedLine.category === "system" && /^Approved by [A-Za-z ]+ [A-Z][a-z]+ [A-Z][a-z]+$/.test(approvedLine.text ?? "") && !/\(|Mrs|Mr |Dr /.test(approvedLine.text ?? ""), approvedLine.text);
-check("swap chat: swapChatId finds the chat the card is in", D.swapChatId(sw.id) === chat.id);
-D.signInAs(swapMateId);
-check("handover picker: offers only patients the poster may open", D.getHandoverPatients(`conv-dep-${swapSeed.practitioners.find((p) => p.id === swapMateId)!.departmentId}`).every((c) => D.canOpenPatient(c.id)));
+  check("swap chat: swapChatId finds the chat for the asker", D.swapChatId(sw.id) === chat.id);
+  D.signInAs(swapMateId);
+  check("swap chat: swapChatId finds the chat for the colleague", D.swapChatId(sw.id) === chat.id);
+  D.signInAs(swapSeed.practitioners.find((p) => p.role === "nurse" && p.accessLevel === "head" && p.facilityIds.includes("fac-ilr") && p.id !== swapAsker!.id && p.id !== swapMateId)!.id);
+  check("swap chat: swapChatId gives nothing to someone outside the swap", D.swapChatId(sw.id) === undefined);
 }
+// Handover patient picker: only a department group member who can post, only patients they may open
+const pickerGroup = D.groupId("department", "dep-ilr-obg");
+const obgNurse = swapSeed.practitioners.find((p) => p.name.given === "Grace" && p.name.family === "Eze")!;
+D.signInAs(obgNurse.id);
+const pickerList = D.getHandoverPatients(pickerGroup);
+check("handover picker: a member sees the department's inpatients", pickerList.length > 0, `${pickerList.length}`);
+check("handover picker: every patient offered can be opened", pickerList.every((c) => D.canOpenPatient(c.id)));
+D.signInAs(swapSeed.practitioners.find((p) => p.role === "front-desk" && p.departmentId === "dep-ilr-obg")!.id);
+check("handover picker: someone who cannot post gets an empty list", D.getHandoverPatients(pickerGroup).length === 0);
+D.signInAs(swapSeed.practitioners.find((p) => p.role === "nurse" && p.facilityIds.includes("fac-ilr") && p.departmentId !== "dep-ilr-obg")!.id);
+check("handover picker: a non-member gets an empty list", D.getHandoverPatients(pickerGroup).length === 0);
 const seededCard = swapSeed.communications.find((c) => c.category === "swap" && !!c.aboutSwapId);
 if (seededCard) {
   D.signInAs(seededCard.senderId!);

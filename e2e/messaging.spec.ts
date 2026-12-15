@@ -119,23 +119,19 @@ test("a nurse posts a handover in her department group", async ({ page }) => {
   await d.getByLabel("Background").fill("Booked antenatal patient, emergency caesarean for fetal distress.");
   await d.getByLabel("Assessment").fill("Wound dry, pain controlled, passing urine.");
   await d.getByLabel("What to do next").fill("Check the wound at 6pm and encourage walking.");
-  // Pick the first inpatient the nurse may open, if the department has one
+  // A seeded obstetrics inpatient that Grace may open
   await d.locator("#ho-patient").click();
-  const patientOptions = page.getByRole("option").filter({ hasNotText: "No patient" });
-  let patientName = "";
-  if ((await patientOptions.count()) > 0) {
-    patientName = ((await patientOptions.first().innerText()).split("(")[0] ?? "").trim();
-    await patientOptions.first().click();
-  } else {
-    await page.keyboard.press("Escape");
-  }
+  const option = page.getByRole("option", { name: /Chiamaka Adebola Raji/ });
+  await expect(option).toBeVisible();
+  await option.click();
   await d.getByRole("button", { name: "Post handover" }).click();
   await expect(d).toHaveCount(0);
   for (const heading of ["Situation", "Background", "Assessment", "What to do next"]) {
     await expect(main.getByText(heading, { exact: true }).last()).toBeVisible();
   }
   await expect(main).toContainText("Check the wound at 6pm");
-  if (patientName) await expect(main.getByRole("link", { name: new RegExp(patientName) })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Chiamaka Adebola Raji" }).last()).toBeVisible();
+  await expect(main).toContainText("ILR-018239");
   await expectNoSidewaysScroll(page);
 });
 
@@ -145,6 +141,8 @@ test("the Matron reads the seeded nursing handover in full", async ({ page }) =>
   const main = page.getByRole("main");
   await main.getByRole("link", { name: /Nursing services, Ilorin/ }).click();
   await expect(main.getByText("What to do next", { exact: true }).first()).toBeVisible();
+  // The seeded nursing handover is about Adewale Balogun
+  await expect(main.getByRole("link", { name: "Adewale Balogun" })).toBeVisible();
 });
 
 // The seeded pending swap is Maryam Sulaiman asking the Matron (Bukola Afolabi), who is on the role picker

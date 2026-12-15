@@ -9,6 +9,7 @@ import { personLabel } from "@/lib/permissions";
 import { nowIso } from "@/lib/utils/time";
 import { canMessage } from "./messaging-groups";
 import { activeOnly, findRecord, insertRecord, listRecords } from "./records";
+import { requireUser } from "./session";
 
 /** Both colleagues must be able to use chat, otherwise the roster action simply goes ahead without a chat post. */
 function bothCanMessage(swap: ShiftSwapRequest): boolean {
@@ -61,6 +62,10 @@ export function firstNameOf(p: Pick<Practitioner, "name">): string {
 
 /** The chat the swap card sits in, if one was made (for the "Open chat" link after asking). */
 export function swapChatId(swapId: ID): ID | undefined {
+  // Only the two colleagues may find the chat, as with the swap card itself
+  const user = requireUser();
+  const swap = findRecord("swapRequests", swapId);
+  if (!swap || (swap.fromPractitionerId !== user.id && swap.toPractitionerId !== user.id)) return undefined;
   const card = activeOnly(listRecords("communications")).find((c) => c.aboutSwapId === swapId);
   return card?.conversationId ?? undefined;
 }

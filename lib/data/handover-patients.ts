@@ -1,6 +1,7 @@
 /** Who a handover can be about: inpatients on the wards of this department group, that the poster may open. */
 import type { ID } from "@/lib/types";
 import { canAccessPatient } from "./access";
+import { canPostHandover } from "./messages";
 import { parseGroupId } from "./messaging-groups";
 import { patientName } from "./patients";
 import { activeOnly, findRecord, listRecords } from "./records";
@@ -13,6 +14,8 @@ export interface HandoverPatientChoice {
 
 export function getHandoverPatients(conversationId: ID): HandoverPatientChoice[] {
   const user = requireUser();
+  // Only people who can post a handover in this group get a list
+  if (!canPostHandover(conversationId)) return [];
   const group = parseGroupId(conversationId);
   if (group?.kind !== "department") return [];
   const choices: HandoverPatientChoice[] = [];
