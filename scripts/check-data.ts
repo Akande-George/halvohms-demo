@@ -2044,5 +2044,29 @@ check("Grace is back in her real group", D.getConversations("fac-ilr").some((c) 
 asIlorin(SUPER_ADMIN);
 check("her department is restored exactly", D.getStaff({ scope: "all" }).find((p) => p.id === grace.id)?.departmentId === grace.departmentId);
 
+// ─── Announcements ──────────────────────────────────────────────────────
+D.resetDemoData();
+const oxygenSeed = buildSeed().communications.find((c) => c.title === "Oxygen plant maintenance tonight")!;
+const seedAcks = buildSeed().readReceipts.filter((r) => r.communicationId === oxygenSeed.id && r.acknowledgedAt).length;
+signIn("porter");
+const oxygen = D.getMyUrgentNotices().find((n) => n.title === "Oxygen plant maintenance tonight");
+check("a porter at Ilorin sees the oxygen notice", !!oxygen);
+blocked("a porter cannot open the announcements list", () => D.getAnnouncements());
+D.acknowledgeAnnouncement(oxygen!.id);
+D.acknowledgeAnnouncement(oxygen!.id);
+check("acknowledging removes the bar", !D.getMyUrgentNotices().some((n) => n.id === oxygen!.id));
+signIn("facility-admin");
+const oxygenCounts = D.getAnnouncements().find((a) => a.id === oxygen!.id)!.counts!;
+check("acknowledging twice counts once", oxygenCounts.acknowledged === seedAcks + 1, `${oxygenCounts.acknowledged}`);
+signIn("hmo-rep");
+blocked("an HMO rep cannot acknowledge a hospital notice", () => D.acknowledgeAnnouncement(oxygen!.id));
+// The first demo nurse is the Matron, so pick an ordinary staff nurse by id
+D.signInAs(D.getStaff({ role: "nurse" }).find((p) => (p.accessLevel ?? "staff") === "staff" && p.facilityIds.includes("fac-ilr"))!.id);
+check("a staff nurse cannot announce", !D.canAnnounce());
+blocked("a staff nurse cannot post an announcement", () => D.postAnnouncement({ title: "Test", text: "Testing", audience: { scope: "group" }, urgent: false }));
+D.signInAs(D.getStaff({ role: "nurse" }).find((p) => p.accessLevel === "head" && p.facilityIds.includes("fac-ilr"))!.id);
+check("the Matron can announce to her facility", D.announceTargetsForMe().some((t) => t.audience.scope === "facility"));
+blocked("the Matron cannot announce to the whole group", () => D.postAnnouncement({ title: "Test", text: "Testing", audience: { scope: "group" }, urgent: false }));
+
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

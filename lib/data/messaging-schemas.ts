@@ -18,3 +18,18 @@ export const shiftHandoverSchema = z.object({
   patientId: z.string().optional().transform((v) => v || undefined),
 });
 export type HandoverInput = z.infer<typeof shiftHandoverSchema>;
+
+const audienceSchema = z.union([
+  z.object({ scope: z.literal("group") }),
+  z.object({ scope: z.literal("facility"), facilityId: z.string().min(1) }),
+  z.object({ scope: z.literal("department"), facilityId: z.string().min(1), departmentId: z.string().min(1) }),
+]);
+
+/** A notice sent to a group, a facility or a department. */
+export const announcementSchema = z.object({
+  title: z.string().trim().min(3, "Give the notice a title").max(120, "Keep the title under 120 characters"),
+  text: z.string().trim().min(3, "Write the notice").max(2000, "Keep it under 2000 characters"),
+  audience: audienceSchema,
+  urgent: z.boolean(),
+});
+export type AnnouncementInput = z.infer<typeof announcementSchema>;

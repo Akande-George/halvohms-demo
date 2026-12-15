@@ -95,3 +95,4 @@ export * from "./ward-round";
 export * from "./ward-round-actions";
 export * from "./messaging-schemas";
 export * from "./messages";
+export * from "./announcements";
