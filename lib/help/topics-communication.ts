@@ -21,7 +21,7 @@ export const COMMUNICATION: HelpTopic[] = [
       "To take back a message you sent, point at it and press the \"Remove message\" icon beside it, then confirm \"Remove message\" in the box that opens.",
     ],
     goodToKnow: [
-      "Groups are made for you. Your department group, your facility group and, for department heads, the Medical Director and the facility admin, a heads-of-departments group. Members are worked out from the staff list, so a new nurse in Paediatrics joins the Paediatrics group straight away.",
+      "Groups are made for you. Your department group, your facility group and, for leaders, a heads group: department heads, role heads such as the Matron or the chief pharmacist, the Medical Director and the facility admin. Members are worked out from the staff list, so a new nurse in Paediatrics joins the Paediatrics group straight away.",
       "You can only remove your own message. Everyone then sees \"Message removed\". It is not deleted: it stays on record, marked as removed.",
       "Cleaners, porters and HMO representatives do not have chat. The demo keeps everything in one browser, so to see the other side of a chat, switch role.",
       "The Messages menu item shows your total unread count.",
@@ -56,7 +56,7 @@ export const COMMUNICATION: HelpTopic[] = [
     area: "Communication",
     module: "Announcements",
     resource: "announcements",
-    tryAs: ["Grace Eze (Nurse)", "Comfort Ayodele (Cleaner)"],
+    tryAs: ["Grace Eze (Nurse)", "Sunday Ojo (Porter)"],
     summary: "A safety notice that stays at the top of every page until you confirm you have seen it.",
     steps: [
       "When an urgent notice is aimed at you, a red bar appears across the top of every page, under the demo banner.",
@@ -70,6 +70,26 @@ export const COMMUNICATION: HelpTopic[] = [
       "The same people who may post announcements may send urgent ones.",
     ],
     href: "/announcements",
+  },
+  {
+    // Cleaners and porters have no Announcements page, so they get their own topic that links to their task list
+    id: "urgent-notices-tasks",
+    title: "Urgent notices for cleaners and porters",
+    area: "Communication",
+    module: "Tasks",
+    resource: "tasks",
+    tryAs: ["Comfort Ayodele (Cleaner)", "Sunday Ojo (Porter)"],
+    summary: "A red bar across the top tells you about a safety notice. Press \"Got it\" once you have seen it.",
+    steps: [
+      "When a safety notice is aimed at you, a red bar appears across the top of every page, including \"My tasks\".",
+      "Press \"Read\" to open the full text.",
+      "Press \"Got it\" to confirm. The bar goes away, or shows the next urgent notice.",
+    ],
+    goodToKnow: [
+      "Only \"Got it\" counts as acknowledged. \"Read\" does not.",
+      "You do not get ordinary announcements, only urgent ones for your facility or department.",
+    ],
+    href: "/tasks",
   },
   {
     id: "chat-cards",
@@ -89,7 +109,7 @@ export const COMMUNICATION: HelpTopic[] = [
     ],
     goodToKnow: [
       "The \"Handover\" button only shows in a department group, and only to people who may post a handover there.",
-      "A handover about a patient shows the patient's name to people who may open that patient's chart. For everyone else the card only says \"Handover about a patient you are not caring for\", with no name or clinical text. Opening the patient from the card is recorded in the audit log.",
+      "The full handover card is shown only to clinical staff: doctors, nurses and others who can read clinical or nursing notes, and who may open that patient's chart. Everyone else in the group, such as a cashier or front desk officer, only sees \"Handover about a patient you are not caring for\", with no name or clinical text. The same goes for a handover with no patient chosen, because its text can still name someone. The first time you see a handover card in full, it is recorded in the audit log.",
       "The swap card always shows the live state of the swap (Pending, Accepted, Declined, Approved, Not approved or Cancelled). It never keeps its own copy, so the card and the roster cannot disagree. Roster conflicts, such as a night shift followed by an early one, are listed in a yellow box on the card.",
       "Only the colleague the swap was asked of sees \"Accept\" and \"Decline\", and only while it is pending.",
     ],

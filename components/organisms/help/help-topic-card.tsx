@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
  * /help#record-vital-signs opens this topic. `canOpen` is false when the
  * signed-in role cannot use the page the topic describes.
  */
-export function HelpTopicCard({ topic, open, canOpen, onToggle }: { topic: HelpTopic; open: boolean; canOpen: boolean; onToggle: () => void }) {
+export function HelpTopicCard({ topic, open, canOpen, signedOut = false, onToggle }: { topic: HelpTopic; open: boolean; canOpen: boolean; signedOut?: boolean; onToggle: () => void }) {
   const panelId = `${topic.id}-panel`;
   const showLink = topic.href !== "/help";
   return (
@@ -67,7 +67,13 @@ export function HelpTopicCard({ topic, open, canOpen, onToggle }: { topic: HelpT
           )}
           <div className="flex flex-wrap items-center gap-3">
             {showLink &&
-              (canOpen ? (
+              (signedOut ? (
+                <Button asChild size="sm">
+                  <Link href="/">
+                    Pick a role to try this <ArrowRight aria-hidden />
+                  </Link>
+                </Button>
+              ) : canOpen ? (
                 <Button asChild size="sm">
                   <Link href={topic.href}>
                     Open this page <ArrowRight aria-hidden />

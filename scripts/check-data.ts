@@ -12,14 +12,14 @@ import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
 import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
-import { can, personLabel, PERMISSIONS } from "@/lib/permissions";
+import { can, personLabel, PERMISSIONS, type Action, type Resource } from "@/lib/permissions";
 import { news2 } from "@/lib/utils/news2";
 import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HELP_AREAS, HELP_TOPICS } from "@/lib/help/topics";
-import { isKnownHelpResource } from "@/lib/help/access";
+import { canUseTopic, isKnownHelpResource } from "@/lib/help/access";
 
 const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
 
@@ -2032,6 +2032,9 @@ moveTo(emeka, medDept); // temporary, restored below
 asIlorin(emeka.id);
 const cashierView = D.getMessages(medGroup).find((m) => m.id === seededHandover.id)!;
 check("a non-clinical member sees the handover hidden", !!cashierView.handover && "hidden" in cashierView.handover);
+// A handover with no patient follows the same notes rule, because its free text can still name a patient
+const cashierNoPatient = D.getMessages(medGroup).find((m) => m.id === noPatient.id)!;
+check("a non-clinical member sees a no-patient handover hidden", !!cashierNoPatient.handover && "hidden" in cashierNoPatient.handover);
 check("and nothing is logged for the seeded patient on her behalf", D.getPatientAccessLog(seededPatientId).every((e) => e.userId !== emeka.id));
 moveTo(emeka, emeka.departmentId!);
 
@@ -2112,6 +2115,42 @@ check("marking an urgent notice read leaves it unacknowledged", D.getMyUrgentNot
 D.signInAs(annSeed.practitioners.find((p) => p.role === "hmo-rep")!.id);
 check("an HMO rep has no urgent notices", D.getMyUrgentNotices().length === 0);
 
+// Demo sign-ins that are in the oxygen notice's audience still have it open (fix 3)
+for (const name of ["Comfort Ayodele", "Grace Eze", "Sunday Ojo"]) {
+  D.signInAs(annSeed.practitioners.find((p) => `${p.name.given} ${p.name.family}` === name)!.id);
+  check(`${name} still has the oxygen notice to acknowledge`, D.getMyUrgentNotices().some((n) => n.id === oxygenId && n.needsAck));
+}
+
+// An overseer who was not sent a department's urgent notice never needs to acknowledge it (fix 5)
+D.signInAs(ilorinDeptHead.id);
+const urgentDept = D.postAnnouncement({ title: "Ward corridor flooded", text: "Avoid the east corridor until maintenance is done.", audience: deptTarget.audience, urgent: true });
+D.signInAs(SUPER_ADMIN);
+const overseerView = D.getAnnouncements().find((a) => a.id === urgentDept.id);
+check("group super admin sees a department urgent notice but needsAck is false", !!overseerView && overseerView.urgent && !overseerView.needsAck);
+blocked("and cannot acknowledge a notice not sent to them", () => D.acknowledgeAnnouncement(urgentDept.id));
+D.signInAs(memberOfDept.id);
+check("a department member does need to acknowledge it", D.getAnnouncements().find((a) => a.id === urgentDept.id)?.needsAck === true);
+
+// Sidebar badges follow the facility switcher like the lists do (fix 4)
+{
+  let badMessages = "";
+  let badNotices = "";
+  const staff = annSeed.practitioners.filter((p) => p.employmentStatus === "active" && can(p, "messages", "view"));
+  for (const p of staff) {
+    D.signInAs(p.id);
+    for (const scope of [...p.facilityIds, "all"]) {
+      const listed = D.getConversations(scope).reduce((n, c) => n + c.unread, 0);
+      if (D.getUnreadMessageCount(scope) !== listed) badMessages += `${p.name.family}/${scope} `;
+      // Overseers see notices they were not sent, which are unread but not counted, so they are left out here
+      if (!can(p, "announcements", "view") || p.role === "group-super-admin" || p.role === "facility-admin") continue;
+      const unreadNotices = D.getAnnouncements(scope).filter((a) => !a.read).length;
+      if (D.getUnreadAnnouncementCount(scope) !== unreadNotices) badNotices += `${p.name.family}/${scope} `;
+    }
+  }
+  check("message badge equals the chat list's unread, for every facility choice", badMessages === "", badMessages);
+  check("notice badge equals the list's unread, for every facility choice", badNotices === "", badNotices);
+}
+
 // ─── Swap cards and system lines in chat ────────────────────────────────
 D.resetDemoData();
 const swapSeed = buildSeed();
@@ -2169,6 +2208,14 @@ D.signInAs(swapSeed.practitioners.find((p) => p.role === "front-desk" && p.depar
 check("handover picker: someone who cannot post gets an empty list", D.getHandoverPatients(pickerGroup).length === 0);
 D.signInAs(swapSeed.practitioners.find((p) => p.role === "nurse" && p.facilityIds.includes("fac-ilr") && p.departmentId !== "dep-ilr-obg")!.id);
 check("handover picker: a non-member gets an empty list", D.getHandoverPatients(pickerGroup).length === 0);
+// Nursing owns no wards, so its group offers the inpatients on every Ilorin ward (fix 1)
+const nursingGroup = D.groupId("department", "dep-ilr-nursing");
+for (const who of ["Bukola Afolabi", "Maryam Sulaiman"]) {
+  D.signInAs(swapSeed.practitioners.find((p) => `${p.name.given} ${p.name.family}` === who)!.id);
+  const nl = D.getHandoverPatients(nursingGroup);
+  check(`handover picker: ${who} sees nursing-group inpatients`, nl.length > 0, `${nl.length}`);
+  check(`handover picker: ${who} can open every patient offered`, nl.every((c) => D.canOpenPatient(c.id)));
+}
 const seededCard = swapSeed.communications.find((c) => c.category === "swap" && !!c.aboutSwapId);
 if (seededCard) {
   D.signInAs(seededCard.senderId!);
@@ -2195,6 +2242,17 @@ if (seededCard) {
   check("every help topic links to a page that exists", badHref.length === 0, badHref.map((t) => `${t.id} -> ${t.href}`).join(", "));
   // "Try it as" names must be people on the role picker
   const pickerNames = new Set(D.getDemoUsers().map((p) => `${p.name.given} ${p.name.family}`));
+  // Under "Only what my role can use", a topic must never link to a page the role is blocked from.
+  // The page's <RequirePermission> guards are read from the page file.
+  const guardsOf = (href: string) => {
+    const file = join(process.cwd(), "app", "(app)", href.split(/[?#]/)[0].replace(/^\/+|\/+$/g, ""), "page.tsx");
+    if (!existsSync(file)) return [];
+    return [...readFileSync(file, "utf8").matchAll(/<RequirePermission resource="([\w-]+)"(?: action="([\w-]+)")?/g)].map((m) => ({ resource: m[1] as Resource, action: (m[2] ?? "view") as Action }));
+  };
+  const blockedLinks = D.getDemoUsers().flatMap((u) =>
+    HELP_TOPICS.filter((t) => canUseTopic(u, t) && !guardsOf(t.href).every((g) => can(u, g.resource, g.action))).map((t) => `${t.id} for ${u.role}`),
+  );
+  check("a topic shown for a role links to a page that role can open", blockedLinks.length === 0, blockedLinks.join(", "));
   const badNames = HELP_TOPICS.flatMap((t) => t.tryAs.map((who) => ({ id: t.id, name: who.replace(/\s*\(.*\)\s*$/, "") }))).filter((x) => !pickerNames.has(x.name));
   check("every 'try it as' person is on the role picker", badNames.length === 0, badNames.map((x) => `${x.id}: ${x.name}`).join(", "));
 }

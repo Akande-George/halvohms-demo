@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CircleHelp } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/atoms/brand-mark";
 
@@ -6,10 +7,14 @@ import { BrandMark } from "@/components/atoms/brand-mark";
 export function StartLayout({ children }: { children: ReactNode }) {
   return (
     <div className="dot-grid flex flex-1 flex-col">
-      <header className="flex justify-center pt-10">
+      <header className="relative flex justify-center pt-10">
         <Link href="/" className="flex items-center gap-2 rounded-lg">
           <BrandMark className="size-9" />
           <span className="text-xl font-bold tracking-tight text-foreground">Halvo HMS</span>
+        </Link>
+        {/* Always visible, even on a brand-new browser, so the guide can be read before picking a role */}
+        <Link href="/guide" className="absolute right-4 top-12 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-primary hover:bg-muted md:right-8">
+          <CircleHelp aria-hidden className="size-4" /> How to use
         </Link>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12 md:py-16">{children}</main>

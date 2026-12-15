@@ -206,7 +206,7 @@ export const PATIENT_CARE: HelpTopic[] = [
     title: "See a patient: call in and write the SOAP note",
     area: "Patient care",
     module: "Consultation",
-    resource: "encounters",
+    resource: "queue",
     tryAs: ["Kehinde Oyelaran (Doctor)", "Folasade Ogunbiyi (Specialist)"],
     summary: "Open the visit, write what you found and close the visit.",
     steps: [
@@ -251,7 +251,7 @@ export const PATIENT_CARE: HelpTopic[] = [
     title: "Order lab tests and scans",
     area: "Patient care",
     module: "Consultation",
-    resource: "lab-orders",
+    resource: "clinical-notes",
     action: "create",
     tryAs: ["Kehinde Oyelaran (Doctor)"],
     summary: "Send a test to the lab or a scan to imaging from the consultation.",

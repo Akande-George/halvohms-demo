@@ -117,7 +117,7 @@ export const DIAGNOSTICS_PHARMACY: HelpTopic[] = [
     title: "Pharmacy stock, expiry and low-stock alerts",
     area: "Pharmacy",
     module: "Pharmacy",
-    resource: "pharmacy-stock",
+    resource: "dispensing",
     tryAs: ["Ibrahim Salihu (Pharmacist)"],
     summary: "See what is on the shelf by batch and expiry date.",
     steps: [

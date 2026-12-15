@@ -87,7 +87,7 @@ test("the Medical Director posts an urgent notice and a nurse sees it", async ({
   await expect(main).toContainText("Lift 2 out of service");
   await signInAs(page, "Grace Eze");
   // The bar shows the oldest unacknowledged notice first, so clear the seeded oxygen notice
-  await page.getByRole("alert").getByRole("button", { name: "Got it" }).click();
+  await page.getByRole("alert").filter({ hasText: "Oxygen plant maintenance tonight" }).getByRole("button", { name: "Got it" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Lift 2 out of service" })).toBeVisible();
 });
 
@@ -136,7 +136,7 @@ test("a nurse posts a handover in her department group", async ({ page }) => {
 });
 
 test("the Matron reads the seeded nursing handover in full", async ({ page }) => {
-    await signInAs(page, "Bukola Afolabi");
+  await signInAs(page, "Bukola Afolabi");
   await open(page, "/messages");
   const main = page.getByRole("main");
   await main.getByRole("link", { name: /Nursing services, Ilorin/ }).click();

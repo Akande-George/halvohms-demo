@@ -145,9 +145,12 @@ function patientLabel(patient: Patient, facilityIds: ID[]) {
 }
 
 /** One rule for who sees a handover in full: they can open patients and notes, and this patient's record. */
+function canReadHandoverNotes(user: Practitioner): boolean {
+  return can(user, "patients", "view") && (can(user, "clinical-notes", "view") || can(user, "nursing-notes", "view"));
+}
+
 function canSeeHandoverAbout(user: Practitioner, patient: Patient): boolean {
-  const readsNotes = can(user, "clinical-notes", "view") || can(user, "nursing-notes", "view");
-  return can(user, "patients", "view") && readsNotes && canAccessPatient(user, patient);
+  return canReadHandoverNotes(user) && canAccessPatient(user, patient);
 }
 
 /**
@@ -189,7 +192,10 @@ export function getMessages(conversationId: ID): MessageView[] {
       view.text = m.text;
       if (m.handover) {
         const patient = m.subjectPatientId ? findRecord("patients", m.subjectPatientId) : undefined;
-        if (m.subjectPatientId && (!patient || !canSeeHandoverAbout(user, patient))) view.handover = { hidden: true };
+        // The free text of a handover with no patient can still name one, so the same notes rule applies:
+        // people who cannot read clinical or nursing notes see the same hidden text as for a patient they cannot open.
+        const hidden = m.subjectPatientId ? !patient || !canSeeHandoverAbout(user, patient) : !canReadHandoverNotes(user);
+        if (hidden) view.handover = { hidden: true };
         else {
           view.handover = { note: m.handover, patient: patient ? patientLabel(patient, user.facilityIds) : undefined };
           if (patient) logFirstFullView(user, m, patient);
@@ -281,13 +287,29 @@ export function markConversationRead(conversationId: ID): void {
   else if (facilityId) insertRecord("readReceipts", { facilityId, practitionerId: user.id, conversationId, readAt: at }, user.id, "rr");
 }
 
-/** Unread chat messages across every chat I belong to. */
-export function getUnreadMessageCount(): number {
+/**
+ * Unread chat messages across the chats I belong to. Same rule as the chat list:
+ * groups follow the facility switcher, one-to-one chats are always counted.
+ */
+export function getUnreadMessageCount(scope?: FacilityScope): number {
   const user = assertCan("messages", "view");
+  const facilityIds = resolveScope(scope);
   const groupIds = [
     ...activeOnly(listRecords("departments")).map((d) => groupId("department", d.id)),
     ...activeOnly(listRecords("facilities")).flatMap((f) => [groupId("heads", f.id), groupId("facility", f.id)]),
-  ].filter((id) => isInGroup(user, id));
+  ].filter((id) => facilityIds.includes(groupFacility(id) ?? "") && isInGroup(user, id));
   const directIds = activeOnly(listRecords("conversations")).filter((c) => c.memberIds.includes(user.id)).map((c) => c.id);
   return [...groupIds, ...directIds].reduce((sum, id) => sum + unreadIn(user, id), 0);
+}
+
+/**
+ * Title for a chat opened from a link (?chat=) that is not in the current list,
+ * for example a Lagos chat while the switcher shows Ilorin. Throws if I am not in it.
+ */
+export function getChatHeader(conversationId: ID): { title: string; subtitle: string } {
+  const user = assertCan("messages", "view");
+  const { kind, conversation } = openChat(user, conversationId);
+  if (kind !== "direct") return { title: groupTitle(conversationId), subtitle: kind === "department" ? "Department group" : kind === "heads" ? "Heads of departments" : "Everyone at this facility" };
+  const other = findRecord("practitioners", conversation!.memberIds.find((m) => m !== user.id)!);
+  return { title: other ? staffName(other) : "Former colleague", subtitle: other ? personLabel(other) : "" };
 }

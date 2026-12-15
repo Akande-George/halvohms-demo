@@ -139,10 +139,18 @@ export function seedMessaging(ctx: SeedContext): void {
   // picked by name, and the code stops with an error if the seed changes.
   const medGroup = `conv-dep-${dep(FAC.ILR, "med")}`;
   const nursingGroup = `conv-dep-${dep(FAC.ILR, "nursing")}`;
-  const inpatientNamed = (full: string, condition: string) => {
+  // Same rule as lib/data/handover-patients.ts: a department's own wards, or every ward at its facility if it owns none
+  const fitsGroup = (wardId: ID, departmentId: ID) => {
+    const ward = ctx.db.wards.find((w) => w.id === wardId);
+    if (!ward) return false;
+    if (ctx.db.wards.some((w) => w.departmentId === departmentId)) return ward.departmentId === departmentId;
+    return ward.facilityId === ctx.db.departments.find((d) => d.id === departmentId)?.facilityId;
+  };
+  const inpatientNamed = (full: string, condition: string, departmentId: ID) => {
     const patient = ctx.db.patients.find((p) => `${p.name.given} ${p.name.family}` === full);
     const admitted = patient && ctx.db.encounters.some(
       (e) => e.patientId === patient.id && e.facilityId === FAC.ILR && e.class === "IMP" && e.encounterStatus === "in-progress" &&
+        !!e.hospitalisation && fitsGroup(e.hospitalisation.wardId, departmentId) &&
         ctx.db.conditions.some((c) => c.encounterId === e.id && c.code.display.toLowerCase().includes(condition)),
     );
     if (!patient || !admitted) throw new Error(`Messaging seed: ${full} is not an Ilorin inpatient with ${condition}`);
@@ -160,7 +168,7 @@ export function seedMessaging(ctx: SeedContext): void {
     ["Bukola Afolabi", "Send it to me and I will sign it today. Use the spare cuffs from the emergency unit until then.", 14.5],
     ["Maryam Sulaiman", "Done, the requisition is with you. Drug round finished on time, no missed doses.", 7],
   ]);
-  const hf = inpatientNamed("Adewale Balogun", "heart failure");
+  const hf = inpatientNamed("Adewale Balogun", "heart failure", dep(FAC.ILR, "nursing"));
   handover("Maryam Sulaiman", nursingGroup, 2, hf.patient.id, {
     situation: `${hf.name} is on the medical ward being treated for heart failure. Breathlessness is easing on treatment.`,
     background: "Admitted with heart failure and is on diuretic treatment with a fluid chart. Potassium and kidney tests are being followed.",
@@ -168,7 +176,7 @@ export function seedMessaging(ctx: SeedContext): void {
     recommendation: "Night staff: continue the daily weight and fluid chart, give the evening furosemide, and call the doctor if breathlessness returns or oxygen saturation drops below 92%.",
   });
   // Internal medicine group: a doctor's handover
-  const dm = inpatientNamed("Musa Etim", "diabetes");
+  const dm = inpatientNamed("Musa Etim", "diabetes", dep(FAC.ILR, "med"));
   handover("Chinedu Okafor", medGroup, 4, dm.patient.id, {
     situation: `${dm.name} has had high blood glucose through the night, 14 to 18 mmol/L, despite the usual insulin dose.`,
     background: "Type 2 diabetes, admitted for glucose control. Insulin sliding scale was started on admission. No low sugars so far.",
@@ -192,11 +200,12 @@ export function seedMessaging(ctx: SeedContext): void {
   notice("Bukola Afolabi", { scope: "department", facilityId: FAC.ILR, departmentId: dep(FAC.ILR, "nursing") }, FAC.ILR, 36, "Hand hygiene audit next week",
     "The infection control team will audit hand hygiene on all wards next week. Please make sure alcohol rub is stocked at every bed.");
 
-  // About a third of the people the oxygen notice reached have already acknowledged it.
+  // About a third of the people the oxygen notice reached have already acknowledged it,
+  // except the people on the role picker, so every demo sign-in still sees the red bar.
   // This list is written out by hand to mirror `audienceMembers` in lib/data/messaging-groups.ts
   // (the seed cannot import it). If the rules there change, change this list too.
   const audience = staff.filter(
-    (p) => p.employmentStatus === "active" && p.facilityIds.includes(FAC.ILR) && p.role !== "hmo-rep" && p.id !== oxygen.senderId && (can(p, "messages", "view") || p.role === "cleaner" || p.role === "porter"),
+    (p) => p.employmentStatus === "active" && p.facilityIds.includes(FAC.ILR) && p.role !== "hmo-rep" && p.id !== oxygen.senderId && !p.demoAccount && !p.demoVariant && (can(p, "messages", "view") || p.role === "cleaner" || p.role === "porter"),
   );
   audience.forEach((p, i) => {
     if (i % 3 !== 0) return;

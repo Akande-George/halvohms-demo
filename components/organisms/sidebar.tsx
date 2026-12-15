@@ -30,8 +30,8 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
   // Counts are a nice extra: if this role cannot read the stats, just show none
   const { data: stats } = useData(() => (can(user, "dashboard") ? getDashboardStats(scope) : null), [scope, user.role]);
   // Unread chat messages are not part of the dashboard stats, so they are read on their own
-  const { data: unreadMessages } = useData(() => (can(user, "messages", "view") ? getUnreadMessageCount() : 0), [user.role]);
-  const { data: unreadNotices } = useData(() => (can(user, "announcements", "view") ? getUnreadAnnouncementCount() : 0), [user.role]);
+  const { data: unreadMessages } = useData(() => (can(user, "messages", "view") ? getUnreadMessageCount(scope) : 0), [user.role, scope]);
+  const { data: unreadNotices } = useData(() => (can(user, "announcements", "view") ? getUnreadAnnouncementCount(scope) : 0), [user.role, scope]);
   const home = can(user, "dashboard") ? "/dashboard" : "/tasks";
   const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => !item.resource || can(user, item.resource, "view")) })).filter((g) => g.items.length > 0);
   // The most specific link wins, so /wards/round lights up "Ward rounds" and not "Wards and beds" too

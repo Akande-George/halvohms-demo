@@ -13,18 +13,24 @@ import { counterText } from "./counter-text";
 export function AnnouncementReader({ notice, onClose }: { notice: AnnouncementView | null; onClose: () => void }) {
   const [error, setError] = useState("");
 
+  // Clear the error whenever the box closes, so it is not shown again next time
+  function close() {
+    setError("");
+    onClose();
+  }
+
   function gotIt() {
     if (!notice) return;
     try {
       acknowledgeAnnouncement(notice.id);
-      onClose();
+      close();
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
   return (
-    <Dialog open={!!notice} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={!!notice} onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto rounded-2xl sm:max-w-lg">
         {notice && (
           <>
@@ -43,10 +49,10 @@ export function AnnouncementReader({ notice, onClose }: { notice: AnnouncementVi
               </Alert>
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={close}>
                 Close
               </Button>
-              {notice.urgent && !notice.acknowledged && <Button onClick={gotIt}>Got it</Button>}
+              {notice.needsAck && <Button onClick={gotIt}>Got it</Button>}
             </DialogFooter>
           </>
         )}

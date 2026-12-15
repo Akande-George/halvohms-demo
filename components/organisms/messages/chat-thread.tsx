@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ArrowLeft, MessagesSquare } from "lucide-react";
-import { getMessages, markConversationRead, type ChatSummary } from "@/lib/data";
+import { getChatHeader, getMessages, markConversationRead, type ChatSummary } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
@@ -15,18 +15,22 @@ import { MessageBubble } from "./message-bubble";
 export function ChatThread({ chat, chatId }: { chat: ChatSummary | undefined; chatId: string }) {
   const { data: messages, error } = useData(() => getMessages(chatId), [chatId]);
   const scroller = useRef<HTMLDivElement>(null);
-  const unread = chat?.unread ?? 0;
+  // A chat opened from a link may not be in the list the facility switcher shows, so read its title directly
+  const { data: header } = useData(() => (chat ? null : getChatHeader(chatId)), [chatId, !!chat]);
   const count = messages?.length ?? 0;
+  const lastId = messages?.at(-1)?.id ?? "";
+  const loaded = !!messages;
 
-  // Mark as read when opened and whenever new messages arrive while it is open
+  // Mark as read when the messages load and whenever a newer one arrives. The list is not needed:
+  // keying on the newest message avoids a loop, because marking as read does not add a message.
   useEffect(() => {
-    if (!messages || unread === 0) return;
+    if (!loaded) return;
     try {
       markConversationRead(chatId);
     } catch {
       // The thread already shows the error
     }
-  }, [chatId, unread, messages]);
+  }, [chatId, loaded, lastId]);
 
   // Keep the newest message in view. Scroll the thread itself, so the whole page does not jump on phones.
   useEffect(() => {
@@ -41,12 +45,14 @@ export function ChatThread({ chat, chatId }: { chat: ChatSummary | undefined; ch
           <ArrowLeft aria-hidden className="size-4" /> Back to chats
         </Link>
         <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold">{chat?.title ?? "Chat"}</h2>
-          {chat && (
+          <h2 className="truncate text-sm font-semibold">{chat?.title ?? header?.title ?? "Chat"}</h2>
+          {chat ? (
             <p className="truncate text-xs text-muted-foreground">
               {chat.subtitle}
               {chat.kind !== "direct" ? `, ${chat.memberCount} people` : ""}
             </p>
+          ) : (
+            header && <p className="truncate text-xs text-muted-foreground">{header.subtitle}</p>
           )}
         </div>
       </div>

@@ -24,6 +24,8 @@ export interface AnnouncementView {
   audienceLabel: string;
   read: boolean;
   acknowledged: boolean;
+  /** Urgent, aimed at me and not yet acknowledged. Overseers who were not sent the notice never need it. */
+  needsAck: boolean;
   /** Only for the sender, group super admins and the facility admin of the target facility */
   counts?: { read: number; acknowledged: number; total: number };
 }
@@ -85,6 +87,7 @@ function toView(user: Practitioner, c: Communication): AnnouncementView {
     read: c.senderId === user.id || !!mine,
     // Your own notice never needs your acknowledgement
     acknowledged: c.senderId === user.id || !!mine?.acknowledgedAt,
+    needsAck: urgent && isAimedAt(user, c) && !mine?.acknowledgedAt,
   };
   if (seesCounts(user, c)) {
     const people = audienceMembers(c.audience!, { urgent }).filter((p) => p.id !== c.senderId);
@@ -104,7 +107,7 @@ export function getAnnouncements(scope?: FacilityScope): AnnouncementView[] {
     .filter((c) => c.facilityId === null || facilityIds.includes(c.facilityId))
     .filter((c) => mayView(user, c))
     .map((c) => toView(user, c))
-    .sort((a, b) => Number(b.urgent && !b.acknowledged) - Number(a.urgent && !a.acknowledged) || b.sent.localeCompare(a.sent));
+    .sort((a, b) => Number(b.needsAck) - Number(a.needsAck) || b.sent.localeCompare(a.sent));
 }
 
 export function announceTargetsForMe(): { audience: Audience; label: string }[] {
@@ -158,8 +161,12 @@ export function getMyUrgentNotices(): AnnouncementView[] {
     .map((c) => toView(user, c));
 }
 
-export function getUnreadAnnouncementCount(): number {
+/** Same rule as the list: group-wide notices always count, the others follow the facility switcher. */
+export function getUnreadAnnouncementCount(scope?: FacilityScope): number {
   const user = requireUser();
   if (!can(user, "announcements", "view")) return 0;
-  return allAnnouncements().filter((c) => isAimedAt(user, c) && !receiptFor(user.id, c.id)).length;
+  const facilityIds = resolveScope(scope);
+  return allAnnouncements()
+    .filter((c) => c.facilityId === null || facilityIds.includes(c.facilityId))
+    .filter((c) => isAimedAt(user, c) && !receiptFor(user.id, c.id)).length;
 }
