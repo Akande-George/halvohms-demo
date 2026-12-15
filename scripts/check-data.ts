@@ -2068,5 +2068,45 @@ D.signInAs(D.getStaff({ role: "nurse" }).find((p) => p.accessLevel === "head" &&
 check("the Matron can announce to her facility", D.announceTargetsForMe().some((t) => t.audience.scope === "facility"));
 blocked("the Matron cannot announce to the whole group", () => D.postAnnouncement({ title: "Test", text: "Testing", audience: { scope: "group" }, urgent: false }));
 
+// ─── Announcements: fix round 1 ─────────────────────────────────────────
+D.resetDemoData();
+const annSeed = buildSeed();
+const ilorinDeptHead = annSeed.practitioners.filter((p) => p.employmentStatus === "active" && p.facilityIds.includes("fac-ilr") && !["group-super-admin", "facility-admin"].includes(p.role)).find((p) => {
+  D.signInAs(p.id);
+  return D.announceTargetsForMe().some((t) => t.audience.scope === "department") && D.announceTargetsForMe().filter((t) => t.audience.scope === "department").some((t) => D.audienceMembers(t.audience, { urgent: false }).some((m) => m.id !== p.id && can(m, "announcements", "view")));
+})!;
+D.signInAs(ilorinDeptHead.id);
+const deptTarget = D.announceTargetsForMe().find((t) => t.audience.scope === "department" && D.audienceMembers(t.audience, { urgent: false }).some((m) => m.id !== ilorinDeptHead.id && can(m, "announcements", "view")))!;
+const ilorinAdmin = annSeed.practitioners.find((p) => p.role === "facility-admin" && p.facilityIds.includes("fac-ilr"))!;
+D.signInAs(ilorinAdmin.id);
+const unreadBefore = D.getUnreadAnnouncementCount();
+D.signInAs(ilorinDeptHead.id);
+const deptNotice = D.postAnnouncement({ title: "Ward round change", text: "Ward round moves to 8am tomorrow.", audience: deptTarget.audience, urgent: false });
+D.signInAs(ilorinAdmin.id);
+const adminSees = D.getAnnouncements("fac-ilr").find((a) => a.id === deptNotice.id);
+check("a facility admin sees a department notice at their facility, with counts", !!adminSees?.counts && adminSees.counts.total > 0, JSON.stringify(adminSees?.counts));
+check("and it does not add to their unread count", D.getUnreadAnnouncementCount() === unreadBefore);
+const memberOfDept = annSeed.practitioners.find((p) => p.id !== ilorinDeptHead.id && p.employmentStatus === "active" && D.audienceMembers(deptTarget.audience, { urgent: false }).some((m) => m.id === p.id) && can(p, "announcements", "view"))!;
+D.signInAs(memberOfDept.id);
+check("a department member sees a freshly posted notice", D.getAnnouncements("fac-ilr").some((a) => a.id === deptNotice.id));
+D.signInAs(ilorinDeptHead.id);
+const readBeforeRead = D.getAnnouncements("fac-ilr").find((a) => a.id === deptNotice.id)!.counts!.read;
+D.signInAs(memberOfDept.id);
+D.markAnnouncementRead(deptNotice.id);
+D.signInAs(ilorinDeptHead.id);
+const afterRead = D.getAnnouncements("fac-ilr").find((a) => a.id === deptNotice.id)!.counts!;
+check("a routine notice's read count goes up by one", afterRead.read === readBeforeRead + 1 && afterRead.acknowledged === 0, JSON.stringify(afterRead));
+const oxygenId = annSeed.communications.find((c) => c.title === "Oxygen plant maintenance tonight")!.id;
+const offaStaff = annSeed.practitioners.find((p) => p.employmentStatus === "active" && !p.facilityIds.includes("fac-ilr") && p.facilityIds.length > 0 && can(p, "announcements", "view") && p.role !== "group-super-admin")!;
+D.signInAs(offaStaff.id);
+blocked("an outsider cannot mark an Ilorin notice read", () => D.markAnnouncementRead(oxygenId));
+check("and does not see it in the list", !D.getAnnouncements().some((a) => a.id === oxygenId));
+const ackedInSeed = new Set(annSeed.readReceipts.filter((r) => r.communicationId === oxygenId && r.acknowledgedAt).map((r) => r.practitionerId));
+D.signInAs(annSeed.practitioners.find((p) => p.role === "nurse" && p.facilityIds.includes("fac-ilr") && (p.accessLevel ?? "staff") === "staff" && !ackedInSeed.has(p.id))!.id);
+D.markAnnouncementRead(oxygenId);
+check("marking an urgent notice read leaves it unacknowledged", D.getMyUrgentNotices().some((n) => n.id === oxygenId && !n.acknowledged));
+D.signInAs(annSeed.practitioners.find((p) => p.role === "hmo-rep")!.id);
+check("an HMO rep has no urgent notices", D.getMyUrgentNotices().length === 0);
+
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

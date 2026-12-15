@@ -25,7 +25,7 @@ export interface AnnouncementView {
   read: boolean;
   acknowledged: boolean;
   /** Only for the sender, group super admins and the facility admin of the target facility */
-  counts?: { acknowledged: number; total: number };
+  counts?: { read: number; acknowledged: number; total: number };
 }
 
 const sameAudience = (a: Audience, b: Audience) => JSON.stringify(a) === JSON.stringify(b);
@@ -53,11 +53,21 @@ function isAimedAt(user: Practitioner, c: Communication): boolean {
   return c.senderId !== user.id && audienceMembers(c.audience!, { urgent: c.priority === "urgent" }).some((p) => p.id === user.id);
 }
 
-/** Sender, group super admins and the admin of the target facility may see who acknowledged. */
+/** Sender, group super admins and the admin of the target facility may see who read and acknowledged. */
 function seesCounts(user: Practitioner, c: Communication): boolean {
   if (c.senderId === user.id || user.role === "group-super-admin") return true;
   const a = c.audience!;
   return a.scope !== "group" && user.role === "facility-admin" && user.facilityIds.includes(a.facilityId);
+}
+
+/** Group super admins see every notice. A facility admin sees every notice aimed at their facility, even a department's. */
+function canOversee(user: Practitioner, c: Communication): boolean {
+  if (user.role === "group-super-admin") return true;
+  return user.role === "facility-admin" && c.facilityId !== null && user.facilityIds.includes(c.facilityId);
+}
+
+function mayView(user: Practitioner, c: Communication): boolean {
+  return c.senderId === user.id || canOversee(user, c) || isAimedAt(user, c);
 }
 
 function toView(user: Practitioner, c: Communication): AnnouncementView {
@@ -76,10 +86,12 @@ function toView(user: Practitioner, c: Communication): AnnouncementView {
     // Your own notice never needs your acknowledgement
     acknowledged: c.senderId === user.id || !!mine?.acknowledgedAt,
   };
-  if (urgent && seesCounts(user, c)) {
+  if (seesCounts(user, c)) {
     const people = audienceMembers(c.audience!, { urgent }).filter((p) => p.id !== c.senderId);
-    const done = new Set(listRecords("readReceipts").filter((r) => r.communicationId === c.id && r.acknowledgedAt).map((r) => r.practitionerId));
-    view.counts = { acknowledged: people.filter((p) => done.has(p.id)).length, total: people.length };
+    const receipts = listRecords("readReceipts").filter((r) => r.communicationId === c.id);
+    const readBy = new Set(receipts.map((r) => r.practitionerId));
+    const ackedBy = new Set(receipts.filter((r) => r.acknowledgedAt).map((r) => r.practitionerId));
+    view.counts = { read: people.filter((p) => readBy.has(p.id)).length, acknowledged: people.filter((p) => ackedBy.has(p.id)).length, total: people.length };
   }
   return view;
 }
@@ -90,7 +102,7 @@ export function getAnnouncements(scope?: FacilityScope): AnnouncementView[] {
   const facilityIds = resolveScope(scope);
   return allAnnouncements()
     .filter((c) => c.facilityId === null || facilityIds.includes(c.facilityId))
-    .filter((c) => c.senderId === user.id || user.role === "group-super-admin" || isAimedAt(user, c))
+    .filter((c) => mayView(user, c))
     .map((c) => toView(user, c))
     .sort((a, b) => Number(b.urgent && !b.acknowledged) - Number(a.urgent && !a.acknowledged) || b.sent.localeCompare(a.sent));
 }
@@ -118,6 +130,7 @@ export function markAnnouncementRead(id: ID): void {
   const user = assertCan("announcements", "view");
   const c = allAnnouncements().find((x) => x.id === id);
   if (!c) throw new NotFoundError("Announcement", id);
+  if (!mayView(user, c)) throw new PermissionError("This notice was not sent to you.");
   if (c.senderId === user.id || receiptFor(user.id, id)) return;
   insertRecord("readReceipts", { facilityId: c.facilityId, practitionerId: user.id, communicationId: id, readAt: nowIso() }, user.id, "rr");
 }
