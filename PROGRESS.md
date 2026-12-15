@@ -695,3 +695,13 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - Switch on **Mark as urgent** and a red bar appears at the top of every page for everyone it was sent to, cleaners and porters included, until they tap **Got it**. **Read** opens the full text without confirming it. If there are several, the bar shows the oldest first ("1 of 2").
 - The sender and admins see "Acknowledged by 12 of 40" (urgent) or "Read by 12 of 40" (routine) on each card.
 - **Try it:** pick the porter "Sunday Ojo" and tap Got it on the red oxygen notice. Then pick the Medical Director "Abdulwahab Olarewaju", open Announcements, post an urgent notice, and pick the nurse "Grace Eze" to see it in her red bar.
+
+## Messaging, phase 4
+
+- **Handover button.** In a department group chat, nurses and doctors now see a **Handover** button next to Send. It opens a form with four boxes (Situation, Background, Assessment, What to do next) and an optional patient. The patient list only has inpatients on that department's wards that you are allowed to open. Empty boxes show an error under the box.
+- **Handover cards.** A posted handover shows the four headings, and the patient's name and hospital number link to their chart. Someone who may not open that patient sees only "Handover about a patient you are not caring for".
+- **Swap cards.** A shift swap request now shows in the chat as a card: date, shift, reason, a status badge, and any roster clashes in amber. The colleague who was asked sees **Accept** and **Decline** while it is pending, and the card updates straight away. **Open roster** goes to the roster page.
+- **Chat lines for the manager.** When the roster manager decides, the chat says, for example, "Approved by Matron Bukola Afolabi".
+- **Open chat link.** After you ask a colleague for a swap on the roster page, the box says "Request sent" and offers **Open chat**.
+- Small fixes: the "Remove message" button is bigger to tap, and the end-to-end tests can use another port (`E2E_PORT=3111 npm run test:e2e`) if 3100 is busy.
+- **Try it:** pick the nurse "Grace Eze", open Messages, click her Obstetrics and gynaecology group and press Handover. For the swap card pick the Matron "Bukola Afolabi", open Messages, click "Maryam Sulaiman" and press Accept on the card.
