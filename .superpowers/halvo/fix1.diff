@@ -1,0 +1,2498 @@
+5240f7c Halvo fix round: better answers, robot-doctor mascot, focus after links, guide fixes
+ .superpowers/halvo-report.md                  |   30 +
+ .superpowers/halvo/review.diff                | 1387 +++++++++++++++++++++++++
+ PROGRESS.md                                   |    3 +
+ app/globals.css                               |   19 +
+ components/organisms/halvo/halvo-avatar.tsx   |   47 +-
+ components/organisms/halvo/halvo-button.tsx   |   21 +-
+ components/organisms/halvo/halvo-links.tsx    |    4 +-
+ components/organisms/halvo/halvo-panel.tsx    |   33 +-
+ components/organisms/halvo/halvo-provider.tsx |   14 +
+ components/organisms/help/help-contents.tsx   |   20 +-
+ components/organisms/help/help-desk.tsx       |   25 +-
+ components/templates/start-layout.tsx         |    9 +-
+ e2e/guide-public.spec.ts                      |   27 +
+ e2e/halvo.spec.ts                             |   31 +
+ lib/help/assistant-words.ts                   |   22 +-
+ lib/help/assistant.ts                         |   21 +-
+ lib/help/topics-admin.ts                      |    1 +
+ lib/help/topics-communication.ts              |    2 +-
+ lib/help/topics-patient-care.ts               |    1 +
+ lib/help/types.ts                             |    2 +
+ scripts/check-data.ts                         |   18 +-
+ 21 files changed, 1685 insertions(+), 52 deletions(-)
+diff --git a/.superpowers/halvo-report.md b/.superpowers/halvo-report.md
+index ed33c20..f936491 100644
+--- a/.superpowers/halvo-report.md
++++ b/.superpowers/halvo-report.md
+@@ -67,8 +67,38 @@ End-to-end (`e2e/halvo.spec.ts`, desktop, tablet and phone projects):
+ - **Button label:** icon + "Ask Halvo" from the `lg` breakpoint (1024 px) up; icon only on phones and tablets, to cover less of the screen. `aria-label="Ask Halvo"` always.
+ - **Panel:** a modal Radix dialog (focus trap, Esc, focus return). 380 × 560 px (capped to the screen height) in the bottom-right from the `sm` breakpoint (640 px) up, full screen below. A light overlay; clicking outside closes it. The question box gets focus on open.
+ - **Topics with no page of their own** (href `/help`, such as the banner, reset and Ask Halvo topics) show only "Read in the guide", like the guide cards.
+ - **Same-page guide links:** a "Read in the guide" link while already on `/help` fires a `hashchange` so the guide opens the topic.
+ - **Long answers** scroll so the start of Halvo's reply is in view, not its end.
+ - **Typing pause** 400 ms; skipped when the device asks for reduced motion.
+ - **Not covering other screens:** pages got 6 rem bottom padding and the cafeteria's sticky order bar moved up; the full e2e suite (including responsive and messaging "Send") passes with the button in place.
+ - **"Cover"** is not a synonym for HMO (it collided with "On-call cover"); "approval" is not a synonym for pre-authorisation (it collided with leave approval).
++
++## Fix round (review of 4936ac4, plus the robot-doctor look)
++
++Answer quality
++1. **Log in / sign in:** `QUESTION_PHRASES` in `lib/help/assistant-words.ts` rewrites "log in", "login", "sign in", "sign-in", "signin", "sign on", "switch/change person|role|user" to "try demo pick role" before scoring (questions only, never topic text). All land on `try-the-demo`. Same mechanism maps "master patient index" → mpi and "2FA"/"two-factor" → twofactor. The old `["role","person","login","signin"]` group became `["role","person"]`.
++2. **Generic verbs** (take, make, see, check, add, create, give, find, open, get, put, set, start, go, work and their -ing forms) are stop words. **Role penalty softened:** when every word of the question is in an unusable topic's title, the 0.6 penalty is skipped, so a cashier asking "how do I take vitals" gets `record-vital-signs` with "Your role can't use this. Try it as…", and take-payment is no longer related.
++3. New optional `keywords?: string[]` on `HelpTopic` (indexed at weight 3, like the module). `register-patient`: MPI, master patient index, duplicate, duplicate check, MRN, group ID. `users-and-roles`: twofactor, security, password, access. New synonym group `["switch","change"]` ("change facility" → facility-switcher). "clinic" removed from the facility synonyms (it made "add a facility" pick "Injection clinic" once "add" became a stop word). The suggestion "How do I add a facility?" became "How do I add a facility or ward?".
++4. **Focus after a chat link:** `ChatLink` calls `closeForLink()`; the panel's `onCloseAutoFocus` uses `takeLeavingByLink()` to prevent the default return-to-button and focuses `#main` (or `main`, adding `tabIndex=-1` if needed), trying again after 400 ms in case the new page was still drawing. Esc and the close button still return focus to "Ask Halvo".
++
++Minor
++5. Phone panel is `inset-x-0 top-0 h-dvh` (tablet+ height `min(560px, 100dvh - 2rem)`); the question row has `pb-[max(0.75rem,env(safe-area-inset-bottom))]`.
++6. `SMALL_TALK.thanks` only matches a short thank-you ("thanks", "thank you so much!", "ok thanks halvo") with nothing but punctuation after it.
++7. e2e: the role-picker test now asserts at least one button was checked; the Esc test also presses Tab 12 times and asserts focus stays in the dialog; new signed-in test (Grace Eze, nurse, "pay a bill in part" → "Your role can't use this. Try it as", no "Open this page", guide link `/help#take-payment`); the doctor test asserts `#main` is focused after "Open this page".
++
++Guide leftovers
++8. `help-desk.tsx`: the open logic is one `openTopic(id)` (useCallback) used by the hash listener and passed to Contents as `onOpenTopic`; a Contents click calls it directly, so a topic closed from its header (or already named in the hash) opens again.
++9. `help-contents.tsx`: while a search is typed the area buttons are disabled (title "Clear the search to fold areas"), so clicks no longer change hidden state; clearing the search shows the reader's own open areas again.
++10. `start-layout.tsx`: header is a 3-column grid (`1fr auto 1fr`, the link `justify-self-end`, `whitespace-nowrap`), so the brand and "How to use" cannot overlap; the brand gets `data-testid="start-brand"`. New e2e at 375 px checks their boxes do not intersect.
++11. `urgent-notices` try-as is now only Grace Eze (Nurse); porters and cleaners have `urgent-notices-tasks`.
++- New e2e in `guide-public.spec.ts` (wide screens): close a topic from its header, click it again in Contents → it opens; while searching "claim", Billing is expanded and disabled; clearing restores the reader's areas.
++
++12. Robot-doctor mascot
++- `halvo-avatar.tsx` is now an inline SVG robot doctor (viewBox 64, `size` prop, aria-hidden): indigo rounded head with a light rim, light face plate, round eyes with highlights, smile and cheeks, antenna with a teal tip, white doctor's cap with a red cross, side "ears", and a teal stethoscope looping under the chin with a chest piece. `blink` prop adds the `.halvo-blink` class (keyframes in `app/globals.css`, only inside `prefers-reduced-motion: no-preference`).
++- Button: 56 px indigo circle with the 44 px robot face and a small teal "online" dot; on `lg` a pill with "Ask Halvo". Lifts 2 px on hover (`motion-safe`). `aria-label="Ask Halvo"` kept. 56 + 16 px is still inside the 96 px (pb-24) page bottom padding; the cafeteria bar at bottom-20 (80 px) stays above it.
++- Panel header uses the robot at 40 px (blinking), bubbles at 32 px, typing indicator at 28 px.
++- Checked by eye with screenshots (desktop button, panel header, phone).
++
++Data checks added: log in / sign in / switch person, create an invoice, change facility, MPI duplicate, "thanks how do I register a patient" (19 everyday questions in all); cashier + "take vitals" → record-vital-signs; take-payment not related to "take vitals"; long thank-you is not small talk; signed-in ranking check now uses "urgent notice acknowledge" (cleaner → urgent-notices-tasks, visitor → urgent-notices), because the plain "urgent notice" names the urgent-notices title exactly and so is no longer penalised by design.
++
++Commands: `npx tsx … scripts/check-data.ts` all passed; `npx playwright test e2e/halvo.spec.ts e2e/guide-public.spec.ts` 33 passed, 6 skipped; full `E2E_PORT=3100 bash scripts/verify.sh`: exit 0. Lint, tsc, data checks and build passed; Playwright 174 passed, 6 skipped, 0 failed (3.6 min). "All checks passed." The temporary screenshot server on port 3114 was stopped; port 3000 was left alone.
+diff --git a/.superpowers/halvo/review.diff b/.superpowers/halvo/review.diff
+new file mode 100644
+index 0000000..b3b3cdb
+--- /dev/null
++++ b/.superpowers/halvo/review.diff
+@@ -0,0 +1,1387 @@
++4936ac4 Halvo: floating guide assistant that answers from the How to use topics
++ .superpowers/halvo-report.md                  |  74 ++++++++
++ PROGRESS.md                                   |  10 ++
++ app/guide/page.tsx                            |   2 +-
++ app/layout.tsx                                |   3 +
++ components/organisms/cafeteria/till-panel.tsx |   4 +-
++ components/organisms/halvo/halvo-avatar.tsx   |  10 ++
++ components/organisms/halvo/halvo-button.tsx   |  28 +++
++ components/organisms/halvo/halvo-links.tsx    |  69 ++++++++
++ components/organisms/halvo/halvo-panel.tsx    | 137 +++++++++++++++
++ components/organisms/halvo/halvo-provider.tsx | 115 ++++++++++++
++ components/organisms/halvo/halvo-reply.tsx    | 106 ++++++++++++
++ components/organisms/halvo/halvo.tsx          |  46 +++++
++ components/templates/app-shell.tsx            |   2 +-
++ components/templates/start-layout.tsx         |   2 +-
++ e2e/halvo.spec.ts                             | 129 ++++++++++++++
++ lib/help/assistant-words.ts                   |  66 +++++++
++ lib/help/assistant.ts                         | 240 ++++++++++++++++++++++++++
++ lib/help/topics-getting-started.ts            |  21 +++
++ scripts/check-data.ts                         |  63 +++++++
++ 19 files changed, 1122 insertions(+), 5 deletions(-)
++diff --git a/.superpowers/halvo-report.md b/.superpowers/halvo-report.md
++new file mode 100644
++index 0000000..ed33c20
++--- /dev/null
+++++ b/.superpowers/halvo-report.md
++@@ -0,0 +1,74 @@
+++# Halvo guide assistant: build report
+++
+++Design: `docs/superpowers/specs/2026-12-15-halvo-assistant-design.md` (approach A: answers only from the guide topics, in the browser, no AI, no API).
+++
+++## Files
+++
+++New
+++- `lib/help/assistant.ts`: the answer engine. `answerQuestion(question, who?)` returns a `HalvoReply` (`topic` with `topicId` + `relatedIds`, `none` with `nearIds`, or `smalltalk` with `talk`). Also `answerTopic(id, who?)` (for "Related" chips), `rankTopics`, `words`, `stem`, `suggestionsFor(who?)`, `VISITOR_SUGGESTIONS`, `ROLE_SUGGESTIONS`. Pure functions, no React, no storage.
+++- `lib/help/assistant-words.ts`: stop words, synonym groups and the small-talk patterns.
+++- `components/organisms/halvo/halvo.tsx`: mounts Halvo (Suspense + BrowserOnly + provider), hides it on `/print/*`, ties the button and panel into one Radix dialog.
+++- `components/organisms/halvo/halvo-provider.tsx`: the in-memory conversation (context), the typing pause, clearing on reset/sign-out/switch person.
+++- `components/organisms/halvo/halvo-button.tsx`: the fixed round "Ask Halvo" button (dialog trigger).
+++- `components/organisms/halvo/halvo-panel.tsx`: the chat dialog (header, log, question box).
+++- `components/organisms/halvo/halvo-reply.tsx`: turns a reply object into words and buttons.
+++- `components/organisms/halvo/halvo-links.tsx`: chat links (close the panel, fire `hashchange` on the same page), topic chips, suggested questions.
+++- `components/organisms/halvo/halvo-avatar.tsx`: Halvo's round logo avatar.
+++- `e2e/halvo.spec.ts`: end-to-end tests.
+++
+++Changed
+++- `app/layout.tsx`: renders `<Halvo />` once, after the scroll area, inside `TooltipProvider`.
+++- `components/templates/app-shell.tsx` (main `pb-10` to `pb-24`), `components/templates/start-layout.tsx` (footer `pb-8` to `pb-24`), `app/guide/page.tsx` (`py-8` to `pt-8 pb-24`): room at the page bottom so the floating button never hides the last control.
+++- `components/organisms/cafeteria/till-panel.tsx`: the phone/tablet sticky order bar moved from `bottom-3` to `bottom-20`, so it sits above the button.
+++- `lib/help/topics-getting-started.ts`: new topic `ask-halvo` ("Ask Halvo", Getting started, resource "open", href `/help`).
+++- `scripts/check-data.ts`: new section "6. Halvo, the guide assistant".
+++- `PROGRESS.md`: "Halvo assistant" section.
+++
+++## How scoring works
+++
+++1. **Words.** Question and topic text are lower-cased, punctuation removed, stop words dropped ("how", "do", "I", "the", "help", "please"...), then stemmed (`ies`→`y`, `-ing`, `-ed`, plural `-s`, a doubled last consonant, a final `e`), so "admitted"/"admit" and "notices"/"notice" become one word. Then each word is mapped through the synonym groups to one head word (vitals/observations/obs/bp → vital; prescription → prescribe; invoice → bill; insurance/NHIA → hmo; admission → admit; swap/exchange; announcement → notice; medicine/medication → drug; scan/x-ray → imaging; rota/shift → roster; and more).
+++2. **Index (built once).** For each topic: word sets for title, module + area, summary, steps, good-to-know. A rarity weight per word: `log(1 + topics / topics containing the word)`, so "patient" is cheap and "partograph" is valuable.
+++3. **Points per question word**, counted once, in the heaviest field where it appears: title 6, module 3, summary 2, steps 1, good-to-know 0.5, times rarity. Plus 1 × rarity if the word is also the topic's module (breaks ties such as "swap my shift": Roster beats the chat-cards topic).
+++4. **Coverage.** The sum is multiplied by `0.5 + 0.5 × (share of question words found)`. Then a title bonus: +10 if every title word is in the question, otherwise +4 × the share of title words found.
+++5. **Role.** Signed in, a topic the role cannot use (`canUseTopic`) keeps 60% of its score, so usable topics rank first but a much better unusable answer can still win (it then says "Your role can't use this. Try it as …").
+++6. **Decision.** Best score ≥ 6 → `topic`; related = up to 3 next topics scoring at least 40% of the winner (and at least 3). Otherwise `none` with up to 3 near misses (any score > 0). Small talk is checked first and only when the whole message is small talk ("hi", "thanks", "who are you", "help"), so "help me register a patient" is still answered from the guide.
+++
+++## Checks added
+++
+++Data checks (`scripts/check-data.ts`, section 6), all passing:
+++- every topic's exact title answers with that topic (78 titles);
+++- 12 everyday questions land on the right topic (the 10 in the design plus "How do I prescribe medicines?" and "where do I see the invoice");
+++- gibberish ("xqzzv blorf", "asdfgh qwerty", "what is the weather today") and an empty question return `none`;
+++- small talk kinds; "help me register a patient" is still a topic answer;
+++- signed-in ranking: "urgent notice" gives `urgent-notices` to a visitor but `urgent-notices-tasks` to the cleaner;
+++- related topics never repeat the answer and are at most 3;
+++- every suggested question (visitor and role lists) lands on its own topic; every demo person gets 1–4 suggestions they can use; 4 general suggestions before sign-in;
+++- the "Ask Halvo" topic exists under Getting started with resource "open".
+++
+++End-to-end (`e2e/halvo.spec.ts`, desktop, tablet and phone projects):
+++- start page, new browser: open Halvo, greeting + visitor suggestions, ask "how do I take vitals", see the numbered steps, "Pick a role to try this", "Read in the guide" → `/guide#record-vital-signs`; a gibberish question gets "I couldn't find that in the guide."; Start over clears it;
+++- signed in as the doctor Kehinde Oyelaran: ask about prescribing, press "Open this page", land on `/queue` with Halvo closed; reopen and the chat is still there; a "Related" chip shows that topic as the new answer;
+++- Esc closes and focus returns to the "Ask Halvo" button (and the question box has focus when it opens);
+++- Reset demo data (banner) clears the chat;
+++- phone: the chat fills the screen exactly, no sideways scroll (skipped on wider projects);
+++- the button does not overlap any role-picker button, checked after scrolling to the end of the start page.
+++
+++## Commands run
+++
+++- `npx tsx --tsconfig tsconfig.json scripts/check-data.ts`: all data checks passed, including the 12 new Halvo checks.
+++- `npx playwright test e2e/halvo.spec.ts` (after `npm run build`): first run 6 failures (a strict-mode clash between "Send" and a chip titled "...send an ambulance", and a question with no related topics). Fixed the test (`exact: true`, a question that has related topics): 16 passed, 2 skipped (the phone-only test on desktop and tablet).
+++- `E2E_PORT=3100 bash scripts/verify.sh`: exit 0. Lint clean, `tsc --noEmit` clean, data checks passed, production build OK, Playwright 167 passed, 4 skipped, 0 failed (3.0 min). "All checks passed."
+++- Screenshots of the chat on desktop (1280 × 800) and phone (412 × 860) were checked by eye with a temporary `next start -p 3114`, which was stopped afterwards. The user's dev server on port 3000 was left alone.
+++
+++## Decisions the design left open
+++
+++- **Clearing:** the chat clears on Reset demo data (and "Change hospital name", which rebuilds the data), on sign-out and when switching to a different person. Signing in from the start page (nobody → someone) keeps the chat, because a visitor may ask Halvo first and then pick a role. Detection is in the provider: it watches the session's person and the data's "seeded at" time, so no event wiring into the reset and sign-out code was needed.
+++- **Buttons follow the current person:** a reply stores only topic ids; "Open this page" / "Pick a role" / "Your role can't use this" are worked out when drawn, so they stay right after signing in.
+++- **Button label:** icon + "Ask Halvo" from the `lg` breakpoint (1024 px) up; icon only on phones and tablets, to cover less of the screen. `aria-label="Ask Halvo"` always.
+++- **Panel:** a modal Radix dialog (focus trap, Esc, focus return). 380 × 560 px (capped to the screen height) in the bottom-right from the `sm` breakpoint (640 px) up, full screen below. A light overlay; clicking outside closes it. The question box gets focus on open.
+++- **Topics with no page of their own** (href `/help`, such as the banner, reset and Ask Halvo topics) show only "Read in the guide", like the guide cards.
+++- **Same-page guide links:** a "Read in the guide" link while already on `/help` fires a `hashchange` so the guide opens the topic.
+++- **Long answers** scroll so the start of Halvo's reply is in view, not its end.
+++- **Typing pause** 400 ms; skipped when the device asks for reduced motion.
+++- **Not covering other screens:** pages got 6 rem bottom padding and the cafeteria's sticky order bar moved up; the full e2e suite (including responsive and messaging "Send") passes with the button in place.
+++- **"Cover"** is not a synonym for HMO (it collided with "On-call cover"); "approval" is not a synonym for pre-authorisation (it collided with leave approval).
++diff --git a/PROGRESS.md b/PROGRESS.md
++index 3cb0286..f84c731 100644
++--- a/PROGRESS.md
+++++ b/PROGRESS.md
++@@ -721,8 +721,18 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
++ - **Nursing handovers:** the Matron and nurses can now pick a patient in the Nursing group (nursing works across wards, so it offers inpatients on every ward at that hospital).
++ - **Guide links:** "See a patient", "Order lab tests" and "Pharmacy stock" now show only to roles that can open the page they link to. Cleaners and porters get their own urgent-notice topic that links to My tasks.
++ - **Urgent notice:** Comfort Ayodele, Grace Eze and Sunday Ojo (people on the role picker) still see the red oxygen bar. Admins who were not sent a department's urgent notice no longer get a "Got it" button.
++ - **Badges:** the unread numbers in the menu now follow the facility switcher. A chat opened from a link is marked read, and shows its name.
++ - **Handovers without a patient** are hidden from non-clinical staff, like patient handovers.
++ - **How to use before sign-in:** a "How to use" link on the start page opens `/guide`, with every topic, search and "Pick a role to try this". Signed-in people are sent to `/help`.
++ - **Contents list:** the guide has a "Contents" column on wide screens (a "Jump to a topic" button on phones and tablets). Areas start collapsed; the area you are reading is highlighted; searching opens areas with matches.
++ - **Try it:** open the start page in a new browser and press **How to use**.
+++
+++## Halvo assistant
+++
+++- **Ask Halvo:** a round chat button sits in the bottom-right corner of every page (the start page, the public guide and every page inside the app, but not print pages). On computers it says "Ask Halvo"; on phones and tablets it shows only the chat icon.
+++- Press it and a chat opens: a panel in the corner on tablets and computers, the whole screen on phones. Type a question in your own words, for example "how do I take vitals" or "submit a claim to the HMO", or press one of the suggested questions. Signed in, the suggestions fit your role.
+++- Halvo answers **only from the How to use guide**. It runs in the browser, needs no internet service or key, costs nothing and cannot make things up. Each answer shows the topic's steps, who to try it as, an **Open this page** button (or **Pick a role to try this** before sign-in, or who to switch to if your role cannot use it), **Read in the guide**, and up to 3 **Related** topics you can tap.
+++- If nothing in the guide fits, Halvo says "I couldn't find that in the guide." and offers the closest topics and a link to the whole guide. It also answers hello, thanks, "who are you" and "help".
+++- The chat stays while you move between pages. It is kept in memory only (nothing saved) and is cleared by **Start over**, **Reset demo data**, signing out or switching to another person.
+++- New guide topic **Ask Halvo** under Getting started.
+++- **Try it:** open the start page in a new browser, press the chat button and ask "how do I register a patient". Then pick the doctor "Kehinde Oyelaran", ask "how do I prescribe medicines" and press **Open this page**.
++diff --git a/app/guide/page.tsx b/app/guide/page.tsx
++index 6d0aebc..1bc9e87 100644
++--- a/app/guide/page.tsx
+++++ b/app/guide/page.tsx
++@@ -32,17 +32,17 @@ export default function GuidePage() {
++         <Link href="/" className="flex items-center gap-2 rounded-lg">
++           <BrandMark className="size-8" />
++           <span className="text-lg font-bold tracking-tight text-foreground">Halvo HMS</span>
++         </Link>
++         <Link href="/" className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-primary hover:bg-muted">
++           <ArrowLeft aria-hidden className="size-4" /> Back to start
++         </Link>
++       </header>
++-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">
+++      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-8 pb-24 md:px-8">
++         <Suspense fallback={<Skeleton className="h-96 rounded-2xl" aria-busy="true" aria-label="Loading the guide" />}>
++           <BrowserOnly>
++             <GuideBody />
++           </BrowserOnly>
++         </Suspense>
++       </main>
++     </div>
++   );
++diff --git a/app/layout.tsx b/app/layout.tsx
++index 2861249..49924fb 100644
++--- a/app/layout.tsx
+++++ b/app/layout.tsx
++@@ -1,11 +1,12 @@
++ import type { Metadata } from "next";
++ import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
++ import { DemoBanner } from "@/components/organisms/demo-banner";
+++import { Halvo } from "@/components/organisms/halvo/halvo";
++ import { TooltipProvider } from "@/components/ui/tooltip";
++ import "./globals.css";
++ 
++ // Plus Jakarta Sans for the interface, Geist Mono for codes (MRN, ICD-10, LOINC)
++ const sans = Plus_Jakarta_Sans({ variable: "--font-app-sans", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
++ const mono = Geist_Mono({ variable: "--font-app-mono", subsets: ["latin"], weight: ["400", "500"] });
++ 
++ export const metadata: Metadata = {
++@@ -16,13 +17,15 @@ export const metadata: Metadata = {
++ export default function RootLayout({ children }: LayoutProps<"/">) {
++   return (
++     <html lang="en-NG" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
++       {/* Fixed-height page: the banner stays on top, the area below scrolls */}
++       <body className="flex h-svh flex-col print:block print:h-auto">
++         <TooltipProvider delayDuration={300}>
++           <DemoBanner />
++           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">{children}</div>
+++          {/* The "Ask Halvo" guide assistant, fixed in the bottom-right corner of every page */}
+++          <Halvo />
++         </TooltipProvider>
++       </body>
++     </html>
++   );
++ }
++diff --git a/components/organisms/cafeteria/till-panel.tsx b/components/organisms/cafeteria/till-panel.tsx
++index d9f8495..eb2d6d0 100644
++--- a/components/organisms/cafeteria/till-panel.tsx
+++++ b/components/organisms/cafeteria/till-panel.tsx
++@@ -200,19 +200,19 @@ export function TillPanel({ desk }: { desk: CafeteriaDesk }) {
++             <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" /> {done}
++           </p>
++         )}
++         <Button onClick={submit} disabled={lines.length === 0} size="lg">
++           {payment === "patient-bill" ? "Add to hospital bill" : "Record sale"}
++         </Button>
++       </Card>
++ 
++-      {/* On phones and tablets the order sits below the menu, so keep the total in view */}
+++      {/* On phones and tablets the order sits below the menu, so keep the total in view (above the Ask Halvo button) */}
++       {lines.length > 0 && (
++-        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg lg:hidden">
+++        <div className="sticky bottom-20 z-10 flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg lg:hidden">
++           <span className="text-sm">
++             {lines.reduce((t, l) => t + l.quantity, 0)} item{lines.reduce((t, l) => t + l.quantity, 0) === 1 ? "" : "s"} · <span className="font-semibold tabular-nums">{formatNaira(total)}</span>
++           </span>
++           <Button size="sm" onClick={() => document.getElementById("till-order")?.scrollIntoView({ behavior: "smooth" })}>
++             Go to order
++           </Button>
++         </div>
++       )}
++diff --git a/components/organisms/halvo/halvo-avatar.tsx b/components/organisms/halvo/halvo-avatar.tsx
++new file mode 100644
++index 0000000..2714404
++--- /dev/null
+++++ b/components/organisms/halvo/halvo-avatar.tsx
++@@ -0,0 +1,10 @@
+++import { BrandMark } from "@/components/atoms/brand-mark";
+++
+++/** Halvo's round picture beside its messages: the Halvo HMS logo. Decoration only. */
+++export function HalvoAvatar() {
+++  return (
+++    <span aria-hidden data-testid="halvo-avatar" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card ring-1 ring-border">
+++      <BrandMark className="size-5" />
+++    </span>
+++  );
+++}
++diff --git a/components/organisms/halvo/halvo-button.tsx b/components/organisms/halvo/halvo-button.tsx
++new file mode 100644
++index 0000000..0b0fc12
++--- /dev/null
+++++ b/components/organisms/halvo/halvo-button.tsx
++@@ -0,0 +1,28 @@
+++"use client";
+++
+++import type { ComponentProps } from "react";
+++import { MessageCircleQuestion } from "lucide-react";
+++import { cn } from "@/lib/utils/cn";
+++
+++/**
+++ * The round "Ask Halvo" button fixed in the bottom-right corner.
+++ * Icon and name on wide screens, icon only on phones and tablets so it covers less.
+++ * It is used as the dialog's trigger, so focus comes back here when the chat closes.
+++ */
+++export function HalvoButton({ className, ...props }: ComponentProps<"button">) {
+++  return (
+++    <button
+++      type="button"
+++      aria-label="Ask Halvo"
+++      {...props}
+++      className={cn(
+++        "fixed right-4 bottom-4 z-40 inline-flex size-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-lg ring-1 ring-black/5 transition-colors outline-none",
+++        "hover:bg-primary-strong focus-visible:ring-4 focus-visible:ring-ring/50 lg:w-auto lg:px-5 print:hidden",
+++        className,
+++      )}
+++    >
+++      <MessageCircleQuestion aria-hidden className="size-5 shrink-0" />
+++      <span className="hidden lg:inline">Ask Halvo</span>
+++    </button>
+++  );
+++}
++diff --git a/components/organisms/halvo/halvo-links.tsx b/components/organisms/halvo/halvo-links.tsx
++new file mode 100644
++index 0000000..4dddef3
++--- /dev/null
+++++ b/components/organisms/halvo/halvo-links.tsx
++@@ -0,0 +1,69 @@
+++"use client";
+++
+++import Link from "next/link";
+++import type { ComponentProps } from "react";
+++import { usePathname } from "next/navigation";
+++import { findTopic, suggestionsFor } from "@/lib/help/assistant";
+++import { cn } from "@/lib/utils/cn";
+++import { useHalvo } from "./halvo-provider";
+++
+++/** The guide page to link to: /help when signed in, the public /guide before. */
+++export function guideHref(signedIn: boolean, topicId?: string): string {
+++  return `${signedIn ? "/help" : "/guide"}${topicId ? `#${topicId}` : ""}`;
+++}
+++
+++/**
+++ * A link inside the chat. It closes Halvo (the chat is kept) and moves to the page.
+++ * The guide listens for "hashchange" to open a topic, which a link on the same page
+++ * does not fire, so we send one ourselves.
+++ */
+++export function ChatLink({ href, onClick, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
+++  const { setOpen } = useHalvo();
+++  const pathname = usePathname();
+++  return (
+++    <Link
+++      {...rest}
+++      href={href}
+++      onClick={(event) => {
+++        onClick?.(event);
+++        setOpen(false);
+++        if (href.split("#")[0] === pathname) window.setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0);
+++      }}
+++    />
+++  );
+++}
+++
+++const chip = "rounded-full border bg-card px-3 py-1.5 text-left text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+++
+++/** Tappable topic titles ("Related" and near misses). Tapping one shows that topic. */
+++export function TopicChips({ label, groupName, ids }: { label: string; groupName: string; ids: string[] }) {
+++  const { showTopic } = useHalvo();
+++  const topics = ids.map(findTopic).filter((t) => !!t);
+++  if (topics.length === 0) return null;
+++  return (
+++    <div role="group" aria-label={groupName} className="mt-3">
+++      <p aria-hidden className="mb-1.5 text-xs font-semibold text-muted-foreground">{label}</p>
+++      <div className="flex flex-wrap gap-1.5">
+++        {topics.map((t) => (
+++          <button key={t.id} type="button" className={chip} onClick={() => showTopic(t.id)}>
+++            {t.title}
+++          </button>
+++        ))}
+++      </div>
+++    </div>
+++  );
+++}
+++
+++/** Suggested questions as buttons: fitted to the role when signed in. Pressing one asks it. */
+++export function SuggestedQuestions({ className }: { className?: string }) {
+++  const { ask, user } = useHalvo();
+++  return (
+++    <div className={cn("flex flex-wrap gap-1.5", className)}>
+++      {suggestionsFor(user).map((s) => (
+++        <button key={s.question} type="button" className={chip} onClick={() => ask(s.question)}>
+++          {s.question}
+++        </button>
+++      ))}
+++    </div>
+++  );
+++}
++diff --git a/components/organisms/halvo/halvo-panel.tsx b/components/organisms/halvo/halvo-panel.tsx
++new file mode 100644
++index 0000000..c8e9ac3
++--- /dev/null
+++++ b/components/organisms/halvo/halvo-panel.tsx
++@@ -0,0 +1,137 @@
+++"use client";
+++
+++import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+++import { Dialog as DialogPrimitive } from "radix-ui";
+++import { RotateCcw, Send, XIcon } from "lucide-react";
+++import { Button } from "@/components/ui/button";
+++import { DialogClose, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
+++import { Input } from "@/components/ui/input";
+++import { cn } from "@/lib/utils/cn";
+++import { HalvoAvatar } from "./halvo-avatar";
+++import { SuggestedQuestions } from "./halvo-links";
+++import { useHalvo } from "./halvo-provider";
+++import { HalvoReply } from "./halvo-reply";
+++
+++/** One chat row: Halvo on the left with its avatar, the person on the right (like staff chat). */
+++function Bubble({ from, line, children }: { from: "you" | "halvo"; line?: number; children: ReactNode }) {
+++  const mine = from === "you";
+++  return (
+++    <li data-line={line} className={cn("flex gap-2", mine ? "justify-end" : "justify-start")}>
+++      {!mine && <HalvoAvatar />}
+++      <div className={cn("min-w-0 rounded-2xl px-3.5 py-2 text-sm break-words", mine ? "max-w-[85%] bg-primary text-primary-foreground" : "max-w-[90%] bg-muted text-foreground")}>
+++        {/* Screen readers hear who is speaking; the look already shows it */}
+++        <span className="sr-only">{mine ? "You said: " : "Halvo said: "}</span>
+++        {children}
+++      </div>
+++    </li>
+++  );
+++}
+++
+++/**
+++ * The chat window. A dialog, so Esc closes it, focus stays inside while it is
+++ * open and goes back to the "Ask Halvo" button after. Full screen on phones,
+++ * a 380 by 560 panel in the corner on tablets and computers.
+++ */
+++export function HalvoPanel() {
+++  const { lines, typing, ask, startOver } = useHalvo();
+++  const [text, setText] = useState("");
+++  const inputRef = useRef<HTMLInputElement>(null);
+++  const endRef = useRef<HTMLLIElement>(null);
+++  const logRef = useRef<HTMLOListElement>(null);
+++
+++  // Keep the newest message in view. A long answer from Halvo is shown from its first line.
+++  useEffect(() => {
+++    const last = lines.at(-1);
+++    if (!typing && last?.from === "halvo") logRef.current?.querySelector(`[data-line="${last.id}"]`)?.scrollIntoView({ block: "start" });
+++    else endRef.current?.scrollIntoView({ block: "end" });
+++  }, [lines, typing]);
+++
+++  function submit(event: FormEvent) {
+++    event.preventDefault();
+++    if (!text.trim()) return;
+++    ask(text);
+++    setText("");
+++  }
+++
+++  return (
+++    <DialogPortal>
+++      <DialogOverlay className="bg-black/10 supports-backdrop-filter:backdrop-blur-none" />
+++      <DialogPrimitive.Content
+++        className={cn(
+++          "fixed inset-0 z-50 flex flex-col bg-popover text-popover-foreground outline-none",
+++          "sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(560px,calc(100svh-2rem))] sm:w-[380px] sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-foreground/10",
+++          "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none",
+++        )}
+++        // Start in the question box rather than on the first header button
+++        onOpenAutoFocus={(event) => {
+++          event.preventDefault();
+++          inputRef.current?.focus();
+++        }}
+++      >
+++        <header className="flex items-center gap-2.5 border-b px-4 py-3">
+++          <HalvoAvatar />
+++          <div className="min-w-0 flex-1">
+++            <DialogTitle className="text-base font-semibold">Halvo</DialogTitle>
+++            <DialogDescription className="text-xs">Your guide to the demo</DialogDescription>
+++          </div>
+++          <Button variant="ghost" size="sm" onClick={startOver} disabled={lines.length === 0}>
+++            <RotateCcw aria-hidden /> Start over
+++          </Button>
+++          <DialogClose asChild>
+++            <Button variant="ghost" size="icon" aria-label="Close">
+++              <XIcon aria-hidden />
+++            </Button>
+++          </DialogClose>
+++        </header>
+++
+++        <ol ref={logRef} role="log" aria-live="polite" aria-label="Conversation with Halvo" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
+++          <Bubble from="halvo">
+++            <p>Hi, I&apos;m Halvo. Ask me how to do anything in the demo.</p>
+++            <SuggestedQuestions className="mt-2" />
+++          </Bubble>
+++          {lines.map((line) =>
+++            line.from === "you" ? (
+++              <Bubble key={line.id} line={line.id} from="you">
+++                <p className="whitespace-pre-wrap">{line.text}</p>
+++              </Bubble>
+++            ) : (
+++              <Bubble key={line.id} line={line.id} from="halvo">
+++                <HalvoReply reply={line.reply} />
+++              </Bubble>
+++            ),
+++          )}
+++          {typing && (
+++            <li className="flex items-center gap-2 text-xs text-muted-foreground">
+++              <HalvoAvatar />
+++              <span>Halvo is typing</span>
+++              <span aria-hidden className="flex gap-0.5">
+++                {[0, 150, 300].map((delay) => (
+++                  <span key={delay} className="size-1.5 rounded-full bg-muted-foreground/60 motion-safe:animate-bounce" style={{ animationDelay: `${delay}ms` }} />
+++                ))}
+++              </span>
+++            </li>
+++          )}
+++          <li ref={endRef} aria-hidden className="h-0" />
+++        </ol>
+++
+++        <form onSubmit={submit} className="flex items-center gap-2 border-t p-3">
+++          <label htmlFor="halvo-question" className="sr-only">
+++            Ask Halvo a question
+++          </label>
+++          <Input
+++            ref={inputRef}
+++            id="halvo-question"
+++            value={text}
+++            onChange={(e) => setText(e.target.value)}
+++            placeholder="Ask how to do something"
+++            autoComplete="off"
+++            maxLength={200}
+++          />
+++          <Button type="submit" disabled={!text.trim()}>
+++            <Send aria-hidden /> Send
+++          </Button>
+++        </form>
+++      </DialogPrimitive.Content>
+++    </DialogPortal>
+++  );
+++}
++diff --git a/components/organisms/halvo/halvo-provider.tsx b/components/organisms/halvo/halvo-provider.tsx
++new file mode 100644
++index 0000000..2bee052
++--- /dev/null
+++++ b/components/organisms/halvo/halvo-provider.tsx
++@@ -0,0 +1,115 @@
+++"use client";
+++
+++import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
+++import { getDemoDataCreatedAt } from "@/lib/data";
+++import { answerQuestion, answerTopic, findTopic, type HalvoReply } from "@/lib/help/assistant";
+++import { useData, useSession } from "@/lib/hooks/use-data";
+++import type { Practitioner } from "@/lib/types";
+++
+++/** One line in the chat: something the person asked, or Halvo's answer. */
+++export type ChatLine = { id: number; from: "you"; text: string } | { id: number; from: "halvo"; reply: HalvoReply };
+++
+++interface HalvoState {
+++  open: boolean;
+++  setOpen: (open: boolean) => void;
+++  lines: ChatLine[];
+++  /** True for a moment after a question, while "Halvo is typing" shows */
+++  typing: boolean;
+++  /** The signed-in person, or null before sign-in */
+++  user: Practitioner | null;
+++  ask: (question: string) => void;
+++  /** Show one topic as Halvo's answer (a "Related" chip or a near miss) */
+++  showTopic: (topicId: string) => void;
+++  startOver: () => void;
+++}
+++
+++const HalvoContext = createContext<HalvoState | null>(null);
+++
+++export function useHalvo(): HalvoState {
+++  const state = use(HalvoContext);
+++  if (!state) throw new Error("useHalvo must be used inside <HalvoProvider>");
+++  return state;
+++}
+++
+++/** How long "Halvo is typing" shows. None for people who asked their device for less motion. */
+++function typingDelay(): number {
+++  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 400;
+++}
+++
+++/**
+++ * Holds Halvo's conversation. It sits in the root layout, so it survives moving
+++ * between pages. It lives in memory only (nothing saved), and is cleared when
+++ * the person signs out or switches person, or the demo data is reset.
+++ */
+++export function HalvoProvider({ children }: { children: ReactNode }) {
+++  const { user } = useSession();
+++  // Changes whenever the demo data is reset or rebuilt for a new hospital name
+++  const { data: seededAt = null } = useData(() => getDemoDataCreatedAt());
+++  const [open, setOpen] = useState(false);
+++  const [lines, setLines] = useState<ChatLine[]>([]);
+++  const [typing, setTyping] = useState(false);
+++  const nextId = useRef(1);
+++  const timer = useRef<number | undefined>(undefined);
+++
+++  // Clear the chat after a reset, a sign-out or a switch to another person.
+++  // (Signing in from the start page keeps it: the visitor may have asked first.)
+++  // This compares with the last values seen, during render, which React allows for "reset state when X changes".
+++  const userId = user?.id ?? null;
+++  const [seen, setSeen] = useState({ seededAt, userId });
+++  const [clears, setClears] = useState(0);
+++  if (seen.seededAt !== seededAt || seen.userId !== userId) {
+++    setSeen({ seededAt, userId });
+++    if (seen.seededAt !== seededAt || seen.userId !== null) {
+++      setLines([]);
+++      setTyping(false);
+++      setClears((n) => n + 1);
+++    }
+++  }
+++
+++  // Never let a pending reply land after the chat was cleared, or after Halvo is removed
+++  useEffect(() => () => window.clearTimeout(timer.current), [clears]);
+++
+++  function add(line: { from: "you"; text: string } | { from: "halvo"; reply: HalvoReply }) {
+++    const id = nextId.current++;
+++    setLines((all) => [...all, { ...line, id }]);
+++  }
+++
+++  /** Show the person's words at once, then Halvo's reply after the typing pause. */
+++  function exchange(text: string, reply: HalvoReply) {
+++    add({ from: "you", text });
+++    window.clearTimeout(timer.current);
+++    const delay = typingDelay();
+++    if (delay === 0) {
+++      add({ from: "halvo", reply });
+++      return;
+++    }
+++    setTyping(true);
+++    timer.current = window.setTimeout(() => {
+++      setTyping(false);
+++      add({ from: "halvo", reply });
+++    }, delay);
+++  }
+++
+++  const state: HalvoState = {
+++    open,
+++    setOpen,
+++    lines,
+++    typing,
+++    user,
+++    ask(question) {
+++      const text = question.trim();
+++      if (text) exchange(text, answerQuestion(text, user));
+++    },
+++    showTopic(topicId) {
+++      const topic = findTopic(topicId);
+++      if (topic) exchange(topic.title, answerTopic(topicId, user));
+++    },
+++    startOver() {
+++      window.clearTimeout(timer.current);
+++      setTyping(false);
+++      setLines([]);
+++    },
+++  };
+++
+++  return <HalvoContext value={state}>{children}</HalvoContext>;
+++}
++diff --git a/components/organisms/halvo/halvo-reply.tsx b/components/organisms/halvo/halvo-reply.tsx
++new file mode 100644
++index 0000000..4d17dc8
++--- /dev/null
+++++ b/components/organisms/halvo/halvo-reply.tsx
++@@ -0,0 +1,106 @@
+++"use client";
+++
+++import { ArrowRight, BookOpen, Users } from "lucide-react";
+++import { canUseTopic } from "@/lib/help/access";
+++import { findTopic, type HalvoReply as Reply } from "@/lib/help/assistant";
+++import type { HelpTopic } from "@/lib/help/types";
+++import { Button } from "@/components/ui/button";
+++import { ChatLink, guideHref, SuggestedQuestions, TopicChips } from "./halvo-links";
+++import { useHalvo } from "./halvo-provider";
+++
+++/** The "Open this page" button, or what to do instead when it cannot be used. */
+++function OpenAction({ topic }: { topic: HelpTopic }) {
+++  const { user } = useHalvo();
+++  // Topics about the guide itself (or the demo banner) have no page of their own
+++  if (topic.href === "/help") return null;
+++  if (!user) {
+++    return (
+++      <Button asChild size="sm">
+++        <ChatLink href="/">
+++          Pick a role to try this <ArrowRight aria-hidden />
+++        </ChatLink>
+++      </Button>
+++    );
+++  }
+++  if (canUseTopic(user, topic)) {
+++    return (
+++      <Button asChild size="sm">
+++        <ChatLink href={topic.href}>
+++          Open this page <ArrowRight aria-hidden />
+++        </ChatLink>
+++      </Button>
+++    );
+++  }
+++  const who = topic.tryAs.join("; ");
+++  return <p className="w-full text-xs text-muted-foreground">{who ? `Your role can't use this. Try it as ${who}.` : "Your role can't use this. Switch to a role that can."}</p>;
+++}
+++
+++/** A guide topic as Halvo's answer: title, summary, numbered steps, who to try it as, and links. */
+++function TopicAnswer({ topic, relatedIds }: { topic: HelpTopic; relatedIds: string[] }) {
+++  const { user } = useHalvo();
+++  return (
+++    <div>
+++      <p className="font-semibold">{topic.title}</p>
+++      <p className="mt-1 text-muted-foreground">{topic.summary}</p>
+++      <ol className="mt-2 list-decimal space-y-1.5 pl-5 marker:font-medium marker:text-muted-foreground">
+++        {topic.steps.map((step) => (
+++          <li key={step} className="pl-0.5 break-words">
+++            {step}
+++          </li>
+++        ))}
+++      </ol>
+++      {topic.tryAs.length > 0 && (
+++        <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+++          <Users aria-hidden className="mt-0.5 size-3.5 shrink-0 text-primary" />
+++          <span>
+++            <span className="font-medium text-foreground">Try it as: </span>
+++            {topic.tryAs.join("; ")}
+++          </span>
+++        </p>
+++      )}
+++      <div className="mt-3 flex flex-wrap items-center gap-2">
+++        <OpenAction topic={topic} />
+++        <Button asChild size="sm" variant="outline">
+++          <ChatLink href={guideHref(!!user, topic.id)}>
+++            <BookOpen aria-hidden /> Read in the guide
+++          </ChatLink>
+++        </Button>
+++      </div>
+++      <TopicChips label="Related:" groupName="Related topics" ids={relatedIds} />
+++    </div>
+++  );
+++}
+++
+++const SMALL_TALK_TEXT = {
+++  greeting: "Hello! Ask me how to do anything in the demo. For example:",
+++  thanks: "You're welcome. Ask me anything else about the demo whenever you like.",
+++  about: "I'm Halvo, the guide to this demo. I answer from the How to use guide: the steps for a job, who to try it as, and a link to the page. I can't see patients or other demo data. Try one of these:",
+++  help: "Tell me what you want to do, in your own words. For example:",
+++} as const;
+++
+++/** Halvo's side of the chat, worked out from the reply object. */
+++export function HalvoReply({ reply }: { reply: Reply }) {
+++  const { user } = useHalvo();
+++  if (reply.kind === "smalltalk") {
+++    return (
+++      <div>
+++        <p>{SMALL_TALK_TEXT[reply.talk]}</p>
+++        {reply.talk !== "thanks" && <SuggestedQuestions className="mt-2" />}
+++      </div>
+++    );
+++  }
+++  if (reply.kind === "topic") {
+++    const topic = findTopic(reply.topicId);
+++    if (topic) return <TopicAnswer topic={topic} relatedIds={reply.relatedIds} />;
+++  }
+++  const nearIds = reply.kind === "none" ? reply.nearIds : [];
+++  return (
+++    <div>
+++      <p>I couldn&apos;t find that in the guide. Try other words, such as the name of a button or a page.</p>
+++      <TopicChips label="These might help:" groupName="Topics that might help" ids={nearIds} />
+++      <ChatLink href={guideHref(!!user)} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline">
+++        <BookOpen aria-hidden className="size-3.5" /> Browse the full guide
+++      </ChatLink>
+++    </div>
+++  );
+++}
++diff --git a/components/organisms/halvo/halvo.tsx b/components/organisms/halvo/halvo.tsx
++new file mode 100644
++index 0000000..5c57712
++--- /dev/null
+++++ b/components/organisms/halvo/halvo.tsx
++@@ -0,0 +1,46 @@
+++"use client";
+++
+++import { Suspense } from "react";
+++import { usePathname } from "next/navigation";
+++import { BrowserOnly } from "@/components/atoms/browser-only";
+++import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+++import { HalvoButton } from "./halvo-button";
+++import { HalvoPanel } from "./halvo-panel";
+++import { HalvoProvider, useHalvo } from "./halvo-provider";
+++
+++/** The button and the chat, tied together as one dialog. */
+++function HalvoChat() {
+++  const { open, setOpen } = useHalvo();
+++  return (
+++    <Dialog open={open} onOpenChange={setOpen}>
+++      <DialogTrigger asChild>
+++        <HalvoButton />
+++      </DialogTrigger>
+++      <HalvoPanel />
+++    </Dialog>
+++  );
+++}
+++
+++/** Print pages (app/print) are for paper, so Halvo stays away from them. */
+++function HalvoOutsidePrint() {
+++  const pathname = usePathname();
+++  if (pathname.startsWith("/print")) return null;
+++  return <HalvoChat />;
+++}
+++
+++/**
+++ * Halvo, the guide assistant, for every page. Mounted once in the root layout,
+++ * so the chat carries on while you move between pages. It reads who is signed
+++ * in from the demo data, which lives in the browser, hence <BrowserOnly>.
+++ */
+++export function Halvo() {
+++  return (
+++    <Suspense fallback={null}>
+++      <BrowserOnly>
+++        <HalvoProvider>
+++          <HalvoOutsidePrint />
+++        </HalvoProvider>
+++      </BrowserOnly>
+++    </Suspense>
+++  );
+++}
++diff --git a/components/templates/app-shell.tsx b/components/templates/app-shell.tsx
++index 800deeb..bd19f04 100644
++--- a/components/templates/app-shell.tsx
+++++ b/components/templates/app-shell.tsx
++@@ -44,17 +44,17 @@ export function AppShell({ children }: { children: ReactNode }) {
++   const openReset = () => setResetOpen(true);
++   return (
++     <ConfirmProvider>
++     <div className="flex min-h-0 flex-1">
++       <Sidebar user={user} scope={session.activeFacility} open={menuOpen} onOpenChange={setMenuOpen} onReset={openReset} />
++       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
++         <UrgentBar />
++         <TopBar user={user} session={session} onMenu={() => setMenuOpen(true)} onSearch={() => setSearchOpen(true)} onReset={openReset} />
++-        <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-10 md:px-8">
+++        <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-24 md:px-8">
++           {children}
++         </main>
++       </div>
++       <CommandPalette who={user} open={searchOpen} onOpenChange={setSearchOpen} onReset={openReset} />
++       <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
++     </div>
++     </ConfirmProvider>
++   );
++diff --git a/components/templates/start-layout.tsx b/components/templates/start-layout.tsx
++index c66773d..e1b3cdd 100644
++--- a/components/templates/start-layout.tsx
+++++ b/components/templates/start-layout.tsx
++@@ -13,16 +13,16 @@ export function StartLayout({ children }: { children: ReactNode }) {
++           <span className="text-xl font-bold tracking-tight text-foreground">Halvo HMS</span>
++         </Link>
++         {/* Always visible, even on a brand-new browser, so the guide can be read before picking a role */}
++         <Link href="/guide" className="absolute right-4 top-12 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-primary hover:bg-muted md:right-8">
++           <CircleHelp aria-hidden className="size-4" /> How to use
++         </Link>
++       </header>
++       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12 md:py-16">{children}</main>
++-      <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-8 text-xs text-muted-foreground">
+++      <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-24 text-xs text-muted-foreground">
++         <span>Halvo HMS, hospital management system</span>
++         <span>Demo with made-up patients and staff</span>
++         <span>Data stays in this browser</span>
++       </footer>
++     </div>
++   );
++ }
++diff --git a/e2e/halvo.spec.ts b/e2e/halvo.spec.ts
++new file mode 100644
++index 0000000..664d286
++--- /dev/null
+++++ b/e2e/halvo.spec.ts
++@@ -0,0 +1,129 @@
+++/**
+++ * Halvo, the guide assistant in the bottom-right corner: it answers from the
+++ * guide before and after sign-in, opens pages, keeps its chat between pages,
+++ * closes with Esc, fills a phone screen, and never covers the role picker.
+++ */
+++import { expect, type Locator, type Page, test } from "@playwright/test";
+++import { expectNoSidewaysScroll, signInAs } from "./helpers";
+++
+++/** On a brand-new browser the start page first asks for the hospital name; fill it in. */
+++async function startPage(page: Page): Promise<void> {
+++  await page.goto("/");
+++  const firstVisit = page.getByRole("button", { name: "Use Halvo Hospital" });
+++  await expect(firstVisit.or(page.getByRole("button", { name: /Grace Eze/ }).first())).toBeVisible();
+++  if (await firstVisit.isVisible()) {
+++    await page.locator("#visitor-email").fill("e2e@example.com");
+++    await firstVisit.click();
+++  }
+++  await expect(page.getByRole("button", { name: /Grace Eze/ }).first()).toBeVisible();
+++}
+++
+++async function openHalvo(page: Page): Promise<Locator> {
+++  await page.getByRole("button", { name: "Ask Halvo" }).click();
+++  const chat = page.getByRole("dialog", { name: "Halvo" });
+++  await expect(chat).toBeVisible();
+++  return chat;
+++}
+++
+++async function ask(chat: Locator, question: string): Promise<void> {
+++  await chat.getByLabel("Ask Halvo a question").fill(question);
+++  await chat.getByRole("button", { name: "Send", exact: true }).click();
+++}
+++
+++test("before sign-in, Halvo answers with the steps and offers to pick a role", async ({ page }) => {
+++  await startPage(page);
+++  const chat = await openHalvo(page);
+++  await expect(chat).toContainText("Hi, I'm Halvo");
+++  // General suggestions before sign-in
+++  await expect(chat.getByRole("button", { name: "How do I pick a role?" })).toBeVisible();
+++
+++  await ask(chat, "how do I take vitals");
+++  const log = chat.getByRole("log");
+++  await expect(log).toContainText("Record vital signs");
+++  await expect(log.locator("ol li").first()).toBeVisible();
+++  await expect(chat.getByRole("link", { name: /Pick a role to try this/ })).toBeVisible();
+++  await expect(chat.getByRole("link", { name: /Read in the guide/ })).toHaveAttribute("href", "/guide#record-vital-signs");
+++
+++  // Something the guide does not cover
+++  await ask(chat, "xqzzv blorf");
+++  await expect(log).toContainText("I couldn't find that in the guide.");
+++
+++  // Start over clears the chat but keeps the greeting
+++  await chat.getByRole("button", { name: "Start over" }).click();
+++  await expect(log).not.toContainText("Record vital signs");
+++  await expect(log).toContainText("Hi, I'm Halvo");
+++});
+++
+++test("signed in as a doctor, Open this page goes there and the chat is kept", async ({ page }) => {
+++  await signInAs(page, "Kehinde Oyelaran");
+++  const chat = await openHalvo(page);
+++  await ask(chat, "How do I prescribe medicines?");
+++  await expect(chat.getByRole("log")).toContainText("Prescribe medicines");
+++  await chat.getByRole("link", { name: /Open this page/ }).click();
+++  await expect(page).toHaveURL(/\/queue/);
+++  await expect(page.getByRole("dialog", { name: "Halvo" })).toBeHidden();
+++
+++  // The conversation survives moving to another page
+++  const again = await openHalvo(page);
+++  await expect(again.getByRole("log")).toContainText("Prescribe medicines");
+++
+++  // A related topic shows as a new answer
+++  await ask(again, "dispense a drug");
+++  await expect(again.getByRole("log")).toContainText("Dispense a prescription");
+++  const related = again.getByRole("group", { name: "Related topics" }).last().getByRole("button").first();
+++  const title = (await related.innerText()).trim();
+++  await related.click();
+++  await expect(again.getByRole("log").locator("p.font-semibold").last()).toHaveText(title);
+++});
+++
+++test("Esc closes Halvo and focus goes back to the button", async ({ page }) => {
+++  await startPage(page);
+++  const button = page.getByRole("button", { name: "Ask Halvo" });
+++  const chat = await openHalvo(page);
+++  await expect(chat.getByLabel("Ask Halvo a question")).toBeFocused();
+++  await page.keyboard.press("Escape");
+++  await expect(chat).toBeHidden();
+++  await expect(button).toBeFocused();
+++});
+++
+++test("reset demo data clears the chat", async ({ page }) => {
+++  await signInAs(page, "Grace Eze");
+++  let chat = await openHalvo(page);
+++  await ask(chat, "post a handover");
+++  await expect(chat.getByRole("log")).toContainText("Handovers and shift-swap cards");
+++  await page.keyboard.press("Escape");
+++  await page.getByRole("region", { name: "Demo notice" }).getByRole("button", { name: "Reset demo data" }).click();
+++  await page.getByRole("button", { name: "Yes, reset" }).click();
+++  await expect(page.getByText("Demo data reset.")).toBeVisible();
+++  chat = await openHalvo(page);
+++  await expect(chat.getByRole("log")).not.toContainText("Handovers and shift-swap cards");
+++});
+++
+++test("on a phone Halvo fills the screen without sideways scrolling", async ({ page }) => {
+++  test.skip((page.viewportSize()?.width ?? 0) >= 640, "the full-screen sheet is for phones");
+++  await startPage(page);
+++  const chat = await openHalvo(page);
+++  await ask(chat, "submit a claim to the HMO");
+++  await expect(chat.getByRole("log")).toContainText("Create and submit a claim");
+++  const box = (await chat.boundingBox())!;
+++  const view = page.viewportSize()!;
+++  expect(Math.round(box.width)).toBe(view.width);
+++  expect(Math.round(box.height)).toBe(view.height);
+++  await expectNoSidewaysScroll(page);
+++});
+++
+++test("the Halvo button does not cover the role picker's buttons", async ({ page }) => {
+++  await startPage(page);
+++  const halvo = (await page.getByRole("button", { name: "Ask Halvo" }).boundingBox())!;
+++  const view = page.viewportSize()!;
+++  const people = page.getByRole("main").getByRole("button");
+++  // Scroll to the very end, where the last people on the list sit closest to the corner
+++  await people.last().scrollIntoViewIfNeeded();
+++  await page.evaluate(() => document.querySelectorAll(".overflow-y-auto").forEach((el) => (el.scrollTop = el.scrollHeight)));
+++  for (const person of await people.all()) {
+++    const box = await person.boundingBox();
+++    if (!box || box.y + box.height < 0 || box.y > view.height) continue; // off screen
+++    const overlaps = box.x < halvo.x + halvo.width && box.x + box.width > halvo.x && box.y < halvo.y + halvo.height && box.y + box.height > halvo.y;
+++    expect(overlaps, `"${(await person.innerText()).split("\n")[0]}" is under the Ask Halvo button`).toBe(false);
+++  }
+++});
++diff --git a/lib/help/assistant-words.ts b/lib/help/assistant-words.ts
++new file mode 100644
++index 0000000..a0579bf
++--- /dev/null
+++++ b/lib/help/assistant-words.ts
++@@ -0,0 +1,66 @@
+++/**
+++ * The word lists Halvo uses to understand a question. Kept apart from the
+++ * scoring code so a word can be added without touching the logic.
+++ */
+++
+++/** Small words that carry no meaning for finding a topic. They are dropped. */
+++export const STOP_WORDS = new Set(
+++  (
+++    "a an the and or but if of to in on at by for from with without into onto over under up down out off about " +
+++    "how do does did doing done can could would should will shall may might must i me my mine we our us you your " +
+++    "it its is are was were be been being am this that these those there here what which who whom whose when where why " +
+++    "please help want need like get got go just some any all also then than so not no yes as one new" +
+++    " show tell let know way thing things use using"
+++  ).split(" "),
+++);
+++
+++/**
+++ * Words that mean the same thing in the demo. Every word in a group is treated
+++ * as the first word of the group, so "invoice" finds topics that say "bill".
+++ * Words are compared after stemming, so "prescriptions" and "prescription" are one word.
+++ */
+++export const SYNONYM_GROUPS: string[][] = [
+++  ["vital", "vitals", "observation", "observations", "obs", "bp", "temperature", "pulse", "spo2"],
+++  ["prescribe", "prescription", "prescribing", "rx", "eprescription"],
+++  ["bill", "billing", "invoice", "invoices", "charge"],
+++  ["hmo", "insurance", "insurer", "nhia", "scheme"],
+++  ["admit", "admission", "admitted", "admitting"],
+++  ["swap", "swaps", "exchange", "trade"],
+++  ["notice", "announcement", "announcements", "broadcast", "bulletin"],
+++  ["register", "registration", "enrol", "enroll", "signup"],
+++  ["dispense", "dispensing", "dispensed"],
+++  ["drug", "drugs", "medicine", "medication", "meds", "tablet", "tablets"],
+++  ["lab", "laboratory", "sample", "specimen"],
+++  ["imaging", "scan", "xray", "radiology", "ultrasound", "ct", "mri"],
+++  ["leave", "holiday", "vacation", "absence"],
+++  ["reset", "restart", "refresh", "wipe"],
+++  ["appointment", "booking", "appointments"],
+++  ["roster", "rota", "shift", "shifts", "schedule"],
+++  ["theatre", "surgery", "operation", "operating", "surgical"],
+++  ["payment", "pay", "paying", "cash", "receipt", "receipts"],
+++  ["message", "messages", "chat", "chats", "dm"],
+++  ["handover", "hand", "handoff"],
+++  ["vaccine", "vaccination", "immunisation", "immunization", "immunise", "jab"],
+++  ["pregnancy", "pregnant", "antenatal", "anc"],
+++  ["birth", "labour", "labor", "delivery", "partograph"],
+++  ["diagnosis", "diagnose", "icd", "icd10"],
+++  ["facility", "branch", "clinic", "hospital"],
+++  ["staff", "employee", "worker", "colleague"],
+++  ["licence", "license", "licences", "licenses"],
+++  ["stock", "inventory", "supplies", "store"],
+++  ["death", "died", "deceased", "dead"],
+++  ["claim", "claims"],
+++  ["preauthorisation", "preauth", "authorisation", "authorization", "preauthorization"],
+++  ["role", "person", "login", "signin"],
+++  ["queue", "waiting", "walkin"],
+++  ["discharge", "discharged"],
+++  ["note", "notes", "soap"],
+++];
+++
+++/** Short replies to greetings and chat that is not a question about the demo. */
+++export const SMALL_TALK = {
+++  greeting: /^(hi|hello|hey|hiya|good (morning|afternoon|evening)|greetings|howdy)\b[\s!.,]*(halvo)?[\s!.]*$/i,
+++  thanks: /^(thanks|thank you|thank u|thx|cheers|ok thanks|great,? thanks)\b[\s\w!.,]*$/i,
+++  about: /^(who are you|what are you|what is halvo|what's halvo|what can you do|what do you do|are you (a )?(bot|robot|human|ai))\b[\s?!.]*$/i,
+++  help: /^(help|help me|\?+|i need help|i'?m stuck|stuck)[\s?!.]*$/i,
+++} as const;
++diff --git a/lib/help/assistant.ts b/lib/help/assistant.ts
++new file mode 100644
++index 0000000..5f961d4
++--- /dev/null
+++++ b/lib/help/assistant.ts
++@@ -0,0 +1,240 @@
+++/**
+++ * Halvo's "brain": finds the guide topic that best answers a typed question.
+++ *
+++ * It runs in the browser, uses only the guide topics (lib/help/topics.ts) and
+++ * cannot make anything up. Everything goes through answerQuestion(), so a real
+++ * AI assistant could replace this file later without changing the chat screen.
+++ *
+++ * How a topic is scored, in short:
+++ * 1. The question and each topic are cut into words: lower case, no punctuation,
+++ *    no small words ("how", "do", "the"), plurals and "-ing" endings trimmed,
+++ *    and words that mean the same thing merged ("invoice" counts as "bill").
+++ * 2. Each question word found in the topic earns points. A word in the title
+++ *    earns most, then the module, then the summary, then the steps. Rare words
+++ *    earn more than words that appear in many topics (like "patient").
+++ * 3. Topics that cover more of the question's words, and questions that cover
+++ *    the whole title, get a bonus. Signed in, topics the role cannot use lose some points.
+++ */
+++import { canUseTopic } from "./access";
+++import { SMALL_TALK, STOP_WORDS, SYNONYM_GROUPS } from "./assistant-words";
+++import { HELP_TOPICS } from "./topics";
+++import type { HelpTopic } from "./types";
+++import type { Who } from "@/lib/permissions";
+++
+++export type SmallTalkKind = keyof typeof SMALL_TALK;
+++
+++/** What Halvo says back. The chat screen turns this into words and buttons. */
+++export type HalvoReply =
+++  /** Found it: `topicId` is the answer, `relatedIds` are up to 3 other good matches */
+++  | { kind: "topic"; topicId: string; relatedIds: string[] }
+++  /** Nothing good enough: `nearIds` are up to 3 closest topics, maybe none */
+++  | { kind: "none"; nearIds: string[] }
+++  /** A greeting, thanks, "who are you" or "help" */
+++  | { kind: "smalltalk"; talk: SmallTalkKind };
+++
+++// ─── Words ──────────────────────────────────────────────────────────────
+++
+++/** Trim common English endings so "prescriptions" and "prescription" match. */
+++export function stem(word: string): string {
+++  let w = word;
+++  if (w.length > 4 && w.endsWith("ies")) w = `${w.slice(0, -3)}y`;
+++  else if (w.length > 5 && w.endsWith("ing")) w = w.slice(0, -3);
+++  else if (w.length > 4 && w.endsWith("ed")) w = w.slice(0, -2);
+++  else if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us")) w = w.slice(0, -1);
+++  // "admitted" → "admitt" → "admit", "swapping" → "swapp" → "swap"
+++  if (/([^aeiouls])\1$/.test(w)) w = w.slice(0, -1);
+++  // "notice" and "notic(es)" become one word
+++  if (w.length > 4 && w.endsWith("e")) w = w.slice(0, -1);
+++  return w;
+++}
+++
+++/** Each stemmed synonym points at the first word of its group. */
+++const CANONICAL = new Map<string, string>();
+++for (const group of SYNONYM_GROUPS) {
+++  const head = stem(group[0]);
+++  for (const word of group) CANONICAL.set(stem(word), head);
+++}
+++
+++/** Cut text into the words Halvo compares. "Record vital signs!" → ["record", "vital", "sign"]. */
+++export function words(text: string): string[] {
+++  return text
+++    .toLowerCase()
+++    .replace(/[''`]/g, "")
+++    .replace(/[^a-z0-9]+/g, " ")
+++    .split(" ")
+++    .filter((w) => w.length > 1 && !STOP_WORDS.has(w))
+++    .map((w) => {
+++      const s = stem(w);
+++      return CANONICAL.get(s) ?? s;
+++    });
+++}
+++
+++// ─── Topic index (built once) ───────────────────────────────────────────
+++
+++/** How much a word is worth in each part of a topic. */
+++const FIELD_WEIGHT = { title: 6, module: 3, summary: 2, steps: 1, goodToKnow: 0.5 } as const;
+++type Field = keyof typeof FIELD_WEIGHT;
+++
+++interface IndexedTopic {
+++  topic: HelpTopic;
+++  fields: Record<Field, Set<string>>;
+++  titleWords: string[];
+++}
+++
+++const INDEX: IndexedTopic[] = HELP_TOPICS.map((topic) => ({
+++  topic,
+++  titleWords: [...new Set(words(topic.title))],
+++  fields: {
+++    title: new Set(words(topic.title)),
+++    module: new Set(words(`${topic.module} ${topic.area}`)),
+++    summary: new Set(words(topic.summary)),
+++    steps: new Set(words(topic.steps.join(" "))),
+++    goodToKnow: new Set(words(topic.goodToKnow.join(" "))),
+++  },
+++}));
+++
+++/** Rare words are worth more: a word in every topic adds little, a word in one topic adds a lot. */
+++const RARITY = new Map<string, number>();
+++{
+++  const counts = new Map<string, number>();
+++  for (const t of INDEX) {
+++    const all = new Set(Object.values(t.fields).flatMap((s) => [...s]));
+++    all.forEach((w) => counts.set(w, (counts.get(w) ?? 0) + 1));
+++  }
+++  counts.forEach((n, w) => RARITY.set(w, Math.log(1 + INDEX.length / n)));
+++}
+++
+++// ─── Scoring ────────────────────────────────────────────────────────────
+++
+++/** A score needs to reach this to count as an answer. Below it, topics are only "near misses". */
+++export const MATCH_SCORE = 6;
+++/** Signed in, a topic the role cannot use keeps this share of its score. */
+++const NOT_MY_ROLE = 0.6;
+++
+++/** Points one topic earns for the question's words. */
+++function scoreTopic(entry: IndexedTopic, query: string[]): number {
+++  let total = 0;
+++  let found = 0;
+++  for (const word of query) {
+++    // A word counts once, in the heaviest part of the topic where it appears
+++    const best = (Object.keys(FIELD_WEIGHT) as Field[]).find((f) => entry.fields[f].has(word));
+++    if (!best) continue;
+++    found += 1;
+++    const rarity = RARITY.get(word) ?? 1;
+++    total += FIELD_WEIGHT[best] * rarity;
+++    // A small extra when the word is also the topic's module ("shift" for the Roster topics)
+++    if (best !== "module" && entry.fields.module.has(word)) total += rarity;
+++  }
+++  if (found === 0) return 0;
+++  // Reward covering more of the question ("submit a claim" beats a topic with only "claim")
+++  total *= 0.5 + 0.5 * (found / query.length);
+++  // Reward covering the whole title ("Register a new patient" asked word for word)
+++  const inQuery = new Set(query);
+++  const titleShare = entry.titleWords.length ? entry.titleWords.filter((w) => inQuery.has(w)).length / entry.titleWords.length : 0;
+++  total += titleShare === 1 ? 10 : titleShare * 4;
+++  return total;
+++}
+++
+++/** Every topic with its score for the question, best first. `who` is the signed-in person, if any. */
+++export function rankTopics(question: string, who?: Who | null): { topic: HelpTopic; score: number }[] {
+++  const query = [...new Set(words(question))];
+++  if (query.length === 0) return [];
+++  return INDEX.map((entry) => {
+++    let score = scoreTopic(entry, query);
+++    if (who && !canUseTopic(who, entry.topic)) score *= NOT_MY_ROLE;
+++    return { topic: entry.topic, score };
+++  })
+++    .filter((r) => r.score > 0)
+++    .sort((a, b) => b.score - a.score);
+++}
+++
+++/** Small talk is only the whole message ("hi", "thanks"), never a word inside a real question. */
+++function smallTalk(question: string): SmallTalkKind | null {
+++  const text = question.trim();
+++  for (const kind of Object.keys(SMALL_TALK) as SmallTalkKind[]) {
+++    if (SMALL_TALK[kind].test(text)) return kind;
+++  }
+++  return null;
+++}
+++
+++/**
+++ * Answer a typed question from the guide.
+++ * `who` is the signed-in person (leave out before sign-in): topics their role can use rank higher.
+++ */
+++export function answerQuestion(question: string, who?: Who | null): HalvoReply {
+++  const talk = smallTalk(question);
+++  if (talk) return { kind: "smalltalk", talk };
+++  const ranked = rankTopics(question, who);
+++  const best = ranked[0];
+++  if (!best || best.score < MATCH_SCORE) return { kind: "none", nearIds: ranked.slice(0, 3).map((r) => r.topic.id) };
+++  // Related: other topics that also scored well (at least 40% of the winner)
+++  const relatedIds = ranked
+++    .slice(1)
+++    .filter((r) => r.score >= Math.max(MATCH_SCORE / 2, best.score * 0.4))
+++    .slice(0, 3)
+++    .map((r) => r.topic.id);
+++  return { kind: "topic", topicId: best.topic.id, relatedIds };
+++}
+++
+++/** The reply for a topic picked directly (a suggestion or a "Related" chip), with its own related topics. */
+++export function answerTopic(topicId: string, who?: Who | null): HalvoReply {
+++  const topic = findTopic(topicId);
+++  if (!topic) return { kind: "none", nearIds: [] };
+++  const fromTitle = answerQuestion(topic.title, who);
+++  const relatedIds = fromTitle.kind === "topic" ? [fromTitle.topicId, ...fromTitle.relatedIds].filter((id) => id !== topicId).slice(0, 3) : [];
+++  return { kind: "topic", topicId, relatedIds };
+++}
+++
+++export function findTopic(id: string): HelpTopic | undefined {
+++  return HELP_TOPICS.find((t) => t.id === id);
+++}
+++
+++// ─── Suggested questions ────────────────────────────────────────────────
+++
+++export interface Suggestion {
+++  question: string;
+++  /** The topic this question should land on (checked by scripts/check-data.ts) */
+++  topicId: string;
+++}
+++
+++/** Shown before anyone signs in. */
+++export const VISITOR_SUGGESTIONS: Suggestion[] = [
+++  { question: "How do I pick a role?", topicId: "try-the-demo" },
+++  { question: "How do I register a new patient?", topicId: "register-patient" },
+++  { question: "How do I submit a claim to the HMO?", topicId: "claim-create-submit" },
+++  { question: "How do I post a handover?", topicId: "chat-cards" },
+++];
+++
+++/** Candidates for signed-in people, most useful first. Each role gets the first 4 it can use. */
+++export const ROLE_SUGGESTIONS: Suggestion[] = [
+++  { question: "How do I see my cleaning and porter jobs?", topicId: "my-tasks" },
+++  { question: "How do I see a patient and write a SOAP note?", topicId: "consultation" },
+++  { question: "How do I record vital signs?", topicId: "record-vital-signs" },
+++  { question: "How do I register a new patient?", topicId: "register-patient" },
+++  { question: "How do I dispense a prescription?", topicId: "dispense" },
+++  { question: "How do I enter a lab result?", topicId: "lab-collect-and-result" },
+++  { question: "How do I report a scan?", topicId: "imaging-reports" },
+++  { question: "How do I take a payment?", topicId: "take-payment" },
+++  { question: "How do I review a claim as the HMO?", topicId: "claim-review" },
+++  { question: "How do I create and submit a claim?", topicId: "claim-create-submit" },
+++  { question: "How do I admit a patient to a bed?", topicId: "admit-patient" },
+++  { question: "How do I book an operation?", topicId: "theatre-book" },
+++  { question: "How do I raise a purchase order?", topicId: "purchase-orders" },
+++  { question: "How do I approve leave?", topicId: "leave-approval" },
+++  { question: "How do I add a facility?", topicId: "add-facility" },
+++  { question: "How do I post a handover?", topicId: "chat-cards" },
+++  { question: "How do I swap my shift?", topicId: "on-call-and-swaps" },
+++  { question: "How do I use the cafeteria till?", topicId: "cafeteria-till" },
+++  { question: "How do I ask for leave?", topicId: "my-leave-attendance" },
+++  { question: "How do I switch facility?", topicId: "facility-switcher" },
+++  { question: "How do I reset the demo?", topicId: "reset-demo-data" },
+++];
+++
+++/** Up to 4 suggested questions: fitted to the role when signed in, general before. */
+++export function suggestionsFor(who?: Who | null): Suggestion[] {
+++  if (!who) return VISITOR_SUGGESTIONS;
+++  return ROLE_SUGGESTIONS.filter((s) => {
+++    const topic = findTopic(s.topicId);
+++    return !!topic && canUseTopic(who, topic);
+++  }).slice(0, 4);
+++}
++diff --git a/lib/help/topics-getting-started.ts b/lib/help/topics-getting-started.ts
++index 5fb8e8d..58712c5 100644
++--- a/lib/help/topics-getting-started.ts
+++++ b/lib/help/topics-getting-started.ts
++@@ -160,9 +160,30 @@ export const GETTING_STARTED: HelpTopic[] = [
++       "Change the facility in the top bar to filter the dashboard. The group super admin can choose \"All facilities\" for the group roll-up.",
++     ],
++     goodToKnow: [
++       "Every role has a different dashboard. Switch role to see the others.",
++       "Figures follow the facility you chose in the top bar.",
++     ],
++     href: "/dashboard",
++   },
+++  {
+++    id: "ask-halvo",
+++    title: "Ask Halvo",
+++    area: "Getting started",
+++    module: "Halvo assistant",
+++    resource: "open",
+++    tryAs: [],
+++    summary: "A chat helper in the bottom-right corner that answers \"how do I...\" questions from this guide.",
+++    steps: [
+++      "Press \"Ask Halvo\", the round button in the bottom-right corner of any page. On a phone it shows only the chat icon.",
+++      "Type a question, for example \"how do I take vitals\" or \"submit a claim to the HMO\", and press \"Send\". You can also press one of the suggested questions.",
+++      "Halvo answers with the steps from this guide. Press \"Open this page\" to go straight there, or \"Read in the guide\" to see the whole topic.",
+++      "Press a topic under \"Related\" to see it, \"Start over\" to clear the chat, and the close button (or Esc) to put Halvo away.",
+++    ],
+++    goodToKnow: [
+++      "Halvo only knows what is written in this guide. It cannot see patients or any other demo data, and it does not make answers up.",
+++      "When you are signed in, Halvo puts topics your role can use first. If your role cannot open a page, it tells you who to try it as.",
+++      "The chat stays while you move between pages. It is cleared when you sign out, switch to another person or reset the demo data. Nothing is saved.",
+++    ],
+++    href: "/help",
+++  },
++ ];
++diff --git a/scripts/check-data.ts b/scripts/check-data.ts
++index 83343ef..1fdac23 100644
++--- a/scripts/check-data.ts
+++++ b/scripts/check-data.ts
++@@ -15,16 +15,17 @@ import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
++ import { can, personLabel, PERMISSIONS, type Action, type Resource } from "@/lib/permissions";
++ import { news2 } from "@/lib/utils/news2";
++ import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
++ import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
++ import { existsSync, readFileSync } from "node:fs";
++ import { join } from "node:path";
++ import { HELP_AREAS, HELP_TOPICS } from "@/lib/help/topics";
++ import { canUseTopic, isKnownHelpResource } from "@/lib/help/access";
+++import { answerQuestion, ROLE_SUGGESTIONS, suggestionsFor, VISITOR_SUGGESTIONS } from "@/lib/help/assistant";
++ 
++ const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
++ 
++ let failures = 0;
++ function check(label: string, passed: boolean, detail = ""): void {
++   if (!passed) failures += 1;
++   console.log(`${passed ? "✓" : "✗"} ${label}${detail ? ` (${detail})` : ""}`);
++ }
++@@ -2252,10 +2253,72 @@ if (seededCard) {
++   const blockedLinks = D.getDemoUsers().flatMap((u) =>
++     HELP_TOPICS.filter((t) => canUseTopic(u, t) && !guardsOf(t.href).every((g) => can(u, g.resource, g.action))).map((t) => `${t.id} for ${u.role}`),
++   );
++   check("a topic shown for a role links to a page that role can open", blockedLinks.length === 0, blockedLinks.join(", "));
++   const badNames = HELP_TOPICS.flatMap((t) => t.tryAs.map((who) => ({ id: t.id, name: who.replace(/\s*\(.*\)\s*$/, "") }))).filter((x) => !pickerNames.has(x.name));
++   check("every 'try it as' person is on the role picker", badNames.length === 0, badNames.map((x) => `${x.id}: ${x.name}`).join(", "));
++ }
++ 
+++// ─── 6. Halvo, the guide assistant ──────────────────────────────────────
+++{
+++  const titleMisses = HELP_TOPICS.filter((t) => {
+++    const r = answerQuestion(t.title);
+++    return r.kind !== "topic" || r.topicId !== t.id;
+++  });
+++  check("Halvo: asking a topic's exact title answers with that topic", titleMisses.length === 0, titleMisses.map((t) => t.id).join(", ") || `${HELP_TOPICS.length} titles`);
+++  // Natural questions a visitor might type, and the topic each should land on
+++  const natural: [string, string][] = [
+++    ["how do I take vitals", "record-vital-signs"],
+++    ["post a handover", "chat-cards"],
+++    ["submit a claim to the HMO", "claim-create-submit"],
+++    ["admit a patient", "admit-patient"],
+++    ["swap my shift", "on-call-and-swaps"],
+++    ["reset the demo", "reset-demo-data"],
+++    ["register a new patient", "register-patient"],
+++    ["dispense a drug", "dispense"],
+++    ["approve leave", "leave-approval"],
+++    ["send an urgent notice", "urgent-notices"],
+++    ["How do I prescribe medicines?", "prescribe"],
+++    ["where do I see the invoice", "bill-items-and-void"],
+++  ];
+++  const wrong = natural.filter(([q, id]) => {
+++    const r = answerQuestion(q);
+++    return r.kind !== "topic" || r.topicId !== id;
+++  });
+++  check("Halvo: everyday questions land on the right topic", wrong.length === 0, wrong.map(([q]) => q).join("; ") || `${natural.length} questions`);
+++  const gibberish = ["xqzzv blorf", "asdfgh qwerty", "what is the weather today"].filter((q) => answerQuestion(q).kind !== "none");
+++  check("Halvo: gibberish gets \"I couldn't find that\"", gibberish.length === 0, gibberish.join("; "));
+++  check("Halvo: an empty question finds nothing", answerQuestion("   ").kind === "none");
+++  const talk = (q: string) => {
+++    const r = answerQuestion(q);
+++    return r.kind === "smalltalk" ? r.talk : r.kind;
+++  };
+++  check("Halvo: small talk (hi, thanks, who are you, help) gets a friendly reply", talk("Hello!") === "greeting" && talk("thanks") === "thanks" && talk("Who are you?") === "about" && talk("help") === "help");
+++  check("Halvo: a real question that starts with 'help' is still answered from the guide", talk("help me register a patient") === "topic");
+++  // Signed in, topics the role can use come first: a cleaner asking about urgent notices gets the task-list topic
+++  const cleaner = D.getDemoUsers().find((u) => u.role === "cleaner")!;
+++  const forCleaner = answerQuestion("urgent notice", cleaner);
+++  const forVisitor = answerQuestion("urgent notice");
+++  check(
+++    "Halvo: signed in, topics the role can use rank above ones it cannot",
+++    forVisitor.kind === "topic" && forVisitor.topicId === "urgent-notices" && forCleaner.kind === "topic" && forCleaner.topicId === "urgent-notices-tasks",
+++    forCleaner.kind === "topic" ? forCleaner.topicId : forCleaner.kind,
+++  );
+++  const reply = answerQuestion("submit a claim to the HMO");
+++  check("Halvo: related topics are other topics, at most 3", reply.kind === "topic" && reply.relatedIds.length <= 3 && !reply.relatedIds.includes(reply.topicId));
+++  // Every suggested question must land on its own topic, and each role gets topics it can use
+++  const badSuggestions = [...VISITOR_SUGGESTIONS, ...ROLE_SUGGESTIONS].filter((s) => {
+++    const r = answerQuestion(s.question);
+++    return r.kind !== "topic" || r.topicId !== s.topicId;
+++  });
+++  check("Halvo: every suggested question lands on its topic", badSuggestions.length === 0, badSuggestions.map((s) => s.question).join("; "));
+++  const badRoleSuggestions = D.getDemoUsers().filter((u) => {
+++    const list = suggestionsFor(u);
+++    return list.length < 1 || list.length > 4 || list.some((s) => !canUseTopic(u, HELP_TOPICS.find((t) => t.id === s.topicId)!));
+++  });
+++  check("Halvo: every demo person gets 1 to 4 suggestions they can use", badRoleSuggestions.length === 0, badRoleSuggestions.map((u) => u.role).join(", "));
+++  check("Halvo: before sign-in there are 4 general suggestions", suggestionsFor(null).length === 4);
+++  check("the guide has an \"Ask Halvo\" topic under Getting started", HELP_TOPICS.some((t) => t.id === "ask-halvo" && t.area === "Getting started" && t.resource === "open"));
+++}
+++
++ console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
++ process.exit(failures === 0 ? 0 : 1);
+diff --git a/PROGRESS.md b/PROGRESS.md
+index f84c731..96240bc 100644
+--- a/PROGRESS.md
++++ b/PROGRESS.md
+@@ -731,8 +731,11 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
+ 
+ - **Ask Halvo:** a round chat button sits in the bottom-right corner of every page (the start page, the public guide and every page inside the app, but not print pages). On computers it says "Ask Halvo"; on phones and tablets it shows only the chat icon.
+ - Press it and a chat opens: a panel in the corner on tablets and computers, the whole screen on phones. Type a question in your own words, for example "how do I take vitals" or "submit a claim to the HMO", or press one of the suggested questions. Signed in, the suggestions fit your role.
+ - Halvo answers **only from the How to use guide**. It runs in the browser, needs no internet service or key, costs nothing and cannot make things up. Each answer shows the topic's steps, who to try it as, an **Open this page** button (or **Pick a role to try this** before sign-in, or who to switch to if your role cannot use it), **Read in the guide**, and up to 3 **Related** topics you can tap.
+ - If nothing in the guide fits, Halvo says "I couldn't find that in the guide." and offers the closest topics and a link to the whole guide. It also answers hello, thanks, "who are you" and "help".
+ - The chat stays while you move between pages. It is kept in memory only (nothing saved) and is cleared by **Start over**, **Reset demo data**, signing out or switching to another person.
+ - New guide topic **Ask Halvo** under Getting started.
+ - **Try it:** open the start page in a new browser, press the chat button and ask "how do I register a patient". Then pick the doctor "Kehinde Oyelaran", ask "how do I prescribe medicines" and press **Open this page**.
++- **Halvo's look:** Halvo is now a friendly robot doctor (indigo head, white cap with a red cross, teal stethoscope) on the button, in the chat header and beside its messages. The button has a teal "online" dot; the robot blinks now and then, unless your device asks for less motion.
++- **Better answers:** "how do I log in", "sign in" and "switch person" now explain picking a role; everyday verbs such as "take", "create" and "check" no longer steer answers ("take vitals" no longer suggests taking a payment); "create an invoice" finds the bill topic, "change facility" finds the facility switcher, and "MPI" or "duplicate" find patient registration. If you ask for exactly a topic your role cannot use, Halvo still shows it and says who to try it as. After "Open this page", the keyboard focus lands on the new page.
++- **Guide fixes:** clicking a topic in Contents always opens it; while you search, areas cannot be folded (your own open areas come back when you clear the search); the start page's "How to use" link can no longer run into the Halvo HMS name on a small phone; the urgent-notice topic no longer suggests a porter (porters have their own topic).
+diff --git a/app/globals.css b/app/globals.css
+index 0b551df..6c4656f 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -206,8 +206,27 @@
+ 
+ /* Swipeable strips (tabs on phones): keep scrolling, hide the bar */
+ @utility scroll-quiet {
+   scrollbar-width: none;
+   &::-webkit-scrollbar {
+     display: none;
+   }
+ }
++
++/* Halvo's robot blinks every few seconds, only for people who have not asked for less motion */
++@media (prefers-reduced-motion: no-preference) {
++  .halvo-blink {
++    transform-box: fill-box;
++    transform-origin: center;
++    animation: halvo-blink 5s infinite;
++  }
++}
++@keyframes halvo-blink {
++  0%,
++  92%,
++  100% {
++    transform: scaleY(1);
++  }
++  95% {
++    transform: scaleY(0.1);
++  }
++}
+diff --git a/components/organisms/halvo/halvo-avatar.tsx b/components/organisms/halvo/halvo-avatar.tsx
+index 2714404..39516db 100644
+--- a/components/organisms/halvo/halvo-avatar.tsx
++++ b/components/organisms/halvo/halvo-avatar.tsx
+@@ -1,10 +1,45 @@
+-import { BrandMark } from "@/components/atoms/brand-mark";
++import { cn } from "@/lib/utils/cn";
+ 
+-/** Halvo's round picture beside its messages: the Halvo HMS logo. Decoration only. */
+-export function HalvoAvatar() {
++/**
++ * Halvo's face: a friendly robot doctor, drawn in code (no image file).
++ * A rounded indigo head with a light face plate, round eyes and a smile, a little
++ * antenna, a white doctor's cap with a red cross, and a teal stethoscope round the neck.
++ * Pure decoration (aria-hidden): whatever holds it gives the name, such as the "Ask Halvo" button.
++ * `blink` makes the eyes blink every few seconds (off when the device asks for less motion).
++ */
++export function HalvoAvatar({ size = 32, blink = false, className }: { size?: number; blink?: boolean; className?: string }) {
+   return (
+-    <span aria-hidden data-testid="halvo-avatar" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card ring-1 ring-border">
+-      <BrandMark className="size-5" />
+-    </span>
++    <svg aria-hidden data-testid="halvo-avatar" width={size} height={size} viewBox="0 0 64 64" fill="none" className={cn("shrink-0", className)}>
++      {/* Stethoscope tube, behind the head, looping under the chin */}
++      <path d="M11 38c-4 12 8 22 21 21 13 1 25-9 21-21" stroke="#36B7A5" strokeWidth="3" strokeLinecap="round" />
++      {/* Antenna */}
++      <path d="M32 9V4" stroke="#26334A" strokeWidth="2.5" strokeLinecap="round" />
++      <circle cx="32" cy="3.6" r="2.8" fill="#36B7A5" />
++      {/* Ears */}
++      <rect x="7" y="29" width="6" height="12" rx="3" fill="#6C83D5" />
++      <rect x="51" y="29" width="6" height="12" rx="3" fill="#6C83D5" />
++      {/* Head, with a light rim so it still shows on the indigo button */}
++      <rect x="11.5" y="16" width="41" height="36" rx="13" fill="#4A45A8" stroke="#EAF0FF" strokeWidth="1.5" />
++      {/* Face plate */}
++      <rect x="17" y="24" width="30" height="22" rx="9" fill="#F5F7FF" />
++      {/* Eyes (they blink together) */}
++      <g className={blink ? "halvo-blink" : undefined}>
++        <circle cx="26" cy="33.5" r="3.3" fill="#26334A" />
++        <circle cx="38" cy="33.5" r="3.3" fill="#26334A" />
++        <circle cx="27.1" cy="32.4" r="1" fill="#FFFFFF" />
++        <circle cx="39.1" cy="32.4" r="1" fill="#FFFFFF" />
++      </g>
++      {/* Smile and rosy cheeks */}
++      <path d="M27.5 40c2.6 2.6 6.4 2.6 9 0" stroke="#26334A" strokeWidth="2" strokeLinecap="round" />
++      <circle cx="21.5" cy="39.5" r="1.8" fill="#F4A7B0" />
++      <circle cx="42.5" cy="39.5" r="1.8" fill="#F4A7B0" />
++      {/* Doctor's cap with a red medical cross */}
++      <path d="M17 17.5c0-6 6.5-9.5 15-9.5s15 3.5 15 9.5v2.5H17z" fill="#FFFFFF" stroke="#C9D2F0" strokeWidth="1.2" />
++      <rect x="30.4" y="9.6" width="3.2" height="8.4" rx="0.8" fill="#E5484D" />
++      <rect x="27.8" y="12.2" width="8.4" height="3.2" rx="0.8" fill="#E5484D" />
++      {/* Stethoscope chest piece */}
++      <circle cx="32" cy="58.5" r="4" fill="#36B7A5" stroke="#FFFFFF" strokeWidth="1.2" />
++      <circle cx="32" cy="58.5" r="1.6" fill="#FFFFFF" />
++    </svg>
+   );
+ }
+diff --git a/components/organisms/halvo/halvo-button.tsx b/components/organisms/halvo/halvo-button.tsx
+index 0b0fc12..02a9d1e 100644
+--- a/components/organisms/halvo/halvo-button.tsx
++++ b/components/organisms/halvo/halvo-button.tsx
+@@ -1,28 +1,35 @@
+ "use client";
+ 
+ import type { ComponentProps } from "react";
+-import { MessageCircleQuestion } from "lucide-react";
+ import { cn } from "@/lib/utils/cn";
++import { HalvoAvatar } from "./halvo-avatar";
+ 
+ /**
+- * The round "Ask Halvo" button fixed in the bottom-right corner.
+- * Icon and name on wide screens, icon only on phones and tablets so it covers less.
+- * It is used as the dialog's trigger, so focus comes back here when the chat closes.
++ * The "Ask Halvo" button fixed in the bottom-right corner: Halvo's robot-doctor face
++ * in an indigo circle (56 px), with a teal "online" dot. On wide screens it grows into
++ * a pill with the name. It lifts a little on hover and the robot blinks now and then;
++ * both stop when the device asks for less motion.
++ * It is the dialog's trigger, so focus comes back here when the chat closes.
+  */
+ export function HalvoButton({ className, ...props }: ComponentProps<"button">) {
+   return (
+     <button
+       type="button"
+       aria-label="Ask Halvo"
++      data-halvo-button=""
+       {...props}
+       className={cn(
+-        "fixed right-4 bottom-4 z-40 inline-flex size-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-lg ring-1 ring-black/5 transition-colors outline-none",
+-        "hover:bg-primary-strong focus-visible:ring-4 focus-visible:ring-ring/50 lg:w-auto lg:px-5 print:hidden",
++        "group fixed right-4 bottom-4 z-40 inline-flex size-14 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-lg ring-1 ring-black/5 outline-none",
++        "transition-[background-color,transform] hover:bg-primary-strong motion-safe:hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-ring/50 lg:w-auto lg:pr-5 lg:pl-1.5 print:hidden",
+         className,
+       )}
+     >
+-      <MessageCircleQuestion aria-hidden className="size-5 shrink-0" />
++      <span className="relative">
++        <HalvoAvatar size={44} blink />
++        {/* "Online" dot */}
++        <span aria-hidden className="absolute right-0 bottom-1 size-2.5 rounded-full bg-[#36B7A5] ring-2 ring-primary" />
++      </span>
+       <span className="hidden lg:inline">Ask Halvo</span>
+     </button>
+   );
+ }
+diff --git a/components/organisms/halvo/halvo-links.tsx b/components/organisms/halvo/halvo-links.tsx
+index 4dddef3..02a56ae 100644
+--- a/components/organisms/halvo/halvo-links.tsx
++++ b/components/organisms/halvo/halvo-links.tsx
+@@ -13,25 +13,25 @@ export function guideHref(signedIn: boolean, topicId?: string): string {
+ }
+ 
+ /**
+  * A link inside the chat. It closes Halvo (the chat is kept) and moves to the page.
+  * The guide listens for "hashchange" to open a topic, which a link on the same page
+  * does not fire, so we send one ourselves.
+  */
+ export function ChatLink({ href, onClick, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
+-  const { setOpen } = useHalvo();
++  const { closeForLink } = useHalvo();
+   const pathname = usePathname();
+   return (
+     <Link
+       {...rest}
+       href={href}
+       onClick={(event) => {
+         onClick?.(event);
+-        setOpen(false);
++        closeForLink();
+         if (href.split("#")[0] === pathname) window.setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0);
+       }}
+     />
+   );
+ }
+ 
+ const chip = "rounded-full border bg-card px-3 py-1.5 text-left text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+ 
+diff --git a/components/organisms/halvo/halvo-panel.tsx b/components/organisms/halvo/halvo-panel.tsx
+index c8e9ac3..35bdc4b 100644
+--- a/components/organisms/halvo/halvo-panel.tsx
++++ b/components/organisms/halvo/halvo-panel.tsx
+@@ -22,23 +22,32 @@ function Bubble({ from, line, children }: { from: "you" | "halvo"; line?: number
+         {/* Screen readers hear who is speaking; the look already shows it */}
+         <span className="sr-only">{mine ? "You said: " : "Halvo said: "}</span>
+         {children}
+       </div>
+     </li>
+   );
+ }
+ 
++/** Put keyboard focus on the page's main area, so a keyboard or screen reader user starts on the new page. */
++function focusMain(): boolean {
++  const main = document.querySelector<HTMLElement>("#main") ?? document.querySelector<HTMLElement>("main");
++  if (!main) return false;
++  if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
++  main.focus({ preventScroll: true });
++  return true;
++}
++
+ /**
+  * The chat window. A dialog, so Esc closes it, focus stays inside while it is
+  * open and goes back to the "Ask Halvo" button after. Full screen on phones,
+  * a 380 by 560 panel in the corner on tablets and computers.
+  */
+ export function HalvoPanel() {
+-  const { lines, typing, ask, startOver } = useHalvo();
++  const { lines, typing, ask, startOver, takeLeavingByLink } = useHalvo();
+   const [text, setText] = useState("");
+   const inputRef = useRef<HTMLInputElement>(null);
+   const endRef = useRef<HTMLLIElement>(null);
+   const logRef = useRef<HTMLOListElement>(null);
+ 
+   // Keep the newest message in view. A long answer from Halvo is shown from its first line.
+   useEffect(() => {
+     const last = lines.at(-1);
+@@ -53,28 +62,40 @@ export function HalvoPanel() {
+     setText("");
+   }
+ 
+   return (
+     <DialogPortal>
+       <DialogOverlay className="bg-black/10 supports-backdrop-filter:backdrop-blur-none" />
+       <DialogPrimitive.Content
+         className={cn(
+-          "fixed inset-0 z-50 flex flex-col bg-popover text-popover-foreground outline-none",
+-          "sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(560px,calc(100svh-2rem))] sm:w-[380px] sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-foreground/10",
++          // Phones: the whole screen. dvh follows the browser's address bar as it shows and hides.
++          "fixed inset-x-0 top-0 z-50 flex h-dvh flex-col bg-popover text-popover-foreground outline-none",
++          "sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(560px,calc(100dvh-2rem))] sm:w-[380px] sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-foreground/10",
+           "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none",
+         )}
+         // Start in the question box rather than on the first header button
+         onOpenAutoFocus={(event) => {
+           event.preventDefault();
+           inputRef.current?.focus();
+         }}
++        // Closed by Esc or the close button: focus goes back to "Ask Halvo" (the default).
++        // Closed by a link to another page: focus goes to that page's main area instead.
++        onCloseAutoFocus={(event) => {
++          if (!takeLeavingByLink()) return;
++          event.preventDefault();
++          focusMain();
++          // The new page may still be loading: try again once it has drawn
++          window.setTimeout(() => {
++            if (document.activeElement === document.body || document.activeElement?.closest("[data-halvo-button]")) focusMain();
++          }, 400);
++        }}
+       >
+         <header className="flex items-center gap-2.5 border-b px-4 py-3">
+-          <HalvoAvatar />
++          <HalvoAvatar size={40} blink />
+           <div className="min-w-0 flex-1">
+             <DialogTitle className="text-base font-semibold">Halvo</DialogTitle>
+             <DialogDescription className="text-xs">Your guide to the demo</DialogDescription>
+           </div>
+           <Button variant="ghost" size="sm" onClick={startOver} disabled={lines.length === 0}>
+             <RotateCcw aria-hidden /> Start over
+           </Button>
+           <DialogClose asChild>
+@@ -97,29 +118,29 @@ export function HalvoPanel() {
+             ) : (
+               <Bubble key={line.id} line={line.id} from="halvo">
+                 <HalvoReply reply={line.reply} />
+               </Bubble>
+             ),
+           )}
+           {typing && (
+             <li className="flex items-center gap-2 text-xs text-muted-foreground">
+-              <HalvoAvatar />
++              <HalvoAvatar size={28} />
+               <span>Halvo is typing</span>
+               <span aria-hidden className="flex gap-0.5">
+                 {[0, 150, 300].map((delay) => (
+                   <span key={delay} className="size-1.5 rounded-full bg-muted-foreground/60 motion-safe:animate-bounce" style={{ animationDelay: `${delay}ms` }} />
+                 ))}
+               </span>
+             </li>
+           )}
+           <li ref={endRef} aria-hidden className="h-0" />
+         </ol>
+ 
+-        <form onSubmit={submit} className="flex items-center gap-2 border-t p-3">
++        <form onSubmit={submit} className="flex items-center gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+           <label htmlFor="halvo-question" className="sr-only">
+             Ask Halvo a question
+           </label>
+           <Input
+             ref={inputRef}
+             id="halvo-question"
+             value={text}
+             onChange={(e) => setText(e.target.value)}
+diff --git a/components/organisms/halvo/halvo-provider.tsx b/components/organisms/halvo/halvo-provider.tsx
+index 2bee052..fc513a6 100644
+--- a/components/organisms/halvo/halvo-provider.tsx
++++ b/components/organisms/halvo/halvo-provider.tsx
+@@ -16,16 +16,20 @@ interface HalvoState {
+   /** True for a moment after a question, while "Halvo is typing" shows */
+   typing: boolean;
+   /** The signed-in person, or null before sign-in */
+   user: Practitioner | null;
+   ask: (question: string) => void;
+   /** Show one topic as Halvo's answer (a "Related" chip or a near miss) */
+   showTopic: (topicId: string) => void;
+   startOver: () => void;
++  /** Close Halvo because a link in the chat is taking the person to another page */
++  closeForLink: () => void;
++  /** True (once) when Halvo just closed for a link: focus then goes to the new page, not back to the button */
++  takeLeavingByLink: () => boolean;
+ }
+ 
+ const HalvoContext = createContext<HalvoState | null>(null);
+ 
+ export function useHalvo(): HalvoState {
+   const state = use(HalvoContext);
+   if (!state) throw new Error("useHalvo must be used inside <HalvoProvider>");
+   return state;
+@@ -45,16 +49,17 @@ export function HalvoProvider({ children }: { children: ReactNode }) {
+   const { user } = useSession();
+   // Changes whenever the demo data is reset or rebuilt for a new hospital name
+   const { data: seededAt = null } = useData(() => getDemoDataCreatedAt());
+   const [open, setOpen] = useState(false);
+   const [lines, setLines] = useState<ChatLine[]>([]);
+   const [typing, setTyping] = useState(false);
+   const nextId = useRef(1);
+   const timer = useRef<number | undefined>(undefined);
++  const leavingByLink = useRef(false);
+ 
+   // Clear the chat after a reset, a sign-out or a switch to another person.
+   // (Signing in from the start page keeps it: the visitor may have asked first.)
+   // This compares with the last values seen, during render, which React allows for "reset state when X changes".
+   const userId = user?.id ?? null;
+   const [seen, setSeen] = useState({ seededAt, userId });
+   const [clears, setClears] = useState(0);
+   if (seen.seededAt !== seededAt || seen.userId !== userId) {
+@@ -104,12 +109,21 @@ export function HalvoProvider({ children }: { children: ReactNode }) {
+       const topic = findTopic(topicId);
+       if (topic) exchange(topic.title, answerTopic(topicId, user));
+     },
+     startOver() {
+       window.clearTimeout(timer.current);
+       setTyping(false);
+       setLines([]);
+     },
++    closeForLink() {
++      leavingByLink.current = true;
++      setOpen(false);
++    },
++    takeLeavingByLink() {
++      const leaving = leavingByLink.current;
++      leavingByLink.current = false;
++      return leaving;
++    },
+   };
+ 
+   return <HalvoContext value={state}>{children}</HalvoContext>;
+ }
+diff --git a/components/organisms/help/help-contents.tsx b/components/organisms/help/help-contents.tsx
+index c18b803..8e9097e 100644
+--- a/components/organisms/help/help-contents.tsx
++++ b/components/organisms/help/help-contents.tsx
+@@ -5,20 +5,21 @@ import { ChevronDown, ListTree } from "lucide-react";
+ import { HELP_AREAS } from "@/lib/help/topics";
+ import type { HelpTopic } from "@/lib/help/types";
+ import { cn } from "@/lib/utils/cn";
+ import { Button } from "@/components/ui/button";
+ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+ 
+ /**
+  * The guide's table of contents: each area with its topics as #links.
+- * Clicking a link changes the address hash, and HelpDesk then opens and scrolls to that topic.
++ * Clicking a link opens that topic (even if it was closed while the address already named it)
++ * and changes the address hash so the link can be copied.
+  * Only the topics passed in are listed, so it follows the search and the role filter.
+  */
+-export function HelpContents({ topics, activeId, forceOpen, openAreas, onToggleArea, onPick }: { topics: HelpTopic[]; activeId: string; forceOpen: boolean; openAreas: Set<string>; onToggleArea: (area: string) => void; onPick?: () => void }) {
++export function HelpContents({ topics, activeId, forceOpen, openAreas, onToggleArea, onOpenTopic, onPick }: { topics: HelpTopic[]; activeId: string; forceOpen: boolean; openAreas: Set<string>; onToggleArea: (area: string) => void; onOpenTopic: (id: string) => void; onPick?: () => void }) {
+   const areas = HELP_AREAS.map((area) => ({ area, items: topics.filter((t) => t.area === area) })).filter((a) => a.items.length > 0);
+ 
+   return (
+     <nav aria-label="Guide contents">
+       <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contents</p>
+       {areas.length === 0 ? (
+         <p className="px-2 text-sm text-muted-foreground">No topics match</p>
+       ) : (
+@@ -28,30 +29,37 @@ export function HelpContents({ topics, activeId, forceOpen, openAreas, onToggleA
+             const open = forceOpen || openAreas.has(area);
+             const reading = items.some((t) => t.id === activeId);
+             return (
+               <li key={area}>
+                 <button
+                   type="button"
+                   aria-expanded={open}
+                   aria-current={reading ? "true" : undefined}
++                  // While a search is typed every matching area is shown, so folding is paused.
++                  // The reader's own open areas are kept and come back when the search is cleared.
++                  disabled={forceOpen}
++                  title={forceOpen ? "Clear the search to fold areas" : undefined}
+                   onClick={() => onToggleArea(area)}
+-                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-semibold outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", reading ? "text-primary" : "text-foreground")}
++                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-semibold outline-none hover:bg-muted disabled:hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring", reading ? "text-primary" : "text-foreground")}
+                 >
+                   <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+                   <span className="min-w-0 flex-1">{area}</span>
+                   <span className="text-xs font-normal text-muted-foreground">{items.length}</span>
+                 </button>
+                 {open && (
+                   <ul className="mt-0.5 ml-4 space-y-0.5 border-l pl-2">
+                     {items.map((t) => (
+                       <li key={t.id}>
+                         <a
+                           href={`#${t.id}`}
+-                          onClick={onPick}
++                          onClick={() => {
++                            onOpenTopic(t.id);
++                            onPick?.();
++                          }}
+                           aria-current={t.id === activeId ? "true" : undefined}
+                           className={cn(
+                             "block rounded-md px-2 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                             t.id === activeId ? "bg-primary/10 font-semibold text-primary" : "text-foreground/80 hover:bg-muted hover:text-foreground",
+                           )}
+                         >
+                           {t.title}
+                         </a>
+@@ -64,27 +72,27 @@ export function HelpContents({ topics, activeId, forceOpen, openAreas, onToggleA
+           })}
+         </ul>
+       )}
+     </nav>
+   );
+ }
+ 
+ /** Below the lg breakpoint there is no side column: this button opens the same list in a box. */
+-export function HelpJumpButton({ topics, activeId, forceOpen, openAreas, onToggleArea }: { topics: HelpTopic[]; activeId: string; forceOpen: boolean; openAreas: Set<string>; onToggleArea: (area: string) => void }) {
++export function HelpJumpButton({ topics, activeId, forceOpen, openAreas, onToggleArea, onOpenTopic }: { topics: HelpTopic[]; activeId: string; forceOpen: boolean; openAreas: Set<string>; onToggleArea: (area: string) => void; onOpenTopic: (id: string) => void }) {
+   const [open, setOpen] = useState(false);
+   return (
+     <>
+       <Button type="button" variant="outline" className="w-full justify-start lg:hidden" onClick={() => setOpen(true)}>
+         <ListTree aria-hidden /> Jump to a topic
+       </Button>
+       <Dialog open={open} onOpenChange={setOpen}>
+         <DialogContent className="max-h-[85svh] overflow-y-auto rounded-2xl sm:max-w-md">
+           <DialogHeader>
+             <DialogTitle>Jump to a topic</DialogTitle>
+             <DialogDescription>Pick a topic to open it in the guide.</DialogDescription>
+           </DialogHeader>
+-          <HelpContents topics={topics} activeId={activeId} forceOpen={forceOpen} openAreas={openAreas} onToggleArea={onToggleArea} onPick={() => setOpen(false)} />
++          <HelpContents topics={topics} activeId={activeId} forceOpen={forceOpen} openAreas={openAreas} onToggleArea={onToggleArea} onOpenTopic={onOpenTopic} onPick={() => setOpen(false)} />
+         </DialogContent>
+       </Dialog>
+     </>
+   );
+ }
+diff --git a/components/organisms/help/help-desk.tsx b/components/organisms/help/help-desk.tsx
+index 35e3097..cd8ff83 100644
+--- a/components/organisms/help/help-desk.tsx
++++ b/components/organisms/help/help-desk.tsx
+@@ -1,11 +1,11 @@
+ "use client";
+ 
+-import { useEffect, useMemo, useState } from "react";
++import { useCallback, useEffect, useMemo, useState } from "react";
+ import { BookOpen } from "lucide-react";
+ import { HELP_AREAS, HELP_TOPICS } from "@/lib/help/topics";
+ import { canUseTopic } from "@/lib/help/access";
+ import { topicMatches } from "@/lib/help/search";
+ import { useSession } from "@/lib/hooks/use-data";
+ import { personLabel } from "@/lib/permissions";
+ import { EmptyState } from "@/components/molecules/empty-state";
+ import { PageHeader } from "@/components/molecules/page-header";
+@@ -33,33 +33,38 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
+   const toggleArea = (area: string) =>
+     setOpenAreas((a) => {
+       const next = new Set(a);
+       if (next.has(area)) next.delete(area);
+       else next.add(area);
+       return next;
+     });
+ 
+-  // Open the topic named in the address (/help#topic-id) and scroll to it
+-  useEffect(() => {
+-    if (!user && !publicView) return;
+-    function openFromHash() {
+-      const id = decodeURIComponent(window.location.hash.slice(1));
++  /** Open one topic card, show its area in Contents and scroll to it. */
++  const openTopic = useCallback(
++    (id: string) => {
+       const topic = HELP_TOPICS.find((t) => t.id === id);
+       if (!topic) return;
+       // A topic hidden by the role filter would be unreachable, so show everything
+       if (user && !canUseTopic(user, topic)) setOnlyMine(false);
+       setOpenIds((ids) => new Set(ids).add(id));
+       setOpenAreas((a) => new Set(a).add(topic.area));
+       window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 50);
+-    }
++    },
++    [user],
++  );
++
++  // Open the topic named in the address (/help#topic-id) and scroll to it
++  useEffect(() => {
++    if (!user && !publicView) return;
++    const openFromHash = () => openTopic(decodeURIComponent(window.location.hash.slice(1)));
+     openFromHash();
+     window.addEventListener("hashchange", openFromHash);
+     return () => window.removeEventListener("hashchange", openFromHash);
+-  }, [user, publicView]);
++  }, [user, publicView, openTopic]);
+ 
+   const visible = useMemo(() => {
+     if (!user && !publicView) return [];
+     return HELP_TOPICS.filter((t) => (!user || !onlyMine || canUseTopic(user, t)) && topicMatches(t, query));
+   }, [user, publicView, onlyMine, query]);
+ 
+   // Highlight the topic nearest the top of the screen in the contents list
+   useEffect(() => {
+@@ -114,22 +119,22 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
+       </div>
+       <p className="mb-6 text-sm text-muted-foreground" role="status">
+         Showing {visible.length} of {HELP_TOPICS.length} topics{user && onlyMine ? ` for ${personLabel(user)}` : ""}.
+       </p>
+ 
+       <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
+         <aside className="hidden lg:block">
+           <div className="sticky top-20 max-h-[calc(100svh-6rem)] overflow-y-auto pr-2">
+-            <HelpContents topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} />
++            <HelpContents topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} onOpenTopic={openTopic} />
+           </div>
+         </aside>
+         <div className="min-w-0">
+           <div className="mb-4 lg:hidden">
+-            <HelpJumpButton topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} />
++            <HelpJumpButton topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} onOpenTopic={openTopic} />
+           </div>
+       {visible.length === 0 ? (
+         <EmptyState icon={BookOpen} title="Nothing in the guide matches">
+           {user && onlyMine ? "Try different words, or turn off \"Only what my role can use\" to search every topic." : "Try different words, for example a button name or a module."}
+         </EmptyState>
+       ) : (
+         <div className="space-y-8">
+           {HELP_AREAS.map((area) => {
+diff --git a/components/templates/start-layout.tsx b/components/templates/start-layout.tsx
+index e1b3cdd..a7ad50c 100644
+--- a/components/templates/start-layout.tsx
++++ b/components/templates/start-layout.tsx
+@@ -2,23 +2,26 @@ import Link from "next/link";
+ import { CircleHelp } from "lucide-react";
+ import type { ReactNode } from "react";
+ import { BrandMark } from "@/components/atoms/brand-mark";
+ 
+ /** Centred, quiet layout for the start pages ("Which hospital?" and "Where to?"). */
+ export function StartLayout({ children }: { children: ReactNode }) {
+   return (
+     <div className="dot-grid flex flex-1 flex-col">
+-      <header className="relative flex justify-center pt-10">
+-        <Link href="/" className="flex items-center gap-2 rounded-lg">
++      {/* Three columns: empty, the brand in the middle, "How to use" on the right. Columns never overlap,
++          so on a narrow phone the brand moves a little left instead of running into the link. */}
++      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-10 md:px-8">
++        <span aria-hidden />
++        <Link href="/" data-testid="start-brand" className="flex items-center gap-2 rounded-lg">
+           <BrandMark className="size-9" />
+           <span className="text-xl font-bold tracking-tight text-foreground">Halvo HMS</span>
+         </Link>
+         {/* Always visible, even on a brand-new browser, so the guide can be read before picking a role */}
+-        <Link href="/guide" className="absolute right-4 top-12 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-primary hover:bg-muted md:right-8">
++        <Link href="/guide" className="inline-flex items-center gap-1.5 justify-self-end rounded-lg px-2 py-1.5 text-sm font-medium whitespace-nowrap text-primary hover:bg-muted">
+           <CircleHelp aria-hidden className="size-4" /> How to use
+         </Link>
+       </header>
+       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12 md:py-16">{children}</main>
+       <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-24 text-xs text-muted-foreground">
+         <span>Halvo HMS, hospital management system</span>
+         <span>Demo with made-up patients and staff</span>
+         <span>Data stays in this browser</span>
+diff --git a/e2e/guide-public.spec.ts b/e2e/guide-public.spec.ts
+index 728765e..fcea035 100644
+--- a/e2e/guide-public.spec.ts
++++ b/e2e/guide-public.spec.ts
+@@ -64,8 +64,35 @@ test("the contents list also sits beside the signed-in guide", async ({ page })
+   await page.locator('button:has-text("Grace Eze"), a:has-text("Grace Eze")').first().click();
+   await expect(page).toHaveURL(/\/dashboard/);
+   await page.goto("/help");
+   const nav = page.getByRole("navigation", { name: "Guide contents" });
+   await nav.getByRole("button", { name: /^Patient care/ }).click();
+   await expect(nav.getByRole("link", { name: "Record vital signs" })).toBeVisible();
+   await expectNoSidewaysScroll(page);
+ });
++
++test("a Contents link opens its topic again after it was closed, and searching pauses folding", async ({ page }) => {
++  test.skip((page.viewportSize()?.width ?? 0) < 1024, "the side column is for wide screens");
++  await page.goto("/guide");
++  const nav = page.getByRole("navigation", { name: "Guide contents" });
++  const area = nav.getByRole("button", { name: /^Patient care/ });
++  await area.click();
++  const link = nav.getByRole("link", { name: "Record vital signs" });
++  const topic = page.locator("#record-vital-signs");
++  await link.click();
++  await expect(topic.getByRole("heading", { name: "Steps" })).toBeVisible();
++  // Close it from its own header, then pick it again in Contents (the address already names it)
++  await topic.getByRole("button", { name: /Record vital signs/ }).click();
++  await expect(topic.getByRole("heading", { name: "Steps" })).toHaveCount(0);
++  await link.click();
++  await expect(topic.getByRole("heading", { name: "Steps" })).toBeVisible();
++
++  // While searching, every matching area is shown and cannot be folded; clearing restores the reader's choice
++  const search = page.getByRole("searchbox", { name: "Search the guide" });
++  await search.fill("claim");
++  const billing = nav.getByRole("button", { name: /^Billing and insurance/ });
++  await expect(billing).toHaveAttribute("aria-expanded", "true");
++  await expect(billing).toBeDisabled();
++  await search.fill("");
++  await expect(billing).toHaveAttribute("aria-expanded", "false");
++  await expect(nav.getByRole("button", { name: /^Patient care/ })).toHaveAttribute("aria-expanded", "true");
++});
+diff --git a/e2e/halvo.spec.ts b/e2e/halvo.spec.ts
+index 664d286..b1cc0c8 100644
+--- a/e2e/halvo.spec.ts
++++ b/e2e/halvo.spec.ts
+@@ -57,16 +57,18 @@ test("before sign-in, Halvo answers with the steps and offers to pick a role", a
+ test("signed in as a doctor, Open this page goes there and the chat is kept", async ({ page }) => {
+   await signInAs(page, "Kehinde Oyelaran");
+   const chat = await openHalvo(page);
+   await ask(chat, "How do I prescribe medicines?");
+   await expect(chat.getByRole("log")).toContainText("Prescribe medicines");
+   await chat.getByRole("link", { name: /Open this page/ }).click();
+   await expect(page).toHaveURL(/\/queue/);
+   await expect(page.getByRole("dialog", { name: "Halvo" })).toBeHidden();
++  // Focus moves to the new page's main area, not back to the Ask Halvo button
++  await expect(page.locator("#main")).toBeFocused();
+ 
+   // The conversation survives moving to another page
+   const again = await openHalvo(page);
+   await expect(again.getByRole("log")).toContainText("Prescribe medicines");
+ 
+   // A related topic shows as a new answer
+   await ask(again, "dispense a drug");
+   await expect(again.getByRole("log")).toContainText("Dispense a prescription");
+@@ -76,21 +78,37 @@ test("signed in as a doctor, Open this page goes there and the chat is kept", as
+   await expect(again.getByRole("log").locator("p.font-semibold").last()).toHaveText(title);
+ });
+ 
+ test("Esc closes Halvo and focus goes back to the button", async ({ page }) => {
+   await startPage(page);
+   const button = page.getByRole("button", { name: "Ask Halvo" });
+   const chat = await openHalvo(page);
+   await expect(chat.getByLabel("Ask Halvo a question")).toBeFocused();
++  // Tab moves around inside the chat and never leaves it while it is open
++  for (let i = 0; i < 12; i++) {
++    await page.keyboard.press("Tab");
++    expect(await chat.evaluate((dialog) => dialog.contains(document.activeElement)), `focus is inside the chat after ${i + 1} Tab presses`).toBe(true);
++  }
+   await page.keyboard.press("Escape");
+   await expect(chat).toBeHidden();
+   await expect(button).toBeFocused();
+ });
+ 
++test("signed in, a topic the role can't use says who to try it as, with no Open this page", async ({ page }) => {
++  await signInAs(page, "Grace Eze");
++  const chat = await openHalvo(page);
++  await ask(chat, "pay a bill in part");
++  const log = chat.getByRole("log");
++  await expect(log).toContainText("Take a payment and print a receipt");
++  await expect(log).toContainText("Your role can't use this. Try it as");
++  await expect(chat.getByRole("link", { name: /Open this page/ })).toHaveCount(0);
++  await expect(chat.getByRole("link", { name: /Read in the guide/ })).toHaveAttribute("href", "/help#take-payment");
++});
++
+ test("reset demo data clears the chat", async ({ page }) => {
+   await signInAs(page, "Grace Eze");
+   let chat = await openHalvo(page);
+   await ask(chat, "post a handover");
+   await expect(chat.getByRole("log")).toContainText("Handovers and shift-swap cards");
+   await page.keyboard.press("Escape");
+   await page.getByRole("region", { name: "Demo notice" }).getByRole("button", { name: "Reset demo data" }).click();
+   await page.getByRole("button", { name: "Yes, reset" }).click();
+@@ -115,15 +133,28 @@ test("on a phone Halvo fills the screen without sideways scrolling", async ({ pa
+ test("the Halvo button does not cover the role picker's buttons", async ({ page }) => {
+   await startPage(page);
+   const halvo = (await page.getByRole("button", { name: "Ask Halvo" }).boundingBox())!;
+   const view = page.viewportSize()!;
+   const people = page.getByRole("main").getByRole("button");
+   // Scroll to the very end, where the last people on the list sit closest to the corner
+   await people.last().scrollIntoViewIfNeeded();
+   await page.evaluate(() => document.querySelectorAll(".overflow-y-auto").forEach((el) => (el.scrollTop = el.scrollHeight)));
++  let checked = 0;
+   for (const person of await people.all()) {
+     const box = await person.boundingBox();
+     if (!box || box.y + box.height < 0 || box.y > view.height) continue; // off screen
++    checked += 1;
+     const overlaps = box.x < halvo.x + halvo.width && box.x + box.width > halvo.x && box.y < halvo.y + halvo.height && box.y + box.height > halvo.y;
+     expect(overlaps, `"${(await person.innerText()).split("\n")[0]}" is under the Ask Halvo button`).toBe(false);
+   }
++  expect(checked, "at least one role-picker button was on screen and checked").toBeGreaterThan(0);
++});
++
++test("on a narrow phone the start page's How to use link does not overlap the Halvo HMS name", async ({ page }) => {
++  await page.setViewportSize({ width: 375, height: 700 });
++  await startPage(page);
++  const brand = (await page.getByTestId("start-brand").boundingBox())!;
++  const guide = (await page.getByRole("link", { name: "How to use" }).boundingBox())!;
++  const overlaps = brand.x < guide.x + guide.width && brand.x + brand.width > guide.x && brand.y < guide.y + guide.height && brand.y + brand.height > guide.y;
++  expect(overlaps, `brand ${JSON.stringify(brand)} and link ${JSON.stringify(guide)}`).toBe(false);
++  await expectNoSidewaysScroll(page);
+ });
+diff --git a/lib/help/assistant-words.ts b/lib/help/assistant-words.ts
+index a0579bf..ef15fb4 100644
+--- a/lib/help/assistant-words.ts
++++ b/lib/help/assistant-words.ts
+@@ -5,17 +5,20 @@
+ 
+ /** Small words that carry no meaning for finding a topic. They are dropped. */
+ export const STOP_WORDS = new Set(
+   (
+     "a an the and or but if of to in on at by for from with without into onto over under up down out off about " +
+     "how do does did doing done can could would should will shall may might must i me my mine we our us you your " +
+     "it its is are was were be been being am this that these those there here what which who whom whose when where why " +
+     "please help want need like get got go just some any all also then than so not no yes as one new" +
+-    " show tell let know way thing things use using"
++    " show tell let know way thing things use using" +
++    // Everyday verbs that say little about which page you need ("take vitals" is about vitals, not "take a payment")
++    " take taking make making see seeing check checking add adding create creating give giving find finding" +
++    " open opening get getting put set start starting go going work"
+   ).split(" "),
+ );
+ 
+ /**
+  * Words that mean the same thing in the demo. Every word in a group is treated
+  * as the first word of the group, so "invoice" finds topics that say "bill".
+  * Words are compared after stemming, so "prescriptions" and "prescription" are one word.
+  */
+@@ -39,28 +42,39 @@ export const SYNONYM_GROUPS: string[][] = [
+   ["theatre", "surgery", "operation", "operating", "surgical"],
+   ["payment", "pay", "paying", "cash", "receipt", "receipts"],
+   ["message", "messages", "chat", "chats", "dm"],
+   ["handover", "hand", "handoff"],
+   ["vaccine", "vaccination", "immunisation", "immunization", "immunise", "jab"],
+   ["pregnancy", "pregnant", "antenatal", "anc"],
+   ["birth", "labour", "labor", "delivery", "partograph"],
+   ["diagnosis", "diagnose", "icd", "icd10"],
+-  ["facility", "branch", "clinic", "hospital"],
++  ["facility", "branch", "hospital"],
+   ["staff", "employee", "worker", "colleague"],
+   ["licence", "license", "licences", "licenses"],
+   ["stock", "inventory", "supplies", "store"],
+   ["death", "died", "deceased", "dead"],
+   ["claim", "claims"],
+   ["preauthorisation", "preauth", "authorisation", "authorization", "preauthorization"],
+-  ["role", "person", "login", "signin"],
++  ["role", "person"],
++  ["switch", "change"],
+   ["queue", "waiting", "walkin"],
+   ["discharge", "discharged"],
+   ["note", "notes", "soap"],
+ ];
+ 
++/**
++ * Phrases in a question that are swapped for guide words before scoring.
++ * "How do I log in" means "pick a role" in the demo, which has no password.
++ */
++export const QUESTION_PHRASES: [RegExp, string][] = [
++  [/\b(log ?-?in|logon|sign ?-?in|signin|sign on|switch (person|role|user)|change (person|role|user)|pick a person)\b/g, " try demo pick role "],
++  [/\bmaster patient index\b/g, " mpi "],
++  [/\b(2fa|two ?-?factor)\b/g, " twofactor "],
++];
++
+ /** Short replies to greetings and chat that is not a question about the demo. */
+ export const SMALL_TALK = {
+   greeting: /^(hi|hello|hey|hiya|good (morning|afternoon|evening)|greetings|howdy)\b[\s!.,]*(halvo)?[\s!.]*$/i,
+-  thanks: /^(thanks|thank you|thank u|thx|cheers|ok thanks|great,? thanks)\b[\s\w!.,]*$/i,
++  thanks: /^(ok,? |great,? )?(thanks|thank you|thank u|thx|cheers)( (so much|a lot|halvo))?[\s!.,]*$/i,
+   about: /^(who are you|what are you|what is halvo|what's halvo|what can you do|what do you do|are you (a )?(bot|robot|human|ai))\b[\s?!.]*$/i,
+   help: /^(help|help me|\?+|i need help|i'?m stuck|stuck)[\s?!.]*$/i,
+ } as const;
+diff --git a/lib/help/assistant.ts b/lib/help/assistant.ts
+index 5f961d4..ba45169 100644
+--- a/lib/help/assistant.ts
++++ b/lib/help/assistant.ts
+@@ -11,17 +11,17 @@
+  *    and words that mean the same thing merged ("invoice" counts as "bill").
+  * 2. Each question word found in the topic earns points. A word in the title
+  *    earns most, then the module, then the summary, then the steps. Rare words
+  *    earn more than words that appear in many topics (like "patient").
+  * 3. Topics that cover more of the question's words, and questions that cover
+  *    the whole title, get a bonus. Signed in, topics the role cannot use lose some points.
+  */
+ import { canUseTopic } from "./access";
+-import { SMALL_TALK, STOP_WORDS, SYNONYM_GROUPS } from "./assistant-words";
++import { QUESTION_PHRASES, SMALL_TALK, STOP_WORDS, SYNONYM_GROUPS } from "./assistant-words";
+ import { HELP_TOPICS } from "./topics";
+ import type { HelpTopic } from "./types";
+ import type { Who } from "@/lib/permissions";
+ 
+ export type SmallTalkKind = keyof typeof SMALL_TALK;
+ 
+ /** What Halvo says back. The chat screen turns this into words and buttons. */
+ export type HalvoReply =
+@@ -67,31 +67,32 @@ export function words(text: string): string[] {
+       const s = stem(w);
+       return CANONICAL.get(s) ?? s;
+     });
+ }
+ 
+ // ─── Topic index (built once) ───────────────────────────────────────────
+ 
+ /** How much a word is worth in each part of a topic. */
+-const FIELD_WEIGHT = { title: 6, module: 3, summary: 2, steps: 1, goodToKnow: 0.5 } as const;
++const FIELD_WEIGHT = { title: 6, module: 3, keywords: 3, summary: 2, steps: 1, goodToKnow: 0.5 } as const;
+ type Field = keyof typeof FIELD_WEIGHT;
+ 
+ interface IndexedTopic {
+   topic: HelpTopic;
+   fields: Record<Field, Set<string>>;
+   titleWords: string[];
+ }
+ 
+ const INDEX: IndexedTopic[] = HELP_TOPICS.map((topic) => ({
+   topic,
+   titleWords: [...new Set(words(topic.title))],
+   fields: {
+     title: new Set(words(topic.title)),
+     module: new Set(words(`${topic.module} ${topic.area}`)),
++    keywords: new Set(words((topic.keywords ?? []).join(" "))),
+     summary: new Set(words(topic.summary)),
+     steps: new Set(words(topic.steps.join(" "))),
+     goodToKnow: new Set(words(topic.goodToKnow.join(" "))),
+   },
+ }));
+ 
+ /** Rare words are worth more: a word in every topic adds little, a word in one topic adds a lot. */
+ const RARITY = new Map<string, number>();
+@@ -130,23 +131,33 @@ function scoreTopic(entry: IndexedTopic, query: string[]): number {
+   total *= 0.5 + 0.5 * (found / query.length);
+   // Reward covering the whole title ("Register a new patient" asked word for word)
+   const inQuery = new Set(query);
+   const titleShare = entry.titleWords.length ? entry.titleWords.filter((w) => inQuery.has(w)).length / entry.titleWords.length : 0;
+   total += titleShare === 1 ? 10 : titleShare * 4;
+   return total;
+ }
+ 
++/** Swap known phrases ("log in", "master patient index") for the guide's own words. Questions only, never topic text. */
++function questionWords(question: string): string[] {
++  let text = question.toLowerCase();
++  for (const [phrase, replacement] of QUESTION_PHRASES) text = text.replace(phrase, replacement);
++  return [...new Set(words(text))];
++}
++
+ /** Every topic with its score for the question, best first. `who` is the signed-in person, if any. */
+ export function rankTopics(question: string, who?: Who | null): { topic: HelpTopic; score: number }[] {
+-  const query = [...new Set(words(question))];
++  const query = questionWords(question);
+   if (query.length === 0) return [];
+   return INDEX.map((entry) => {
+     let score = scoreTopic(entry, query);
+-    if (who && !canUseTopic(who, entry.topic)) score *= NOT_MY_ROLE;
++    // A topic the role cannot use drops back, unless the question names exactly that topic
++    // (a cashier asking "how do I take vitals" still gets the vital signs topic, with who to try it as)
++    const namesThisTopic = query.every((w) => entry.fields.title.has(w));
++    if (who && !canUseTopic(who, entry.topic) && !namesThisTopic) score *= NOT_MY_ROLE;
+     return { topic: entry.topic, score };
+   })
+     .filter((r) => r.score > 0)
+     .sort((a, b) => b.score - a.score);
+ }
+ 
+ /** Small talk is only the whole message ("hi", "thanks"), never a word inside a real question. */
+ function smallTalk(question: string): SmallTalkKind | null {
+@@ -216,17 +227,17 @@ export const ROLE_SUGGESTIONS: Suggestion[] = [
+   { question: "How do I report a scan?", topicId: "imaging-reports" },
+   { question: "How do I take a payment?", topicId: "take-payment" },
+   { question: "How do I review a claim as the HMO?", topicId: "claim-review" },
+   { question: "How do I create and submit a claim?", topicId: "claim-create-submit" },
+   { question: "How do I admit a patient to a bed?", topicId: "admit-patient" },
+   { question: "How do I book an operation?", topicId: "theatre-book" },
+   { question: "How do I raise a purchase order?", topicId: "purchase-orders" },
+   { question: "How do I approve leave?", topicId: "leave-approval" },
+-  { question: "How do I add a facility?", topicId: "add-facility" },
++  { question: "How do I add a facility or ward?", topicId: "add-facility" },
+   { question: "How do I post a handover?", topicId: "chat-cards" },
+   { question: "How do I swap my shift?", topicId: "on-call-and-swaps" },
+   { question: "How do I use the cafeteria till?", topicId: "cafeteria-till" },
+   { question: "How do I ask for leave?", topicId: "my-leave-attendance" },
+   { question: "How do I switch facility?", topicId: "facility-switcher" },
+   { question: "How do I reset the demo?", topicId: "reset-demo-data" },
+ ];
+ 
+diff --git a/lib/help/topics-admin.ts b/lib/help/topics-admin.ts
+index 71965d9..4ac362d 100644
+--- a/lib/help/topics-admin.ts
++++ b/lib/help/topics-admin.ts
+@@ -45,16 +45,17 @@ export const ADMINISTRATION: HelpTopic[] = [
+     ],
+     goodToKnow: [
+       "Nobody can give a role above their own. Administrators and HR cannot create group admins, facility admins, administrators or HR officers. A facility admin cannot create group admins or other facility admins.",
+       "HMO representatives are set up with their HMO, not here.",
+       "Clinicians and anyone who manages access must use two-factor sign-in. The tile \"Clinicians without two-factor\" shows gaps.",
+       "The administrator sees no patient or money data: minimum access.",
+       "Access levels (senior and head) add extra powers for the person's own team, listed under \"Access levels within a role\".",
+     ],
++    keywords: ["twofactor", "security", "password", "access"],
+     href: "/admin/users",
+   },
+   {
+     id: "departments-and-heads",
+     title: "Departments, heads and the Medical Director",
+     area: "Administration and privacy",
+     module: "Departments",
+     resource: "hr",
+diff --git a/lib/help/topics-communication.ts b/lib/help/topics-communication.ts
+index 9415bfe..12bc399 100644
+--- a/lib/help/topics-communication.ts
++++ b/lib/help/topics-communication.ts
+@@ -51,17 +51,17 @@ export const COMMUNICATION: HelpTopic[] = [
+     href: "/announcements",
+   },
+   {
+     id: "urgent-notices",
+     title: "Urgent notices and the red bar",
+     area: "Communication",
+     module: "Announcements",
+     resource: "announcements",
+-    tryAs: ["Grace Eze (Nurse)", "Sunday Ojo (Porter)"],
++    tryAs: ["Grace Eze (Nurse)"],
+     summary: "A safety notice that stays at the top of every page until you confirm you have seen it.",
+     steps: [
+       "When an urgent notice is aimed at you, a red bar appears across the top of every page, under the demo banner.",
+       "Press \"Read\" to open the full text. Reading does not clear the bar.",
+       "Press \"Got it\" to confirm. The bar goes away, or shows the next urgent notice. If there are several it says, for example, \"1 of 2\".",
+       "To send one, post an announcement and turn on \"Mark as urgent\". The sender sees \"Acknowledged by\" a number of people out of the total.",
+     ],
+     goodToKnow: [
+diff --git a/lib/help/topics-patient-care.ts b/lib/help/topics-patient-care.ts
+index 0244864..046a3e5 100644
+--- a/lib/help/topics-patient-care.ts
++++ b/lib/help/topics-patient-care.ts
+@@ -20,16 +20,17 @@ export const PATIENT_CARE: HelpTopic[] = [
+       "Press \"Register patient\". The patient's chart opens.",
+     ],
+     goodToKnow: [
+       "MPI ID: the patient's one ID across the whole group. MRN: the patient's record number at one facility. A person has one MPI ID and a separate MRN at each facility.",
+       "Duplicate warning: choose \"Open record\" to use the person already on file, or \"Register at\" your facility to add an existing group patient here. To register anyway you must give a reason of at least 10 characters.",
+       "The registration fee is added to an invoice automatically.",
+       "Consent follows the Nigeria Data Protection Act 2023. Without consent to share between facilities, other facilities cannot see that patient's records.",
+     ],
++    keywords: ["MPI", "master patient index", "duplicate", "duplicate check", "MRN", "group ID"],
+     href: "/patients/new",
+   },
+   {
+     id: "find-patient-chart",
+     title: "Find a patient and read the chart",
+     area: "Patient care",
+     module: "Patients",
+     resource: "patients",
+diff --git a/lib/help/types.ts b/lib/help/types.ts
+index e5f1da7..bf3d120 100644
+--- a/lib/help/types.ts
++++ b/lib/help/types.ts
+@@ -40,11 +40,13 @@ export interface HelpTopic {
+   /** Demo people to sign in as, as "Name (role)", using the role picker names */
+   tryAs: string[];
+   /** One line saying what the feature is for */
+   summary: string;
+   /** Numbered steps, each naming a real button, tab or label */
+   steps: string[];
+   /** Rules and warnings the system enforces */
+   goodToKnow: string[];
++  /** Extra search words people may type that the text does not use, for example "MPI" or "duplicate" (used by Halvo) */
++  keywords?: string[];
+   /** The page to open. Must be a real route. */
+   href: string;
+ }
+diff --git a/scripts/check-data.ts b/scripts/check-data.ts
+index 1fdac23..d5aee64 100644
+--- a/scripts/check-data.ts
++++ b/scripts/check-data.ts
+@@ -2274,16 +2274,23 @@ if (seededCard) {
+     ["swap my shift", "on-call-and-swaps"],
+     ["reset the demo", "reset-demo-data"],
+     ["register a new patient", "register-patient"],
+     ["dispense a drug", "dispense"],
+     ["approve leave", "leave-approval"],
+     ["send an urgent notice", "urgent-notices"],
+     ["How do I prescribe medicines?", "prescribe"],
+     ["where do I see the invoice", "bill-items-and-void"],
++    ["how do I log in", "try-the-demo"],
++    ["sign in", "try-the-demo"],
++    ["switch person", "try-the-demo"],
++    ["how do I create an invoice", "bill-items-and-void"],
++    ["how do I change facility", "facility-switcher"],
++    ["what is MPI duplicate", "register-patient"],
++    ["thanks how do I register a patient", "register-patient"],
+   ];
+   const wrong = natural.filter(([q, id]) => {
+     const r = answerQuestion(q);
+     return r.kind !== "topic" || r.topicId !== id;
+   });
+   check("Halvo: everyday questions land on the right topic", wrong.length === 0, wrong.map(([q]) => q).join("; ") || `${natural.length} questions`);
+   const gibberish = ["xqzzv blorf", "asdfgh qwerty", "what is the weather today"].filter((q) => answerQuestion(q).kind !== "none");
+   check("Halvo: gibberish gets \"I couldn't find that\"", gibberish.length === 0, gibberish.join("; "));
+@@ -2291,23 +2298,30 @@ if (seededCard) {
+   const talk = (q: string) => {
+     const r = answerQuestion(q);
+     return r.kind === "smalltalk" ? r.talk : r.kind;
+   };
+   check("Halvo: small talk (hi, thanks, who are you, help) gets a friendly reply", talk("Hello!") === "greeting" && talk("thanks") === "thanks" && talk("Who are you?") === "about" && talk("help") === "help");
+   check("Halvo: a real question that starts with 'help' is still answered from the guide", talk("help me register a patient") === "topic");
+   // Signed in, topics the role can use come first: a cleaner asking about urgent notices gets the task-list topic
+   const cleaner = D.getDemoUsers().find((u) => u.role === "cleaner")!;
+-  const forCleaner = answerQuestion("urgent notice", cleaner);
+-  const forVisitor = answerQuestion("urgent notice");
++  const forCleaner = answerQuestion("urgent notice acknowledge", cleaner);
++  const forVisitor = answerQuestion("urgent notice acknowledge");
+   check(
+     "Halvo: signed in, topics the role can use rank above ones it cannot",
+     forVisitor.kind === "topic" && forVisitor.topicId === "urgent-notices" && forCleaner.kind === "topic" && forCleaner.topicId === "urgent-notices-tasks",
+     forCleaner.kind === "topic" ? forCleaner.topicId : forCleaner.kind,
+   );
++  // ...but a question that names a topic exactly still gets it: a cashier asking about vitals is not sent to "Take a payment"
++  const cashier = D.getDemoUsers().find((u) => u.role === "cashier")!;
++  const vitalsForCashier = answerQuestion("how do I take vitals", cashier);
++  check("Halvo: a cashier asking \"how do I take vitals\" gets the vital signs topic, not take-payment", vitalsForCashier.kind === "topic" && vitalsForCashier.topicId === "record-vital-signs", vitalsForCashier.kind === "topic" ? vitalsForCashier.topicId : vitalsForCashier.kind);
++  const vitals = answerQuestion("how do I take vitals");
++  check("Halvo: \"take\" alone does not make take-payment related to vitals", vitals.kind === "topic" && !vitals.relatedIds.includes("take-payment"));
++  check("Halvo: a long thank-you with a question is answered, not small talk", answerQuestion("thanks how do I register a patient").kind === "topic" && talk("Thank you so much!") === "thanks");
+   const reply = answerQuestion("submit a claim to the HMO");
+   check("Halvo: related topics are other topics, at most 3", reply.kind === "topic" && reply.relatedIds.length <= 3 && !reply.relatedIds.includes(reply.topicId));
+   // Every suggested question must land on its own topic, and each role gets topics it can use
+   const badSuggestions = [...VISITOR_SUGGESTIONS, ...ROLE_SUGGESTIONS].filter((s) => {
+     const r = answerQuestion(s.question);
+     return r.kind !== "topic" || r.topicId !== s.topicId;
+   });
+   check("Halvo: every suggested question lands on its topic", badSuggestions.length === 0, badSuggestions.map((s) => s.question).join("; "));
