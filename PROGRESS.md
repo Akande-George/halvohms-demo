@@ -677,3 +677,13 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - Also fixed: a person flagged as Medical Director who is not a doctor or specialist no longer counts as a head.
 - Seed: the Ilorin Nursing group now has a busy conversation and a handover; Internal medicine keeps the other. Handover notes now match their patient.
 - **Try it:** nothing to click yet. `npx tsx --tsconfig tsconfig.json scripts/check-data.ts` runs the new checks, and `bash scripts/verify.sh` passes.
+
+## Messaging, phase 2
+
+- There is now a **Messages** page, under a new "Communication" heading in the left menu. Everyone except cleaners and porters sees it, with a count of unread messages next to it.
+- The left side lists your chats: your department group, the heads of departments, everyone at the facility, then your one-to-one chats. On a phone you see the list first, and a chosen chat opens with a "Back to chats" button.
+- Open a chat to read it (newest at the bottom, times in Lagos time). Type in the box and press Enter to send, or Shift+Enter for a new line.
+- Your own messages have a **Remove** button. Everyone then sees a grey "Message removed". The message stays on record.
+- **New chat** lets you search colleagues and start a one-to-one chat.
+- Shift handovers show as plain headed text for now. Proper cards come in a later phase.
+- **Try it:** on "Try the demo" pick the nurse "Grace Eze", open Messages, click her Obstetrics group, then New chat, search "Chinedu Okafor" and send a message. Pick the cleaner to see that there is no Messages menu.
