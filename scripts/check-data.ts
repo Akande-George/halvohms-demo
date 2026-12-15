@@ -1897,5 +1897,26 @@ check("seeded MPI ids use the hospital code", D.getPatients().every((p) => p.mpi
 D.resetDemoData();
 check("reset keeps the visitor's hospital", D.getHospitalProfile().name === "Lagoon Hospitals" && D.getAllFacilities()[0].code.startsWith("LH-"));
 
+// ─── Messaging and announcements ───
+D.resetDemoData();
+const msgSeed = buildSeed();
+check("seed has chats", msgSeed.conversations.length >= 6 && msgSeed.communications.some((c) => c.category === "message"));
+check("seed has two handovers", msgSeed.communications.filter((c) => c.category === "handover").length >= 2);
+check("seed has a swap card", msgSeed.communications.some((c) => c.category === "swap" && !!c.aboutSwapId));
+check("seed has six announcements and an urgent one",
+  msgSeed.communications.filter((c) => c.category === "announcement").length >= 6 &&
+  msgSeed.communications.some((c) => c.category === "announcement" && c.priority === "urgent"));
+const noChat = (["cleaner", "porter", "hmo-rep"] as const).filter((r) => can(r, "messages", "view"));
+check("cleaners, porters and HMO reps have no chat", noChat.length === 0, noChat.join(", "));
+check("nurses can chat", can("nurse", "messages", "create"));
+const ilrHeads = D.headsMembers("fac-ilr");
+check("Ilorin heads group has the Matron, a department head and the Medical Director",
+  ilrHeads.some((p) => p.role === "nurse" && p.accessLevel === "head") && ilrHeads.some((p) => !!p.medicalDirectorOf) && ilrHeads.length >= 4);
+check("a staff-level nurse is not in the heads group", !ilrHeads.some((p) => p.role === "nurse" && (p.accessLevel ?? "staff") === "staff"));
+const urgentReach = D.audienceMembers({ scope: "facility", facilityId: "fac-ilr" }, { urgent: true });
+check("urgent notices reach porters", urgentReach.some((p) => p.role === "porter"));
+check("ordinary notices do not reach porters", !D.audienceMembers({ scope: "facility", facilityId: "fac-ilr" }, { urgent: false }).some((p) => p.role === "porter"));
+check("no notice reaches HMO reps", !urgentReach.some((p) => p.role === "hmo-rep"));
+
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

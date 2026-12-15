@@ -88,6 +88,9 @@ export function emptyDatabase(): Database {
     workTasks: [],
     auditEvents: [],
     breakGlassGrants: [],
+    conversations: [],
+    communications: [],
+    readReceipts: [],
   };
 }
 

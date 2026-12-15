@@ -1429,6 +1429,62 @@ export interface ShiftSwapRequest extends BaseRecord {
   decisionNote?: string;
 }
 
+// ─── Messaging and announcements ─────────────────────────────────────────
+
+export type ConversationKind = "direct" | "department" | "facility" | "heads";
+
+/** A stored one-to-one chat. Group chats are not stored: their ids are worked out (see messaging-groups.ts). */
+export interface Conversation extends BaseRecord {
+  facilityId: ID;
+  kind: "direct";
+  memberIds: [ID, ID];
+}
+
+/** Who an announcement is for. */
+export type Audience =
+  | { scope: "group" }
+  | { scope: "facility"; facilityId: ID }
+  | { scope: "department"; facilityId: ID; departmentId: ID };
+
+/** SBAR: the four headings of a shift handover note. */
+export interface HandoverNote {
+  situation: string;
+  background: string;
+  assessment: string;
+  recommendation: string;
+}
+
+/** FHIR Communication: one message, handover, swap card, announcement or system note. */
+export interface Communication extends BaseRecord {
+  resourceType: "Communication";
+  /** null for whole-group announcements */
+  facilityId: ID | null;
+  category: "message" | "handover" | "swap" | "announcement" | "system";
+  priority: "routine" | "urgent";
+  /** Chats: a stored id or "conv-dep-…" / "conv-fac-…" / "conv-heads-…" */
+  conversationId?: ID;
+  /** Announcements only */
+  audience?: Audience;
+  /** Absent for "system" */
+  senderId?: ID;
+  sent: ISODateTime;
+  /** Announcements */
+  title?: string;
+  text?: string;
+  handover?: HandoverNote;
+  subjectPatientId?: ID;
+  aboutSwapId?: ID;
+}
+
+/** Who has read a message or chat, and who has acknowledged an urgent notice. */
+export interface ReadReceipt extends BaseRecord {
+  practitionerId: ID;
+  communicationId?: ID;
+  conversationId?: ID;
+  readAt: ISODateTime;
+  acknowledgedAt?: ISODateTime;
+}
+
 // ─── Task view (cleaners and porters) ───────────────────────────────────
 
 export interface WorkTask extends BaseRecord {
@@ -1761,6 +1817,9 @@ export interface Database {
   workTasks: WorkTask[];
   auditEvents: AuditEvent[];
   breakGlassGrants: BreakGlassGrant[];
+  conversations: Conversation[];
+  communications: Communication[];
+  readReceipts: ReadReceipt[];
 }
 
 export type CollectionName = keyof Database;

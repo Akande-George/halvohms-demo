@@ -48,6 +48,7 @@ export * from "./patient-index";
 export * from "./front-office";
 export * from "./front-desk-rules";
 export * from "./supervision";
+export * from "./messaging-groups";
 export * from "./quality";
 export * from "./quality-metrics";
 // Only the checked functions; trip loaders stay inside the data layer

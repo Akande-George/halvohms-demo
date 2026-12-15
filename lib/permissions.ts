@@ -66,6 +66,9 @@ export const RESOURCES = [
   "mortuary",
   // Quality dashboard and the incident and feedback log. create = log a case; update = assign, add notes, close
   "quality",
+  // Staff chat and notices. Posting a notice is decided by announceTargets(), not by this map
+  "messages",
+  "announcements",
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -113,6 +116,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   doctor: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     // Only a resident's own supervisor can sign; the page lists just their items
     cosign: ["view", "approve"],
@@ -146,6 +151,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   specialist: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     cosign: ["view", "approve"],
     // Doctors certify deaths
@@ -178,6 +185,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   nurse: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     "death-records": V,
     patients: ["view", "update"],
@@ -208,6 +217,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   pharmacist: {
+    messages: VC,
+    announcements: V,
     ...CLINICAL_READ,
     dashboard: V,
     prescriptions: ["view", "update"],
@@ -221,6 +232,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   "lab-scientist": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     patients: V,
     encounters: V,
@@ -233,6 +246,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   radiographer: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     patients: V,
     encounters: V,
@@ -243,6 +258,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   "front-desk": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     // Records officers give certified copies of death certificates to families
     "death-records": V,
@@ -257,6 +274,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   cashier: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     patients: V,
     billing: VCU,
@@ -272,6 +291,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   // Adds staff and gives them a role and facilities. Sees no patient or money data (minimum access).
   administrator: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     users: VCU,
     hr: V,
@@ -280,6 +301,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   "hr-officer": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     hr: ALL,
     leave: VCUA,
@@ -302,6 +325,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   "store-officer": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     inventory: VCUA,
     procurement: VCUA,
@@ -311,6 +336,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   "theatre-coordinator": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     patients: V,
     encounters: V,
@@ -324,6 +351,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   // Runs the cafeteria till and the kitchen's ward meal rounds. Sees ward lists with diets and allergies only.
   "catering-officer": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     cafeteria: VCU,
     diet: ["view", "update"],
@@ -335,6 +364,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   // runs the incident and feedback log. Sees patient names and identity only,
   // never clinical notes, results or prescriptions (minimum access).
   "quality-officer": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     quality: VCU,
     patients: V,
@@ -343,6 +374,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   // Ambulance service. The dispatcher takes calls, sends ambulances and runs the fleet board
   dispatcher: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     ambulance: VCU,
     patients: V,
@@ -351,6 +384,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
   // Senior paramedic: leads the crew, records care including medicines, hands over to the emergency department
   paramedic: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     ambulance: ["view", "update", "approve"],
     "prehospital-care": ["view", "create", "approve"],
@@ -360,6 +395,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
   // Emergency medical technician: vitals and first aid, no medicines. Can hand over (BLS crews have no paramedic)
   emt: {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     ambulance: ["view", "update", "approve"],
     "prehospital-care": VC,
@@ -369,6 +406,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
   // Drives and updates the trip status only; no patient records
   "ambulance-driver": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     ambulance: ["view", "update"],
     roster: V,
@@ -377,6 +416,8 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
 
   // Receives bodies into the mortuary, keeps the register and releases bodies to families
   "mortuary-attendant": {
+    messages: VC,
+    announcements: V,
     dashboard: V,
     mortuary: ["view", "create", "update", "approve"],
     "death-records": V,
