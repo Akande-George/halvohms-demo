@@ -705,3 +705,13 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - **Open chat link.** After you ask a colleague for a swap on the roster page, the box says "Request sent" and offers **Open chat**.
 - Small fixes: the "Remove message" button is bigger to tap, and the end-to-end tests can use another port (`E2E_PORT=3111 npm run test:e2e`) if 3100 is busy.
 - **Try it:** pick the nurse "Grace Eze", open Messages, click her Obstetrics and gynaecology group and press Handover. For the swap card pick the Matron "Bukola Afolabi", open Messages, click "Maryam Sulaiman" and press Accept on the card.
+
+## How to use page
+
+- There is now a **How to use** page, linked in the left menu under "Overview". Every role sees the link, cleaners, porters and HMO representatives included. The address is `/help`.
+- Topics are grouped by area (Getting started, Patient care, Pharmacy, Billing and insurance, Communication and more). Click a topic to see numbered steps, "Good to know" rules, and who to sign in as to try it.
+- The **search box** filters topics as you type. If nothing matches, it says so.
+- The switch **Only what my role can use** hides topics for pages your role cannot open. Switch it off to read about every part of the system.
+- Each topic has a link that opens the real page, and `/help#topic-name` opens one topic directly.
+- The Messages and Announcements topics use the real button names (Handover, Post handover, Accept, Decline, Got it and so on).
+- **Try it:** pick the cleaner "Comfort Ayodele", open the menu and press **How to use**. Then pick the nurse "Grace Eze" and search "handover".
