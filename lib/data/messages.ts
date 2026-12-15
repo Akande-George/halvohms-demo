@@ -6,6 +6,7 @@
  */
 import type { Communication, Conversation, ConversationKind, FacilityScope, HandoverNote, ID, ISODateTime, Patient, Practitioner, ReadReceipt } from "@/lib/types";
 import { can, personLabel } from "@/lib/permissions";
+import { newId } from "@/lib/utils/ids";
 import { nowIso } from "@/lib/utils/time";
 import { assertCan, canAccessPatient, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -15,6 +16,7 @@ import { canMessage, groupId, groupMembers, isInGroup, parseGroupId } from "./me
 import { patientName } from "./patients";
 import { activeOnly, findRecord, insertRecord, listRecords, setRecordStatus, updateRecord } from "./records";
 import { requireUser } from "./session";
+import { writeCollection } from "./store";
 import { staffName } from "./staff";
 
 export interface ChatSummary {
@@ -142,6 +144,30 @@ function patientLabel(patient: Patient, facilityIds: ID[]) {
   return { id: patient.id, name: patientName(patient), mrn };
 }
 
+/** One rule for who sees a handover in full: they can open patients and notes, and this patient's record. */
+function canSeeHandoverAbout(user: Practitioner, patient: Patient): boolean {
+  const readsNotes = can(user, "clinical-notes", "view") || can(user, "nursing-notes", "view");
+  return can(user, "patients", "view") && readsNotes && canAccessPatient(user, patient);
+}
+
+/**
+ * The first time someone sees a handover in full, log it as a read of that
+ * patient's record. A read receipt per handover remembers it, so it is logged once.
+ * Written quietly, so showing a page does not trigger another render.
+ */
+function logFirstFullView(user: Practitioner, message: Communication, patient: Patient): void {
+  if (message.recordStatus !== "active" || message.senderId === user.id) return;
+  const receipts = listRecords("readReceipts");
+  if (receipts.some((r) => r.practitionerId === user.id && r.communicationId === message.id)) return;
+  logAudit({ action: "read", resourceType: "Communication", resourceId: message.id, patientId: patient.id, facilityId: message.facilityId, summary: "Read a shift handover note about this patient" });
+  const at = nowIso();
+  const receipt: ReadReceipt = {
+    id: newId("rr"), facilityId: message.facilityId, recordStatus: "active", createdBy: user.id, createdAt: at, updatedBy: user.id, updatedAt: at,
+    practitionerId: user.id, communicationId: message.id, readAt: at,
+  };
+  writeCollection("readReceipts", [...receipts, receipt], true);
+}
+
 /** Oldest first. A handover about a patient the reader may not open comes back as { hidden: true }. */
 export function getMessages(conversationId: ID): MessageView[] {
   const user = assertCan("messages", "view");
@@ -163,8 +189,11 @@ export function getMessages(conversationId: ID): MessageView[] {
       view.text = m.text;
       if (m.handover) {
         const patient = m.subjectPatientId ? findRecord("patients", m.subjectPatientId) : undefined;
-        if (patient && !canAccessPatient(user, patient)) view.handover = { hidden: true };
-        else view.handover = { note: m.handover, patient: patient ? patientLabel(patient, user.facilityIds) : undefined };
+        if (m.subjectPatientId && (!patient || !canSeeHandoverAbout(user, patient))) view.handover = { hidden: true };
+        else {
+          view.handover = { note: m.handover, patient: patient ? patientLabel(patient, user.facilityIds) : undefined };
+          if (patient) logFirstFullView(user, m, patient);
+        }
       }
       return view;
     });
@@ -208,7 +237,12 @@ export function removeMessage(id: ID): Communication {
   const message = findRecord("communications", id);
   if (!message || !CHAT_CATEGORIES.includes(message.category)) throw new NotFoundError("Message", id);
   if (message.senderId !== user.id) throw new PermissionError("You can only remove your own messages.");
-  return setRecordStatus("communications", id, "entered-in-error", user.id);
+  const removed = setRecordStatus("communications", id, "entered-in-error", user.id);
+  // Removing a handover changes a note about a patient, so it is logged
+  if (message.category === "handover" && message.subjectPatientId) {
+    logAudit({ action: "status-change", resourceType: "Communication", resourceId: id, patientId: message.subjectPatientId, facilityId: message.facilityId, summary: "Removed a shift handover note" });
+  }
+  return removed;
 }
 
 /** Handovers are posted in department groups, by someone who can write clinical or nursing notes. */
@@ -236,23 +270,11 @@ export function postHandover(conversationId: ID, input: HandoverInput): Communic
   return record;
 }
 
-/**
- * Marks the chat as read now. Each handover the reader sees in full for the
- * first time is logged as a read of that patient's record, and remembered so
- * it is logged only once.
- */
+/** Marks the chat as read now (this only tracks unread counts; handover audit logging happens in getMessages). */
 export function markConversationRead(conversationId: ID): void {
   const user = assertCan("messages", "view");
   openChat(user, conversationId);
   const at = nowIso();
-  const known = listRecords("readReceipts").filter((r) => r.practitionerId === user.id && r.communicationId);
-  for (const m of chatMessages(conversationId)) {
-    if (!m.handover || m.recordStatus !== "active" || m.senderId === user.id || !m.subjectPatientId) continue;
-    const patient = findRecord("patients", m.subjectPatientId);
-    if (!patient || !canAccessPatient(user, patient) || known.some((r) => r.communicationId === m.id)) continue;
-    logAudit({ action: "read", resourceType: "Communication", resourceId: m.id, patientId: patient.id, facilityId: m.facilityId, summary: "Read a shift handover note about this patient" });
-    insertRecord("readReceipts", { facilityId: m.facilityId, practitionerId: user.id, communicationId: m.id, readAt: at }, user.id, "rr");
-  }
   const mine = myChatReceipt(user.id, conversationId);
   const facilityId = findRecord("conversations", conversationId)?.facilityId ?? groupFacility(conversationId);
   if (mine) updateRecord("readReceipts", mine.id, { readAt: at }, user.id);

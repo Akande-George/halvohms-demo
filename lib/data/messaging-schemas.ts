@@ -14,6 +14,7 @@ export const shiftHandoverSchema = z.object({
   background: sbarPart("background"),
   assessment: sbarPart("assessment"),
   recommendation: sbarPart("recommendation"),
-  patientId: z.string().optional(),
+  // An unselected dropdown sends "": treat it as no patient
+  patientId: z.string().optional().transform((v) => v || undefined),
 });
 export type HandoverInput = z.infer<typeof shiftHandoverSchema>;
