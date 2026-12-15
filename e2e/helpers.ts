@@ -4,7 +4,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /** Sign in from the "Try the demo" role picker by the person's name, and wait for their dashboard. */
-export async function signInAs(page: Page, name: string): Promise<void> {
+export async function signInAs(page: Page, name: string, landing: RegExp = /\/dashboard/): Promise<void> {
   await page.goto("/");
   const person = page.locator(`button:has-text("${name}"), a:has-text("${name}")`).first();
   const firstVisit = page.getByRole("button", { name: "Use Halvo Hospital" });
@@ -15,8 +15,10 @@ export async function signInAs(page: Page, name: string): Promise<void> {
     await firstVisit.click();
   }
   await person.click();
-  await expect(page).toHaveURL(/\/dashboard/);
-  await expect(page.getByRole("main")).toContainText(name.split(" ")[0]);
+  // Roles without a dashboard (such as cleaners) land on another page: pass it as `landing`
+  await expect(page).toHaveURL(landing);
+  // Only the dashboard greets people by name
+  if (landing.test("/dashboard")) await expect(page.getByRole("main")).toContainText(name.split(" ")[0]);
 }
 
 /** Open a page and wait until its loading skeletons are gone. */

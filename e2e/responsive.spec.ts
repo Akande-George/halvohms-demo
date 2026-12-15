@@ -28,6 +28,7 @@ const PAGES = [
   "/inventory",
   "/hr",
   "/roster",
+  "/messages",
   "/cafeteria",
   "/cafeteria?tab=till",
   "/cafeteria?tab=sales",

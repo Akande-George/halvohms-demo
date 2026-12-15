@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
-import { getDashboardStats, getHospitalProfile, type DashboardStats } from "@/lib/data";
+import { getDashboardStats, getHospitalProfile, getUnreadMessageCount, type DashboardStats } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { NAV } from "@/lib/nav";
 import { can } from "@/lib/permissions";
@@ -29,6 +29,8 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
   const { data: hospital } = useData(() => getHospitalProfile());
   // Counts are a nice extra: if this role cannot read the stats, just show none
   const { data: stats } = useData(() => (can(user, "dashboard") ? getDashboardStats(scope) : null), [scope, user.role]);
+  // Unread chat messages are not part of the dashboard stats, so they are read on their own
+  const { data: unreadMessages } = useData(() => (can(user, "messages", "view") ? getUnreadMessageCount() : 0), [user.role]);
   const home = can(user, "dashboard") ? "/dashboard" : "/tasks";
   const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => can(user, item.resource, "view")) })).filter((g) => g.items.length > 0);
   // The most specific link wins, so /wards/round lights up "Ward rounds" and not "Wards and beds" too
@@ -62,7 +64,7 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
                       label={item.label}
                       icon={item.icon}
                       ready={item.ready}
-                      count={item.ready && stats ? (COUNTS[item.href]?.(stats) ?? 0) : 0}
+                      count={item.href === "/messages" ? (unreadMessages ?? 0) : item.ready && stats ? (COUNTS[item.href]?.(stats) ?? 0) : 0}
                       active={item.href === activeHref}
                       onNavigate={onNavigate}
                     />
