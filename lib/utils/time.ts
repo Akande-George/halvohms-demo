@@ -123,3 +123,14 @@ export function formatDayMonthYear(value: Date = new Date()): string {
 export function formatTime(value: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 }
+
+/** The divider label between days in a chat: "Today", "Yesterday", or "Mon 14 Dec 2026" (Lagos dates). */
+export function dayLabel(value: string, now: Date = new Date()): string {
+  const day = lagosDate(value);
+  const today = lagosDate(now);
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  return new Intl.DateTimeFormat("en-GB", { timeZone: DISPLAY_TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric" })
+    .format(new Date(value))
+    .replace(",", "");
+}

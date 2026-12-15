@@ -14,7 +14,7 @@ import { MessageBubble } from "./message-bubble";
 /** The right column: the chosen chat, newest message at the bottom. */
 export function ChatThread({ chat, chatId }: { chat: ChatSummary | undefined; chatId: string }) {
   const { data: messages, error } = useData(() => getMessages(chatId), [chatId]);
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const unread = chat?.unread ?? 0;
   const count = messages?.length ?? 0;
 
@@ -28,9 +28,10 @@ export function ChatThread({ chat, chatId }: { chat: ChatSummary | undefined; ch
     }
   }, [chatId, unread, messages]);
 
-  // Keep the newest message in view
+  // Keep the newest message in view. Scroll the thread itself, so the whole page does not jump on phones.
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    const box = scroller.current;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [chatId, count]);
 
   return (
@@ -50,7 +51,7 @@ export function ChatThread({ chat, chatId }: { chat: ChatSummary | undefined; ch
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto p-3">
         {error && <ErrorState error={error} />}
         {!messages && !error && (
           <div aria-busy="true" className="space-y-3">
@@ -63,13 +64,12 @@ export function ChatThread({ chat, chatId }: { chat: ChatSummary | undefined; ch
           <EmptyState icon={MessagesSquare} title="No messages yet. Say hello." />
         )}
         {messages && messages.length > 0 && (
-          <ul className="space-y-3">
-            {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} />
+          <ul>
+            {messages.map((m, i) => (
+              <MessageBubble key={m.id} message={m} previous={messages[i - 1]} />
             ))}
           </ul>
         )}
-        <div ref={end} />
       </div>
 
       {!error && <Composer chatId={chatId} />}

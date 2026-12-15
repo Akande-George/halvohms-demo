@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Git worktrees made by the coding assistant hold copies of the project
+    ".claude/**",
   ]),
 ]);
 

@@ -29,7 +29,7 @@ test("a sent message can be removed and stays as a grey note", async ({ page }) 
   await page.getByRole("dialog").getByRole("button", { name: /Chinedu Okafor/ }).click();
   await main.getByLabel("Message", { exact: true }).fill("Please check bed 9");
   await main.getByRole("button", { name: "Send" }).click();
-  await main.getByRole("button", { name: "Remove" }).click();
+  await main.getByRole("button", { name: "Remove message", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove message" }).click();
   await expect(main).toContainText("Message removed");
   await expect(main).not.toContainText("Please check bed 9");
@@ -41,6 +41,23 @@ test("cleaners have no Messages menu", async ({ page }) => {
   const toggle = page.getByRole("button", { name: "Open menu" });
   if (await toggle.isVisible()) await toggle.click();
   await expect(page.getByRole("link", { name: "Messages" })).toHaveCount(0);
+  // Opening the page directly is blocked too
+  await open(page, "/messages");
+  await expect(page.getByText("This page is not for your role")).toBeVisible();
+});
+
+test("group chat shows each sender's avatar and a day divider", async ({ page }) => {
+  await signInAs(page, "Grace Eze");
+  await open(page, "/messages");
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: /All staff, Ilorin/ }).click();
+  const avatars = main.getByTestId("sender-avatar");
+  await expect(avatars.first()).toBeVisible();
+  // At least two different senders, each with their own initials
+  const initials = new Set((await avatars.allInnerTexts()).map((t) => t.trim()));
+  expect(initials.size).toBeGreaterThanOrEqual(2);
+  await expect(main.getByRole("separator").filter({ hasText: /Today|Yesterday/ }).first()).toBeVisible();
+  await expectNoSidewaysScroll(page);
 });
 
 // The seeded urgent notice from the Ilorin facility admin reaches everyone at Ilorin, porters too

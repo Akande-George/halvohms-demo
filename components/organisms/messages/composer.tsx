@@ -26,7 +26,8 @@ export function Composer({ chatId }: { chatId: string }) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    // Enter that confirms an IME word (Chinese, Japanese...) must not send
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       send();
     }
