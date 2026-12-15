@@ -18,7 +18,7 @@ export function StartLayout({ children }: { children: ReactNode }) {
         </Link>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12 md:py-16">{children}</main>
-      <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-8 text-xs text-muted-foreground">
+      <footer className="flex flex-wrap justify-center gap-x-5 gap-y-1 px-4 pb-24 text-xs text-muted-foreground">
         <span>Halvo HMS, hospital management system</span>
         <span>Demo with made-up patients and staff</span>
         <span>Data stays in this browser</span>

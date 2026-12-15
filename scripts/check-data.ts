@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HELP_AREAS, HELP_TOPICS } from "@/lib/help/topics";
 import { canUseTopic, isKnownHelpResource } from "@/lib/help/access";
+import { answerQuestion, ROLE_SUGGESTIONS, suggestionsFor, VISITOR_SUGGESTIONS } from "@/lib/help/assistant";
 
 const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
 
@@ -2255,6 +2256,68 @@ if (seededCard) {
   check("a topic shown for a role links to a page that role can open", blockedLinks.length === 0, blockedLinks.join(", "));
   const badNames = HELP_TOPICS.flatMap((t) => t.tryAs.map((who) => ({ id: t.id, name: who.replace(/\s*\(.*\)\s*$/, "") }))).filter((x) => !pickerNames.has(x.name));
   check("every 'try it as' person is on the role picker", badNames.length === 0, badNames.map((x) => `${x.id}: ${x.name}`).join(", "));
+}
+
+// ─── 6. Halvo, the guide assistant ──────────────────────────────────────
+{
+  const titleMisses = HELP_TOPICS.filter((t) => {
+    const r = answerQuestion(t.title);
+    return r.kind !== "topic" || r.topicId !== t.id;
+  });
+  check("Halvo: asking a topic's exact title answers with that topic", titleMisses.length === 0, titleMisses.map((t) => t.id).join(", ") || `${HELP_TOPICS.length} titles`);
+  // Natural questions a visitor might type, and the topic each should land on
+  const natural: [string, string][] = [
+    ["how do I take vitals", "record-vital-signs"],
+    ["post a handover", "chat-cards"],
+    ["submit a claim to the HMO", "claim-create-submit"],
+    ["admit a patient", "admit-patient"],
+    ["swap my shift", "on-call-and-swaps"],
+    ["reset the demo", "reset-demo-data"],
+    ["register a new patient", "register-patient"],
+    ["dispense a drug", "dispense"],
+    ["approve leave", "leave-approval"],
+    ["send an urgent notice", "urgent-notices"],
+    ["How do I prescribe medicines?", "prescribe"],
+    ["where do I see the invoice", "bill-items-and-void"],
+  ];
+  const wrong = natural.filter(([q, id]) => {
+    const r = answerQuestion(q);
+    return r.kind !== "topic" || r.topicId !== id;
+  });
+  check("Halvo: everyday questions land on the right topic", wrong.length === 0, wrong.map(([q]) => q).join("; ") || `${natural.length} questions`);
+  const gibberish = ["xqzzv blorf", "asdfgh qwerty", "what is the weather today"].filter((q) => answerQuestion(q).kind !== "none");
+  check("Halvo: gibberish gets \"I couldn't find that\"", gibberish.length === 0, gibberish.join("; "));
+  check("Halvo: an empty question finds nothing", answerQuestion("   ").kind === "none");
+  const talk = (q: string) => {
+    const r = answerQuestion(q);
+    return r.kind === "smalltalk" ? r.talk : r.kind;
+  };
+  check("Halvo: small talk (hi, thanks, who are you, help) gets a friendly reply", talk("Hello!") === "greeting" && talk("thanks") === "thanks" && talk("Who are you?") === "about" && talk("help") === "help");
+  check("Halvo: a real question that starts with 'help' is still answered from the guide", talk("help me register a patient") === "topic");
+  // Signed in, topics the role can use come first: a cleaner asking about urgent notices gets the task-list topic
+  const cleaner = D.getDemoUsers().find((u) => u.role === "cleaner")!;
+  const forCleaner = answerQuestion("urgent notice", cleaner);
+  const forVisitor = answerQuestion("urgent notice");
+  check(
+    "Halvo: signed in, topics the role can use rank above ones it cannot",
+    forVisitor.kind === "topic" && forVisitor.topicId === "urgent-notices" && forCleaner.kind === "topic" && forCleaner.topicId === "urgent-notices-tasks",
+    forCleaner.kind === "topic" ? forCleaner.topicId : forCleaner.kind,
+  );
+  const reply = answerQuestion("submit a claim to the HMO");
+  check("Halvo: related topics are other topics, at most 3", reply.kind === "topic" && reply.relatedIds.length <= 3 && !reply.relatedIds.includes(reply.topicId));
+  // Every suggested question must land on its own topic, and each role gets topics it can use
+  const badSuggestions = [...VISITOR_SUGGESTIONS, ...ROLE_SUGGESTIONS].filter((s) => {
+    const r = answerQuestion(s.question);
+    return r.kind !== "topic" || r.topicId !== s.topicId;
+  });
+  check("Halvo: every suggested question lands on its topic", badSuggestions.length === 0, badSuggestions.map((s) => s.question).join("; "));
+  const badRoleSuggestions = D.getDemoUsers().filter((u) => {
+    const list = suggestionsFor(u);
+    return list.length < 1 || list.length > 4 || list.some((s) => !canUseTopic(u, HELP_TOPICS.find((t) => t.id === s.topicId)!));
+  });
+  check("Halvo: every demo person gets 1 to 4 suggestions they can use", badRoleSuggestions.length === 0, badRoleSuggestions.map((u) => u.role).join(", "));
+  check("Halvo: before sign-in there are 4 general suggestions", suggestionsFor(null).length === 4);
+  check("the guide has an \"Ask Halvo\" topic under Getting started", HELP_TOPICS.some((t) => t.id === "ask-halvo" && t.area === "Getting started" && t.resource === "open"));
 }
 
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);

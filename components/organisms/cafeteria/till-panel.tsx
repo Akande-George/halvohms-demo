@@ -205,9 +205,9 @@ export function TillPanel({ desk }: { desk: CafeteriaDesk }) {
         </Button>
       </Card>
 
-      {/* On phones and tablets the order sits below the menu, so keep the total in view */}
+      {/* On phones and tablets the order sits below the menu, so keep the total in view (above the Ask Halvo button) */}
       {lines.length > 0 && (
-        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg lg:hidden">
+        <div className="sticky bottom-20 z-10 flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg lg:hidden">
           <span className="text-sm">
             {lines.reduce((t, l) => t + l.quantity, 0)} item{lines.reduce((t, l) => t + l.quantity, 0) === 1 ? "" : "s"} · <span className="font-semibold tabular-nums">{formatNaira(total)}</span>
           </span>

@@ -37,7 +37,7 @@ export default function GuidePage() {
           <ArrowLeft aria-hidden className="size-4" /> Back to start
         </Link>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-8 pb-24 md:px-8">
         <Suspense fallback={<Skeleton className="h-96 rounded-2xl" aria-busy="true" aria-label="Loading the guide" />}>
           <BrowserOnly>
             <GuideBody />

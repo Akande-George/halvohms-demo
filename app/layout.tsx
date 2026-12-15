@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { DemoBanner } from "@/components/organisms/demo-banner";
+import { Halvo } from "@/components/organisms/halvo/halvo";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
@@ -21,6 +22,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <TooltipProvider delayDuration={300}>
           <DemoBanner />
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">{children}</div>
+          {/* The "Ask Halvo" guide assistant, fixed in the bottom-right corner of every page */}
+          <Halvo />
         </TooltipProvider>
       </body>
     </html>

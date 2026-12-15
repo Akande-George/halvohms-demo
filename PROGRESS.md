@@ -726,3 +726,13 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - **How to use before sign-in:** a "How to use" link on the start page opens `/guide`, with every topic, search and "Pick a role to try this". Signed-in people are sent to `/help`.
 - **Contents list:** the guide has a "Contents" column on wide screens (a "Jump to a topic" button on phones and tablets). Areas start collapsed; the area you are reading is highlighted; searching opens areas with matches.
 - **Try it:** open the start page in a new browser and press **How to use**.
+
+## Halvo assistant
+
+- **Ask Halvo:** a round chat button sits in the bottom-right corner of every page (the start page, the public guide and every page inside the app, but not print pages). On computers it says "Ask Halvo"; on phones and tablets it shows only the chat icon.
+- Press it and a chat opens: a panel in the corner on tablets and computers, the whole screen on phones. Type a question in your own words, for example "how do I take vitals" or "submit a claim to the HMO", or press one of the suggested questions. Signed in, the suggestions fit your role.
+- Halvo answers **only from the How to use guide**. It runs in the browser, needs no internet service or key, costs nothing and cannot make things up. Each answer shows the topic's steps, who to try it as, an **Open this page** button (or **Pick a role to try this** before sign-in, or who to switch to if your role cannot use it), **Read in the guide**, and up to 3 **Related** topics you can tap.
+- If nothing in the guide fits, Halvo says "I couldn't find that in the guide." and offers the closest topics and a link to the whole guide. It also answers hello, thanks, "who are you" and "help".
+- The chat stays while you move between pages. It is kept in memory only (nothing saved) and is cleared by **Start over**, **Reset demo data**, signing out or switching to another person.
+- New guide topic **Ask Halvo** under Getting started.
+- **Try it:** open the start page in a new browser, press the chat button and ask "how do I register a patient". Then pick the doctor "Kehinde Oyelaran", ask "how do I prescribe medicines" and press **Open this page**.

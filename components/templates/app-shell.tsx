@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <UrgentBar />
         <TopBar user={user} session={session} onMenu={() => setMenuOpen(true)} onSearch={() => setSearchOpen(true)} onReset={openReset} />
-        <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-10 md:px-8">
+        <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-24 md:px-8">
           {children}
         </main>
       </div>

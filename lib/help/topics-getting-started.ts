@@ -165,4 +165,25 @@ export const GETTING_STARTED: HelpTopic[] = [
     ],
     href: "/dashboard",
   },
+  {
+    id: "ask-halvo",
+    title: "Ask Halvo",
+    area: "Getting started",
+    module: "Halvo assistant",
+    resource: "open",
+    tryAs: [],
+    summary: "A chat helper in the bottom-right corner that answers \"how do I...\" questions from this guide.",
+    steps: [
+      "Press \"Ask Halvo\", the round button in the bottom-right corner of any page. On a phone it shows only the chat icon.",
+      "Type a question, for example \"how do I take vitals\" or \"submit a claim to the HMO\", and press \"Send\". You can also press one of the suggested questions.",
+      "Halvo answers with the steps from this guide. Press \"Open this page\" to go straight there, or \"Read in the guide\" to see the whole topic.",
+      "Press a topic under \"Related\" to see it, \"Start over\" to clear the chat, and the close button (or Esc) to put Halvo away.",
+    ],
+    goodToKnow: [
+      "Halvo only knows what is written in this guide. It cannot see patients or any other demo data, and it does not make answers up.",
+      "When you are signed in, Halvo puts topics your role can use first. If your role cannot open a page, it tells you who to try it as.",
+      "The chat stays while you move between pages. It is cleared when you sign out, switch to another person or reset the demo data. Nothing is saved.",
+    ],
+    href: "/help",
+  },
 ];
