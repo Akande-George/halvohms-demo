@@ -1918,5 +1918,107 @@ check("urgent notices reach porters", urgentReach.some((p) => p.role === "porter
 check("ordinary notices do not reach porters", !D.audienceMembers({ scope: "facility", facilityId: "fac-ilr" }, { urgent: false }).some((p) => p.role === "porter"));
 check("no notice reaches HMO reps", !urgentReach.some((p) => p.role === "hmo-rep"));
 
+// ─── Messaging: a medical director flag alone does not make a head ───
+const fakeDirector = { ...seed.practitioners.find((p) => p.id === "stf-011")!, role: "nurse" as const, accessLevel: "staff" as const, medicalDirectorOf: "fac-ilr", facilityIds: ["fac-ilr"] };
+check("a nurse flagged as Medical Director is not a head", !D.isHeadAt(fakeDirector, "fac-ilr"));
+check("and gets no facility announce target", !D.announceTargets(fakeDirector).some((a) => a.scope === "facility"));
+
+// ─── Messaging: chat data functions ───
+D.resetDemoData();
+const idOf = (full: string) => seed.practitioners.find((p) => `${p.name.given} ${p.name.family}` === full)!.id;
+const asIlorin = (id: string) => {
+  D.signInAs(id);
+  if (D.getSession()!.activeFacility === "all") D.setActiveFacility("fac-ilr");
+};
+const MAIN_NURSE = idOf("Maryam Sulaiman"); // staff-level nurse, Nursing department, Ilorin
+asIlorin(MAIN_NURSE);
+const nurse = D.getCurrentUser()!;
+const chats = D.getConversations("fac-ilr");
+const deptChat = chats.find((c) => c.kind === "department")!;
+check("a nurse sees her department group", !!deptChat && D.isInGroup(nurse, deptChat.id));
+check("the department group is titled with the facility", deptChat?.title === "Nursing services, Ilorin", deptChat?.title);
+check("a nurse sees her facility group", chats.some((c) => c.kind === "facility" && c.title === "All staff, Ilorin"));
+check("a staff nurse does not see the heads group", !chats.some((c) => c.kind === "heads"));
+const lastGroup = Math.max(...chats.map((c, i) => (c.kind !== "direct" ? i : -1)));
+const firstDirect = chats.findIndex((c) => c.kind === "direct");
+check("groups come before one-to-one chats", firstDirect === -1 || firstDirect > lastGroup);
+check("a nurse has one-to-one chats from the seed", firstDirect !== -1);
+check("one facility selected shows only its groups", chats.filter((c) => c.kind !== "direct").every((c) => c.facilityId === "fac-ilr"));
+check("the busy nursing group has a last message and unread", !!deptChat.lastMessage && deptChat.unread >= 1);
+blocked("an empty message is refused", () => D.sendMessage(deptChat.id, { text: "   " }));
+blocked("a 2000-character message is refused", () => D.sendMessage(deptChat.id, { text: "a".repeat(2000) }));
+const msgSent = D.sendMessage(deptChat.id, { text: "Bed 4 needs a new drip set" });
+check("a message is saved and shown last", D.getMessages(deptChat.id).at(-1)?.id === msgSent.id);
+check("my own message is marked mine", D.getMessages(deptChat.id).at(-1)?.mine === true);
+check("the nursing group shows a handover card", D.getMessages(deptChat.id).some((m) => m.handover && "note" in m.handover));
+D.removeMessage(msgSent.id);
+const removedView = D.getMessages(deptChat.id).find((m) => m.id === msgSent.id)!;
+check("a removed message stays, marked removed, without text", removedView.removed && !removedView.text);
+blocked("another facility's group is closed", () => D.getMessages(D.groupId("facility", "fac-ofa")));
+blocked("the heads group is closed to a staff nurse", () => D.getMessages(D.groupId("heads", "fac-ilr")));
+const colleague = D.chatColleagues().find((c) => /Doctor|Medical officer/.test(c.label))!;
+check("colleagues exclude me", !D.chatColleagues().some((c) => c.id === nurse.id));
+check("colleague search narrows the list", D.chatColleagues(colleague.name.split(" ")[0]).some((c) => c.id === colleague.id));
+const dm = D.startDirectChat(colleague.id);
+check("starting the same chat twice reuses it", D.startDirectChat(colleague.id).id === dm.id);
+blocked("a chat with myself is refused", () => D.startDirectChat(nurse.id));
+const porter = seed.practitioners.find((p) => p.role === "porter")!;
+blocked("a porter cannot be chatted with", () => D.startDirectChat(porter.id));
+D.sendMessage(dm.id, { text: "Please review bed 7" });
+const colleagueMsg = D.getMessages(dm.id).at(-1)!;
+blocked("only the sender can remove a message", () => { asIlorin(colleague.id); D.removeMessage(colleagueMsg.id); });
+asIlorin(colleague.id);
+check("the colleague has an unread message", D.getUnreadMessageCount() >= 1);
+check("the chat shows as unread to the colleague", D.getConversations().find((c) => c.id === dm.id)!.unread === 1);
+D.markConversationRead(dm.id);
+check("reading the chat clears its unread count", D.getConversations().find((c) => c.id === dm.id)!.unread === 0);
+blocked("a stranger cannot read a direct chat", () => { asIlorin(idOf("Emeka Obi")); D.getMessages(dm.id); });
+
+// Moving department (Review focus 1)
+asIlorin(D.getDemoUsers().find((u) => u.role === "group-super-admin")!.id);
+const grace = seed.practitioners.find((p) => `${p.name.given} ${p.name.family}` === "Grace Eze")!;
+const medDept = "dep-ilr-med";
+const gProfile = (departmentId: string) => ({ title: grace.title, phone: grace.phone, email: grace.email, departmentId, twoFactorEnabled: true });
+D.updateStaffProfile(grace.id, gProfile(medDept));
+asIlorin(grace.id);
+const medChat = D.getConversations("fac-ilr").find((c) => c.id === D.groupId("department", medDept));
+check("a nurse moved into a department sees its group", !!medChat);
+D.getMessages(D.groupId("department", medDept));
+
+// Hidden handover (Review focus 3): a patient registered only at Lagos
+const lagosOnlyPt = seed.patients.find((p) => p.mrns.every((m) => m.facilityId === "fac-lag"))!;
+const sbar = { situation: "Needs review tonight", background: "Admitted from Lagos", assessment: "Stable", recommendation: "Review in the morning", patientId: lagosOnlyPt.id };
+asIlorin(idOf("Chinedu Okafor"));
+const posted = D.postHandover(D.groupId("department", medDept), sbar);
+check("a doctor can offer a handover in a department group", D.canPostHandover(D.groupId("department", medDept)));
+blocked("a handover needs a real situation", () => D.postHandover(D.groupId("department", medDept), { ...sbar, situation: "ab" }));
+blocked("handovers are not for the facility group", () => D.postHandover(D.groupId("facility", "fac-ilr"), sbar));
+check("posting a handover logs a create event on the patient", D.getPatientAccessLog(lagosOnlyPt.id).some((e) => e.action === "create" && e.resourceId === posted.id));
+asIlorin(grace.id);
+const seeded = D.getMessages(D.groupId("department", medDept)).find((m) => m.handover && "note" in m.handover)!;
+const seededPatientId = (seeded.handover as { patient?: { id: string } }).patient!.id;
+const readsOf = () => D.getPatientAccessLog(seededPatientId).filter((e) => e.action === "read" && e.resourceType === "Communication").length;
+const r0 = readsOf();
+const before = D.getPatientAccessLog(lagosOnlyPt.id).filter((e) => e.action === "read").length;
+const hiddenView = D.getMessages(D.groupId("department", medDept)).find((m) => m.id === posted.id)!;
+check("a nurse who may not open the patient sees a hidden handover", !!hiddenView.handover && "hidden" in hiddenView.handover);
+D.markConversationRead(D.groupId("department", medDept));
+check("and reading it adds no audit event for her", D.getPatientAccessLog(lagosOnlyPt.id).filter((e) => e.action === "read").length === before);
+asIlorin(idOf("Chinedu Okafor"));
+const fullView = D.getMessages(D.groupId("department", medDept)).find((m) => m.id === posted.id)!;
+check("a doctor who may open the patient sees the name", !!fullView.handover && "patient" in fullView.handover && fullView.handover.patient?.name === `${lagosOnlyPt.name.given} ${lagosOnlyPt.name.family}`);
+// Grace (moved into Internal medicine) reads the seeded handover about an Ilorin patient
+asIlorin(grace.id);
+D.markConversationRead(D.groupId("department", medDept));
+D.markConversationRead(D.groupId("department", medDept));
+check("reading a handover twice logs exactly one read event", readsOf() === r0 + 1, `${readsOf() - r0}`);
+
+// Moving out again
+asIlorin(D.getDemoUsers().find((u) => u.role === "group-super-admin")!.id);
+D.updateStaffProfile(grace.id, gProfile("dep-ilr-nursing"));
+asIlorin(grace.id);
+check("a nurse who moved out no longer sees the old group", !D.getConversations("fac-ilr").some((c) => c.id === D.groupId("department", medDept)));
+blocked("and cannot open its messages", () => D.getMessages(D.groupId("department", medDept)));
+
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

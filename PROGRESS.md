@@ -666,3 +666,14 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - This also covers antenatal visits (blood pressure, weight) and partograph checks in labour, because they record vital signs.
 - The "Take vitals" and "Triage" buttons, "Record visit" and "Add partograph check" are hidden from everyone else, and the data layer blocks them too.
 - Ambulance crews (paramedics, EMTs) still record observations on the way to hospital, in their own pre-hospital care record.
+
+## Messaging, phase 1
+
+- Staff can now chat in the data layer. There is nothing new on screen yet: the Messages page comes in the next phase.
+- **Group chats** for each department, the heads of departments, and everyone at a facility. Who is in a group follows the staff list, so moving someone to another department moves their chat access too.
+- **One-to-one chats** between two colleagues who share a facility. Starting the same chat twice opens the one you already have.
+- Messages are never deleted. Removing your own message marks it "removed" and hides the words.
+- **Shift handovers** (situation, background, assessment, recommendation) can be posted in a department group. Only people allowed to open the patient see the name; others see a "hidden" card. Opening a handover is written to the audit log once per person.
+- Also fixed: a person flagged as Medical Director who is not a doctor or specialist no longer counts as a head.
+- Seed: the Ilorin Nursing group now has a busy conversation and a handover; Internal medicine keeps the other. Handover notes now match their patient.
+- **Try it:** nothing to click yet. `npx tsx --tsconfig tsconfig.json scripts/check-data.ts` runs the new checks, and `bash scripts/verify.sh` passes.

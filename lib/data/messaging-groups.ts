@@ -7,7 +7,7 @@
  * groups straight away.
  */
 import type { Audience, ConversationKind, ID, Practitioner } from "@/lib/types";
-import { can } from "@/lib/permissions";
+import { can, isMedicalDirector } from "@/lib/permissions";
 import { activeOnly, listRecords } from "./records";
 import { headedDepartments } from "./teams";
 
@@ -49,7 +49,7 @@ export function facilityMembers(facilityId: ID): Practitioner[] {
 export function isHeadAt(p: Practitioner, facilityId: ID): boolean {
   if (!p.facilityIds.includes(facilityId)) return false;
   const headsDepartment = activeOnly(listRecords("departments")).some((d) => d.facilityId === facilityId && d.headId === p.id);
-  return headsDepartment || p.accessLevel === "head" || p.medicalDirectorOf === facilityId || p.role === "facility-admin";
+  return headsDepartment || p.accessLevel === "head" || (isMedicalDirector(p) && p.medicalDirectorOf === facilityId) || p.role === "facility-admin";
 }
 
 /** Group super admins can read and post in any heads group, but are not listed as members. */
@@ -104,8 +104,8 @@ export function announceTargets(p: Practitioner): Audience[] {
     for (const f of activeOnly(listRecords("facilities"))) wholeFacility(f.id);
   } else if (p.role === "facility-admin") {
     p.facilityIds.forEach(wholeFacility);
-  } else if (p.medicalDirectorOf) {
-    wholeFacility(p.medicalDirectorOf);
+  } else if (isMedicalDirector(p) && p.facilityIds.includes(p.medicalDirectorOf!)) {
+    wholeFacility(p.medicalDirectorOf!);
   } else if (p.accessLevel === "head") {
     // A role head (for example the Matron) can notify their facilities
     p.facilityIds.forEach((facilityId) => out.push({ scope: "facility", facilityId }));

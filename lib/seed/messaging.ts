@@ -118,6 +118,10 @@ export function seedMessaging(ctx: SeedContext): void {
 
   // The pending shift swap appears as a card in the chat between the two colleagues
   const swap = ctx.db.swapRequests.find((s) => s.swapStatus === "pending" && s.fromPractitionerId === byName("Maryam Sulaiman").id);
+  // The card must sit in the chat of exactly the two people the swap is between
+  if (swap && !(swap.toPractitionerId === byName("Bukola Afolabi").id)) {
+    throw new Error("Messaging seed: the pending swap is not between Maryam Sulaiman and Bukola Afolabi, so it does not belong in their chat");
+  }
   if (swap) {
     add({
       facilityId: swap.facilityId,
@@ -130,36 +134,47 @@ export function seedMessaging(ctx: SeedContext): void {
     });
   }
 
-  // ─── Handovers in the Ilorin Internal medicine group ──────────────────
+  // ─── Handovers: one in Internal medicine, one in Nursing ──────────────
+  // Each note is written for the patient it is attached to. The patient is
+  // picked by name, and the code stops with an error if the seed changes.
   const medGroup = `conv-dep-${dep(FAC.ILR, "med")}`;
-  const inpatientWith = (word: string) => {
-    const enc = ctx.db.encounters.find(
-      (e) => e.facilityId === FAC.ILR && e.class === "IMP" && e.encounterStatus === "in-progress" && e.departmentId === dep(FAC.ILR, "med") &&
-        ctx.db.conditions.some((c) => c.encounterId === e.id && c.code.display.toLowerCase().includes(word)),
+  const nursingGroup = `conv-dep-${dep(FAC.ILR, "nursing")}`;
+  const inpatientNamed = (full: string, condition: string) => {
+    const patient = ctx.db.patients.find((p) => `${p.name.given} ${p.name.family}` === full);
+    const admitted = patient && ctx.db.encounters.some(
+      (e) => e.patientId === patient.id && e.facilityId === FAC.ILR && e.class === "IMP" && e.encounterStatus === "in-progress" &&
+        ctx.db.conditions.some((c) => c.encounterId === e.id && c.code.display.toLowerCase().includes(condition)),
     );
-    const patient = enc && ctx.db.patients.find((p) => p.id === enc.patientId);
-    return patient ? { patient, name: `${patient.name.given} ${patient.name.family}`, he: patient.gender === "female" ? "She" : "He" } : undefined;
+    if (!patient || !admitted) throw new Error(`Messaging seed: ${full} is not an Ilorin inpatient with ${condition}`);
+    return { patient, name: full, he: patient.gender === "female" ? "She" : "He" };
   };
-  const handover = (who: string, hours: number, patientId: ID, note: HandoverNote) =>
-    add({ facilityId: FAC.ILR, category: "handover", conversationId: medGroup, senderId: byName(who).id, sent: hoursAgo(ctx, hours), subjectPatientId: patientId, handover: note });
-  const hf = inpatientWith("heart failure");
-  if (hf) {
-    handover("Abiodun Ajayi", 11, hf.patient.id, {
-      situation: `${hf.name} is on day 3 of admission with decompensated heart failure on the male medical ward. Breathlessness is improving on furosemide.`,
-      background: "Known hypertensive, admitted with leg swelling and breathlessness lying flat. Echo showed reduced ejection fraction. Potassium was low on admission and has been replaced.",
-      assessment: `${hf.he} is sitting out of bed, oxygen saturation 95% on room air, chest clearing, weight down 2 kg since admission. Urine output is adequate.`,
-      recommendation: "Continue daily weight and fluid chart. Repeat urea, electrolytes and creatinine tomorrow morning. Review for step-down to oral furosemide and plan discharge in 2 days if stable.",
-    });
-  }
-  const dm = inpatientWith("diabetes");
-  if (dm) {
-    handover("Chinedu Okafor", 4, dm.patient.id, {
-      situation: `${dm.name} has persistently high blood glucose overnight, 14 to 18 mmol/L, despite the usual insulin dose.`,
-      background: "Type 2 diabetes on metformin at home, admitted with a foot infection. Insulin sliding scale started on admission. No hypoglycaemia so far.",
-      assessment: `${dm.he} is alert and eating well. Infection markers are improving on antibiotics. The high readings may be from the infection and a late evening snack.`,
-      recommendation: "Increase the evening basal insulin by 4 units and check glucose at 2am and 6am. Ask the dietitian to see the patient. Call the on-call doctor if glucose is above 20 or below 4.",
-    });
-  }
+  const handover = (who: string, groupId: ID, hours: number, patientId: ID, note: HandoverNote) =>
+    add({ facilityId: FAC.ILR, category: "handover", conversationId: groupId, senderId: byName(who).id, sent: hoursAgo(ctx, hours), subjectPatientId: patientId, handover: note });
+
+  // Nursing group: a busy group, ending with a nurse's evening handover
+  chat(nursingGroup, FAC.ILR, [
+    ["Bukola Afolabi", "Good morning nurses. Please check that every ward has oxygen cylinders with a full gauge before the morning round.", 27],
+    ["Maryam Sulaiman", "Morning Matron. Medical ward cylinders are full. One regulator is loose, I have asked the porters to replace it.", 26.5],
+    ["Bukola Afolabi", "Thank you. Remember the hand hygiene audit is next week. Alcohol rub at every bed, please.", 18],
+    ["Maryam Sulaiman", "We are short of two blood pressure cuffs on the medical ward. I have written the requisition.", 15],
+    ["Bukola Afolabi", "Send it to me and I will sign it today. Use the spare cuffs from the emergency unit until then.", 14.5],
+    ["Maryam Sulaiman", "Done, the requisition is with you. Drug round finished on time, no missed doses.", 7],
+  ]);
+  const hf = inpatientNamed("Adewale Balogun", "heart failure");
+  handover("Maryam Sulaiman", nursingGroup, 2, hf.patient.id, {
+    situation: `${hf.name} is on the medical ward being treated for heart failure. Breathlessness is easing on treatment.`,
+    background: "Admitted with heart failure and is on diuretic treatment with a fluid chart. Potassium and kidney tests are being followed.",
+    assessment: `${hf.he} is sitting out of bed and comfortable on room air. Urine output is adequate and the weight is slowly coming down.`,
+    recommendation: "Night staff: continue the daily weight and fluid chart, give the evening furosemide, and call the doctor if breathlessness returns or oxygen saturation drops below 92%.",
+  });
+  // Internal medicine group: a doctor's handover
+  const dm = inpatientNamed("Musa Etim", "diabetes");
+  handover("Chinedu Okafor", medGroup, 4, dm.patient.id, {
+    situation: `${dm.name} has had high blood glucose through the night, 14 to 18 mmol/L, despite the usual insulin dose.`,
+    background: "Type 2 diabetes, admitted for glucose control. Insulin sliding scale was started on admission. No low sugars so far.",
+    assessment: `${dm.he} is alert and eating well. The high readings may be from a late evening snack, but the dose may simply be too low.`,
+    recommendation: "Increase the evening basal insulin by 4 units and check glucose at 2am and 6am. Ask the dietitian to see the patient. Call the on-call doctor if glucose is above 20 or below 4.",
+  });
 
   // ─── Announcements ────────────────────────────────────────────────────
   const notice = (who: string, audience: Audience, facilityId: ID | null, hours: number, title: string, text: string, priority: "routine" | "urgent" = "routine") =>
@@ -177,7 +192,9 @@ export function seedMessaging(ctx: SeedContext): void {
   notice("Bukola Afolabi", { scope: "department", facilityId: FAC.ILR, departmentId: dep(FAC.ILR, "nursing") }, FAC.ILR, 36, "Hand hygiene audit next week",
     "The infection control team will audit hand hygiene on all wards next week. Please make sure alcohol rub is stocked at every bed.");
 
-  // About a third of the people the oxygen notice reached have already acknowledged it
+  // About a third of the people the oxygen notice reached have already acknowledged it.
+  // This list is written out by hand to mirror `audienceMembers` in lib/data/messaging-groups.ts
+  // (the seed cannot import it). If the rules there change, change this list too.
   const audience = staff.filter(
     (p) => p.employmentStatus === "active" && p.facilityIds.includes(FAC.ILR) && p.role !== "hmo-rep" && p.id !== oxygen.senderId && (can(p, "messages", "view") || p.role === "cleaner" || p.role === "porter"),
   );
