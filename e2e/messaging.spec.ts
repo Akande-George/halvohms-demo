@@ -42,3 +42,48 @@ test("cleaners have no Messages menu", async ({ page }) => {
   if (await toggle.isVisible()) await toggle.click();
   await expect(page.getByRole("link", { name: "Messages" })).toHaveCount(0);
 });
+
+// The seeded urgent notice from the Ilorin facility admin reaches everyone at Ilorin, porters too
+test("a porter acknowledges the urgent oxygen notice", async ({ page }) => {
+  await signInAs(page, "Sunday Ojo", /\/tasks/);
+  const bar = page.getByRole("alert").filter({ hasText: "Oxygen plant maintenance tonight" });
+  await expect(bar).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await bar.getByRole("button", { name: "Got it" }).click();
+  await expect(bar).toHaveCount(0);
+});
+
+test("the Medical Director posts an urgent notice and a nurse sees it", async ({ page }) => {
+  await signInAs(page, "Abdulwahab Olarewaju");
+  await open(page, "/announcements");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "New announcement" }).click();
+  const d = page.getByRole("dialog");
+  // Empty form shows the errors under the fields
+  await d.getByRole("button", { name: "Post" }).click();
+  await expect(d).toContainText("Give the notice a title");
+  await d.getByLabel("Title").fill("Lift 2 out of service");
+  await d.getByLabel("Message").fill("Use lift 1 for trolleys until 4pm.");
+  await d.getByLabel("Mark as urgent").check();
+  await d.getByRole("button", { name: "Post" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(main).toContainText("Lift 2 out of service");
+  await signInAs(page, "Grace Eze");
+  // The bar shows the oldest unacknowledged notice first, so clear the seeded oxygen notice
+  await page.getByRole("alert").getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Lift 2 out of service" })).toBeVisible();
+});
+
+test("the facility admin sees who acknowledged the oxygen notice", async ({ page }) => {
+  await signInAs(page, "Tunde Adeyemi");
+  await open(page, "/announcements");
+  await expect(page.getByRole("main")).toContainText(/Acknowledged by \d+ of \d+/);
+  await expectNoSidewaysScroll(page);
+});
+
+test("a nurse opens a routine notice and can read all of it", async ({ page }) => {
+  await signInAs(page, "Grace Eze");
+  await open(page, "/announcements");
+  await page.getByRole("main").getByRole("button", { name: /Annual staff licence renewal reminder/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("cannot be placed on the rota");
+});

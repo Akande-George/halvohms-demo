@@ -17,8 +17,8 @@ export async function signInAs(page: Page, name: string, landing: RegExp = /\/da
   await person.click();
   // Roles without a dashboard (such as cleaners) land on another page: pass it as `landing`
   await expect(page).toHaveURL(landing);
-  // Only the dashboard greets people by name
-  if (landing.test("/dashboard")) await expect(page.getByRole("main")).toContainText(name.split(" ")[0]);
+  // Only the dashboard greets people by name (by first name, or by family name after a title such as "Dr")
+  if (landing.test("/dashboard")) await expect(page.getByRole("main")).toContainText(new RegExp(name.split(" ").join("|")));
 }
 
 /** Open a page and wait until its loading skeletons are gone. */

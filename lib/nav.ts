@@ -35,6 +35,7 @@ import {
   Ambulance,
   Flower2,
   MessagesSquare,
+  Megaphone,
 } from "lucide-react";
 import type { Resource } from "@/lib/permissions";
 
@@ -63,7 +64,10 @@ export const NAV: NavGroup[] = [
   },
   {
     label: "Communication",
-    items: [{ label: "Messages", href: "/messages", resource: "messages", icon: MessagesSquare, ready: true }],
+    items: [
+      { label: "Messages", href: "/messages", resource: "messages", icon: MessagesSquare, ready: true },
+      { label: "Announcements", href: "/announcements", resource: "announcements", icon: Megaphone, ready: true },
+    ],
   },
   {
     label: "Patient care",

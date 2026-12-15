@@ -7,6 +7,7 @@ import { DoorOpen } from "lucide-react";
 import { trackDemoVisit } from "@/lib/data";
 import { useSession } from "@/lib/hooks/use-data";
 import { EmptyState } from "@/components/molecules/empty-state";
+import { UrgentBar } from "@/components/organisms/announcements/urgent-bar";
 import { CommandPalette } from "@/components/organisms/command-palette";
 import { ResetDialog } from "@/components/organisms/reset-dialog";
 import { Sidebar } from "@/components/organisms/sidebar";
@@ -46,6 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-0 flex-1">
       <Sidebar user={user} scope={session.activeFacility} open={menuOpen} onOpenChange={setMenuOpen} onReset={openReset} />
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+        <UrgentBar />
         <TopBar user={user} session={session} onMenu={() => setMenuOpen(true)} onSearch={() => setSearchOpen(true)} onReset={openReset} />
         <main id="main" className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-10 md:px-8">
           {children}
