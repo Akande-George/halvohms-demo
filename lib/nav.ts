@@ -36,13 +36,15 @@ import {
   Flower2,
   MessagesSquare,
   Megaphone,
+  CircleHelp,
 } from "lucide-react";
 import type { Resource } from "@/lib/permissions";
 
 export interface NavItem {
   label: string;
   href: string;
-  resource: Resource;
+  /** Leave out to show the item to every signed-in role (for example the guide). */
+  resource?: Resource;
   icon: LucideIcon;
   ready: boolean;
 }
@@ -59,6 +61,7 @@ export const NAV: NavGroup[] = [
       { label: "Dashboard", href: "/dashboard", resource: "dashboard", icon: LayoutDashboard, ready: true },
       { label: "Guided journey", href: "/journey", resource: "dashboard", icon: Route, ready: true },
       { label: "My tasks", href: "/tasks", resource: "tasks", icon: ClipboardList, ready: true },
+      { label: "How to use", href: "/help", icon: CircleHelp, ready: true },
       { label: "My leave and attendance", href: "/my-leave", resource: "leave", icon: CalendarCheck, ready: true },
     ],
   },

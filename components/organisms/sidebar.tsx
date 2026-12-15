@@ -33,7 +33,7 @@ function SidebarBody({ user, scope, onNavigate, onReset }: { user: Practitioner;
   const { data: unreadMessages } = useData(() => (can(user, "messages", "view") ? getUnreadMessageCount() : 0), [user.role]);
   const { data: unreadNotices } = useData(() => (can(user, "announcements", "view") ? getUnreadAnnouncementCount() : 0), [user.role]);
   const home = can(user, "dashboard") ? "/dashboard" : "/tasks";
-  const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => can(user, item.resource, "view")) })).filter((g) => g.items.length > 0);
+  const groups = NAV.map((group) => ({ ...group, items: group.items.filter((item) => !item.resource || can(user, item.resource, "view")) })).filter((g) => g.items.length > 0);
   // The most specific link wins, so /wards/round lights up "Ward rounds" and not "Wards and beds" too
   const activeHref = groups
     .flatMap((g) => g.items.map((i) => i.href))

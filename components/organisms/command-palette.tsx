@@ -35,7 +35,7 @@ export function CommandPalette({ who, open, onOpenChange, onReset }: { who: Prac
     action();
   }
 
-  const pages = NAV.flatMap((group) => group.items).filter((item) => can(who, item.resource, "view"));
+  const pages = NAV.flatMap((group) => group.items).filter((item) => !item.resource || can(who, item.resource, "view"));
   const switchable = facilities.length > 1 || canViewAllFacilities(who.role);
 
   return (
