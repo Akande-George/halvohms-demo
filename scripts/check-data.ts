@@ -2108,5 +2108,53 @@ check("marking an urgent notice read leaves it unacknowledged", D.getMyUrgentNot
 D.signInAs(annSeed.practitioners.find((p) => p.role === "hmo-rep")!.id);
 check("an HMO rep has no urgent notices", D.getMyUrgentNotices().length === 0);
 
+// ─── Swap cards and system lines in chat ────────────────────────────────
+D.resetDemoData();
+const swapSeed = buildSeed();
+const swapNurses = swapSeed.practitioners.filter((p) => p.role === "nurse" && p.employmentStatus === "active" && p.facilityIds.includes("fac-ilr") && (p.accessLevel ?? "staff") === "staff");
+let swapAsker: (typeof swapNurses)[number] | undefined;
+let swapShiftId = "";
+let swapMateId = "";
+for (const n of swapNurses) {
+  D.signInAs(n.id);
+  D.setActiveFacility("fac-ilr");
+  const s = D.getMyRoster().shifts.find((m) => m.canSwap && m.shift.date > addDays(todayIso, 1));
+  const mate = s && D.swapColleagues(s.shift.id).find((c) => !c.conflicts.some((x) => x.severity === "block") && (swapSeed.practitioners.find((p) => p.id === c.id)!.accessLevel ?? "staff") === "staff"); // the Matron decides, so she cannot be the colleague
+  if (s && mate) { swapAsker = n; swapShiftId = s.shift.id; swapMateId = mate.id; break; }
+}
+check("swap chat: found a nurse with a swappable shift", !!swapAsker);
+if (swapAsker) {
+  D.signInAs(swapAsker.id);
+  const sw = D.requestSwap({ shiftId: swapShiftId, toPractitionerId: swapMateId, reason: "Family wedding in Offa" });
+  const chat = D.startDirectChat(swapMateId);
+  const card = D.getMessages(chat.id).find((m) => m.category === "swap" && m.swapId === sw.id);
+  check("swap chat: the request posts a card in the direct chat", !!card);
+  D.signInAs(swapMateId);
+  check("swap chat: the colleague can respond", D.getSwapCard(sw.id).canRespond === true);
+  check("swap chat: the card is unread for the colleague", D.getUnreadMessageCount() >= 1);
+  const unreadBeforeReply = D.getUnreadMessageCount();
+  D.respondToSwap(sw.id, true);
+  const afterAccept = D.getSwapCard(sw.id);
+  const lastLine = D.getMessages(chat.id).at(-1)!;
+  check("swap chat: the card shows the live status and stops offering buttons", afterAccept.status === "accepted" && afterAccept.canRespond === false);
+  check("swap chat: accepting adds a system line", lastLine.category === "system" && !!lastLine.text?.includes("accepted the swap") && !lastLine.sender, lastLine.text);
+  check("swap chat: the line does not raise the unread count", D.getUnreadMessageCount() === unreadBeforeReply);
+  D.signInAs(swapAsker.id);
+  const askerUnread = D.getUnreadMessageCount();
+  // The manager is a head nurse who is not one of the two colleagues
+  D.signInAs(swapSeed.practitioners.find((p) => p.role === "nurse" && p.accessLevel === "head" && p.facilityIds.includes("fac-ilr") && p.id !== swapAsker!.id && p.id !== swapMateId)!.id);
+  D.decideSwap(sw.id, { approve: true });
+  D.signInAs(swapAsker.id);
+  check("swap chat: the asker's unread count ignores system lines", D.getUnreadMessageCount() === askerUnread);
+  const approvedLine = D.getMessages(chat.id).at(-1)!;
+  check("swap chat: approval adds an 'Approved by' line", approvedLine.category === "system" && !!approvedLine.text?.includes("Approved by"), approvedLine.text);
+}
+const seededCard = swapSeed.communications.find((c) => c.category === "swap" && !!c.aboutSwapId);
+if (seededCard) {
+  D.signInAs(seededCard.senderId!);
+  const sc = D.getSwapCard(seededCard.aboutSwapId!);
+  check("swap chat: the seeded card reads its live swap", sc.status === "pending" && sc.canRespond === false && sc.fromName.length > 0 && sc.toName.length > 0);
+}
+
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

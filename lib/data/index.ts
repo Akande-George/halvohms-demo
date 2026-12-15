@@ -37,6 +37,8 @@ export * from "./hr-desk";
 export * from "./hr";
 export * from "./roster";
 export * from "./roster-swaps";
+export * from "./swap-card";
+export * from "./swap-messages";
 export * from "./on-call";
 export * from "./roster-desk";
 export * from "./tasks";

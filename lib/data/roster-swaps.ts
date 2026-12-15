@@ -13,6 +13,7 @@ import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from 
 import { checkShift, isRosterable, SHIFT_HOURS, type RosterConflict } from "./roster";
 import { swapDecisionSchema, swapRequestSchema, type SwapDecisionInput, type SwapRequestInput } from "./schemas";
 import { requireUser } from "./session";
+import { firstNameOf, managerLine, postSwapCard, postSwapLine } from "./swap-messages";
 import { staffName } from "./staff";
 import { assertManages, teamIds } from "./teams";
 
@@ -67,6 +68,8 @@ export function requestSwap(input: SwapRequestInput): ShiftSwapRequest {
   if (block) throw new RuleError(block.message);
   const swap = insertRecord("swapRequests", { facilityId: shift.facilityId, shiftId: shift.id, fromPractitionerId: user.id, toPractitionerId: colleague.id, reason: data.reason, swapStatus: "pending" }, user.id, "swp");
   logAudit({ action: "create", resourceType: "ShiftSwapRequest", resourceId: swap.id, facilityId: shift.facilityId, summary: `Asked ${staffName(colleague)} to take the ${SHIFT_HOURS[shift.shiftType].label.toLowerCase()} shift on ${formatDate(shift.date)}` });
+  // The chat post is a side effect: it is skipped (not failed) if either colleague cannot use chat
+  postSwapCard(swap, user.id);
   return swap;
 }
 
@@ -88,6 +91,7 @@ export function respondToSwap(id: ID, accept: boolean): ShiftSwapRequest {
   }
   const updated = updateRecord("swapRequests", id, { swapStatus: accept ? "accepted" : "declined", respondedAt: nowIso() }, user.id);
   logAudit({ action: "status-change", resourceType: "ShiftSwapRequest", resourceId: id, facilityId: swap.facilityId, summary: `Swap ${accept ? "accepted" : "declined"} by ${staffName(user)}` });
+  postSwapLine(updated, `${firstNameOf(user)} ${accept ? "accepted" : "declined"} the swap`, user.id);
   return updated;
 }
 
@@ -99,6 +103,7 @@ export function cancelSwap(id: ID): ShiftSwapRequest {
   if (!OPEN.includes(swap.swapStatus)) throw new RuleError("This swap has already been decided.");
   const updated = updateRecord("swapRequests", id, { swapStatus: "cancelled" }, user.id);
   logAudit({ action: "status-change", resourceType: "ShiftSwapRequest", resourceId: id, facilityId: swap.facilityId, summary: "Swap request cancelled" });
+  postSwapLine(updated, `Swap cancelled by ${firstNameOf(user)}`, user.id);
   return updated;
 }
 
@@ -124,5 +129,6 @@ export function decideSwap(id: ID, input: SwapDecisionInput): ShiftSwapRequest {
   }
   const updated = updateRecord("swapRequests", id, { swapStatus: approve ? "approved" : "rejected", decidedBy: user.id, decidedAt: nowIso(), decisionNote: note }, user.id);
   logAudit({ action: "status-change", resourceType: "ShiftSwapRequest", resourceId: id, facilityId: swap.facilityId, reason: note, summary: `Swap ${approve ? "approved, shift moved" : "rejected"} (${formatDate(shift.date)} ${SHIFT_HOURS[shift.shiftType].label.toLowerCase()})` });
+  postSwapLine(updated, managerLine(approve, user, note), user.id);
   return updated;
 }
