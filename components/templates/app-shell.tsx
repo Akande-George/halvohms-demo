@@ -2,8 +2,9 @@
 
 import { ConfirmProvider } from "@/components/molecules/confirm-provider";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DoorOpen } from "lucide-react";
+import { trackDemoVisit } from "@/lib/data";
 import { useSession } from "@/lib/hooks/use-data";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { CommandPalette } from "@/components/organisms/command-palette";
@@ -21,6 +22,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  // A returning visitor may open a saved link straight into the app: count the visit (once a day)
+  useEffect(() => trackDemoVisit(), []);
 
   if (!session || !user) {
     return (

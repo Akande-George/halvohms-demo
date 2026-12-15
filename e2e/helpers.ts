@@ -10,7 +10,10 @@ export async function signInAs(page: Page, name: string): Promise<void> {
   const firstVisit = page.getByRole("button", { name: "Use Halvo Hospital" });
   // A brand-new browser is first asked which hospital the demo is for
   await expect(person.or(firstVisit)).toBeVisible();
-  if (await firstVisit.isVisible()) await firstVisit.click();
+  if (await firstVisit.isVisible()) {
+    await page.locator("#visitor-email").fill("e2e@example.com");
+    await firstVisit.click();
+  }
   await person.click();
   await expect(page).toHaveURL(/\/dashboard/);
   await expect(page.getByRole("main")).toContainText(name.split(" ")[0]);

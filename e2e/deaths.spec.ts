@@ -20,7 +20,8 @@ test("a doctor records a death and the chart shows it", async ({ page }) => {
   await dialog.getByRole("button", { name: "Record death" }).click();
   await expect(dialog).toContainText("Enter the time of death");
 
-  await dialog.getByLabel("Time of death").fill("06:10");
+  // Just after midnight today, so the time is never in the future whenever the test runs
+  await dialog.getByLabel("Time of death").fill("00:01");
   await choose(page, "death-place", "On the ward");
   await choose(page, "cause-0", /^J96\.0/);
   await dialog.getByRole("button", { name: "Add a cause" }).click();

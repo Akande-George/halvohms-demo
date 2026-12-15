@@ -649,6 +649,13 @@ Features being added, phase by phase:
 - "Breathing rate" is now called **Respiration** everywhere (vitals form, chart summary, warning score, ambulance).
 - The stored data version went from 15 to 16. `bash scripts/verify.sh` passes (84 browser runs).
 
+## Demo leads: who tried the demo
+
+- The start page now asks each new visitor for their **email** (any provider, Gmail included) next to the hospital or facility name. The "Use Halvo Hospital" shortcut asks for it too, with a short privacy note.
+- Details go to a free **Google Sheet** through `scripts/demo-leads-sheet.gs`: a **Visitors** tab (one row per email, with first visit, last visit and visit count) and a **Log** tab. Setup steps: `docs/demo-leads.md`. The sheet address is `NEXT_PUBLIC_DEMO_LEADS_URL`; without it nothing is sent.
+- Returning visitors are remembered in the same browser (even after "Reset demo data"). Opening any page counts one visit a day. Test browsers never send anything.
+- Code: `lib/data/demo-visitors.ts`. Fixed `e2e/deaths.spec.ts`, which failed between midnight and 06:10. **Checks:** `e2e/demo-visitor.spec.ts`; `bash scripts/verify.sh` passes (87 browser runs).
+
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.

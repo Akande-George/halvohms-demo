@@ -43,6 +43,7 @@ export * from "./tasks";
 export * from "./reports";
 export * from "./reset";
 export * from "./demo-setup";
+export * from "./demo-visitors";
 export * from "./patient-index";
 export * from "./front-office";
 export * from "./front-desk-rules";

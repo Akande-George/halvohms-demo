@@ -11,7 +11,10 @@ test("the role picker offers a resident doctor sign-in", async ({ page }) => {
   const resident = page.getByText("Resident doctor", { exact: true });
   // Wait for either the first-visit setup screen or the role picker, whichever loads
   await expect(firstVisit.or(resident).first()).toBeVisible();
-  if (await firstVisit.isVisible()) await firstVisit.click();
+  if (await firstVisit.isVisible()) {
+    await page.locator("#visitor-email").fill("e2e@example.com");
+    await firstVisit.click();
+  }
   await expect(resident).toBeVisible();
   await expect(page.getByText("Ifeoluwa Adewale").first()).toBeVisible();
 });

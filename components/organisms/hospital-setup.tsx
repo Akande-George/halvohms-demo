@@ -3,7 +3,18 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, CornerDownRight } from "lucide-react";
-import { DEFAULT_HOSPITAL, getHospitalProfile, hospitalProfileSchema, isDemoSetUp, previewFacilityNames, setUpDemo, suggestHospitalCode } from "@/lib/data";
+import {
+  DEFAULT_HOSPITAL,
+  demoVisitorSchema,
+  getDemoVisitor,
+  getHospitalProfile,
+  hospitalProfileSchema,
+  isDemoSetUp,
+  previewFacilityNames,
+  saveDemoVisitor,
+  setUpDemo,
+  suggestHospitalCode,
+} from "@/lib/data";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,12 +32,27 @@ export function HospitalSetup({ redirectTo }: { redirectTo?: string }) {
   const [name, setName] = useState(current?.name ?? "");
   const [code, setCode] = useState(current?.code ?? "");
   const [codeTouched, setCodeTouched] = useState(Boolean(current));
-  const [errors, setErrors] = useState<{ name?: string; code?: string }>({});
+  // Ask for an email (any provider) once per browser, so the sales team can follow up
+  const [knownVisitor] = useState(() => getDemoVisitor());
+  const [email, setEmail] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; code?: string; email?: string }>({});
 
   // Until the visitor edits the code, keep suggesting one from the name
   const shownCode = codeTouched ? code : name.trim() ? suggestHospitalCode(name) : "";
   const preview = previewFacilityNames({ name: name.trim() || DEFAULT_HOSPITAL.name, code: shownCode || DEFAULT_HOSPITAL.code });
   const previewCode = shownCode || DEFAULT_HOSPITAL.code;
+
+  /** Check the email (when we still need one) and save the visitor. False if it is not valid. */
+  function saveVisitor(facilityName: string): boolean {
+    if (knownVisitor) return true;
+    const result = demoVisitorSchema.safeParse({ email, facilityName });
+    if (!result.success) {
+      setErrors((x) => ({ ...x, email: result.error.flatten().fieldErrors.email?.[0] }));
+      return false;
+    }
+    saveDemoVisitor(result.data);
+    return true;
+  }
 
   function finish(profile: { name: string; code: string }) {
     setUpDemo(profile);
@@ -36,11 +62,14 @@ export function HospitalSetup({ redirectTo }: { redirectTo?: string }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     const result = hospitalProfileSchema.safeParse({ name, code: shownCode });
+    const emailOk = knownVisitor || demoVisitorSchema.shape.email.safeParse(email).success;
     if (!result.success) {
       const issues = result.error.flatten().fieldErrors;
       setErrors({ name: issues.name?.[0], code: issues.code?.[0] });
+      if (!emailOk) saveVisitor(name); // also show the email error
       return;
     }
+    if (!saveVisitor(result.data.name)) return;
     finish(result.data);
   }
 
@@ -56,7 +85,7 @@ export function HospitalSetup({ redirectTo }: { redirectTo?: string }) {
       <Card className="shadow-soft mt-8 gap-0 p-0 ring-border">
         <form onSubmit={submit} noValidate className="space-y-5 p-6">
           <div className="space-y-2">
-            <Label htmlFor="hospital-name">Hospital name</Label>
+            <Label htmlFor="hospital-name">Hospital or facility name</Label>
             <Input
               id="hospital-name"
               name="hospitalName"
@@ -78,6 +107,36 @@ export function HospitalSetup({ redirectTo }: { redirectTo?: string }) {
               </p>
             )}
           </div>
+
+          {!knownVisitor && (
+            <div className="space-y-2">
+              <Label htmlFor="visitor-email">Your email</Label>
+              <Input
+                id="visitor-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                placeholder="For example, ade.bello@gmail.com"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setErrors((x) => ({ ...x, email: undefined }));
+                }}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? "visitor-email-error visitor-email-help" : "visitor-email-help"}
+                className="h-11 rounded-xl text-base"
+              />
+              {errors.email && (
+                <p id="visitor-email-error" className="text-sm text-destructive-foreground">
+                  {errors.email}
+                </p>
+              )}
+              <p id="visitor-email-help" className="text-xs text-muted-foreground">
+                Any email works, including Gmail or Yahoo. We only use it to follow up about Halvo HMS and never share it.
+              </p>
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="hospital-code">Short code</Label>
@@ -133,7 +192,12 @@ export function HospitalSetup({ redirectTo }: { redirectTo?: string }) {
       {!current && (
         <p className="mt-5 text-center text-sm text-muted-foreground">
           Just looking?{" "}
-          <button type="button" onClick={() => finish(DEFAULT_HOSPITAL)} className="font-medium text-primary underline-offset-4 hover:underline">
+          <button
+            type="button"
+            onClick={() => {
+              // Still ask for the email; use their typed name if there is one
+              if (saveVisitor(name.trim() || "Not given")) finish(DEFAULT_HOSPITAL);
+            }} className="font-medium text-primary underline-offset-4 hover:underline">
             Use {DEFAULT_HOSPITAL.name}
           </button>
         </p>
