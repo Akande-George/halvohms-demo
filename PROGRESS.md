@@ -687,3 +687,11 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - **New chat** lets you search colleagues and start a one-to-one chat.
 - Shift handovers show as plain headed text for now. Proper cards come in a later phase.
 - **Try it:** on "Try the demo" pick the nurse "Grace Eze", open Messages, click her Obstetrics group, then New chat, search "Chinedu Okafor" and send a message. Pick the cleaner to see that there is no Messages menu.
+
+## Messaging, phase 3
+
+- There is now an **Announcements** page under "Communication" in the left menu, with a count of notices you have not opened yet.
+- Click a notice to read all of it. Managers (facility admins, Medical Directors, department heads, group admins) also see a **New announcement** button. Choose who should see it, write a title and message, and press **Post**.
+- Switch on **Mark as urgent** and a red bar appears at the top of every page for everyone it was sent to, cleaners and porters included, until they tap **Got it**. **Read** opens the full text without confirming it. If there are several, the bar shows the oldest first ("1 of 2").
+- The sender and admins see "Acknowledged by 12 of 40" (urgent) or "Read by 12 of 40" (routine) on each card.
+- **Try it:** pick the porter "Sunday Ojo" and tap Got it on the red oxygen notice. Then pick the Medical Director "Abdulwahab Olarewaju", open Announcements, post an urgent notice, and pick the nurse "Grace Eze" to see it in her red bar.
