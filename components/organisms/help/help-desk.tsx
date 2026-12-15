@@ -13,6 +13,7 @@ import { SearchField } from "@/components/molecules/search-field";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { HelpContents, HelpJumpButton } from "./help-contents";
 import { HelpTopicCard } from "./help-topic-card";
 
 /**
@@ -26,6 +27,16 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
   const [query, setQuery] = useState("");
   const [onlyMine, setOnlyMine] = useState(true);
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const [activeId, setActiveId] = useState("");
+  // Areas the reader opened in Contents. All start collapsed; a #topic link opens that topic's area.
+  const [openAreas, setOpenAreas] = useState<Set<string>>(new Set());
+  const toggleArea = (area: string) =>
+    setOpenAreas((a) => {
+      const next = new Set(a);
+      if (next.has(area)) next.delete(area);
+      else next.add(area);
+      return next;
+    });
 
   // Open the topic named in the address (/help#topic-id) and scroll to it
   useEffect(() => {
@@ -37,6 +48,7 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
       // A topic hidden by the role filter would be unreachable, so show everything
       if (user && !canUseTopic(user, topic)) setOnlyMine(false);
       setOpenIds((ids) => new Set(ids).add(id));
+      setOpenAreas((a) => new Set(a).add(topic.area));
       window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 50);
     }
     openFromHash();
@@ -48,6 +60,23 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
     if (!user && !publicView) return [];
     return HELP_TOPICS.filter((t) => (!user || !onlyMine || canUseTopic(user, t)) && topicMatches(t, query));
   }, [user, publicView, onlyMine, query]);
+
+  // Highlight the topic nearest the top of the screen in the contents list
+  useEffect(() => {
+    const cards = visible.map((t) => document.getElementById(t.id)).filter((el): el is HTMLElement => !!el);
+    if (cards.length === 0) return;
+    // The observer only tells us that some card crossed the strip near the top of the screen.
+    // The active topic is then the last card whose top has reached that strip.
+    const observer = new IntersectionObserver(
+      () => {
+        const reached = cards.filter((c) => c.getBoundingClientRect().top <= 140);
+        setActiveId(reached.at(-1)?.id ?? cards[0].id);
+      },
+      { rootMargin: "-100px 0px -85% 0px" },
+    );
+    cards.forEach((c) => observer.observe(c));
+    return () => observer.disconnect();
+  }, [visible]);
 
   function toggle(id: string) {
     const opening = !openIds.has(id);
@@ -87,6 +116,16 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
         Showing {visible.length} of {HELP_TOPICS.length} topics{user && onlyMine ? ` for ${personLabel(user)}` : ""}.
       </p>
 
+      <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
+        <aside className="hidden lg:block">
+          <div className="sticky top-20 max-h-[calc(100svh-6rem)] overflow-y-auto pr-2">
+            <HelpContents topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} />
+          </div>
+        </aside>
+        <div className="min-w-0">
+          <div className="mb-4 lg:hidden">
+            <HelpJumpButton topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} />
+          </div>
       {visible.length === 0 ? (
         <EmptyState icon={BookOpen} title="Nothing in the guide matches">
           {user && onlyMine ? "Try different words, or turn off \"Only what my role can use\" to search every topic." : "Try different words, for example a button name or a module."}
@@ -111,6 +150,8 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
           })}
         </div>
       )}
+        </div>
+      </div>
     </>
   );
 }

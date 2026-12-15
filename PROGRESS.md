@@ -715,3 +715,14 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - Each topic has a link that opens the real page, and `/help#topic-name` opens one topic directly.
 - The Messages and Announcements topics use the real button names (Handover, Post handover, Accept, Decline, Got it and so on).
 - **Try it:** pick the cleaner "Comfort Ayodele", open the menu and press **How to use**. Then pick the nurse "Grace Eze" and search "handover".
+
+### Messaging and guide: final review fixes
+
+- **Nursing handovers:** the Matron and nurses can now pick a patient in the Nursing group (nursing works across wards, so it offers inpatients on every ward at that hospital).
+- **Guide links:** "See a patient", "Order lab tests" and "Pharmacy stock" now show only to roles that can open the page they link to. Cleaners and porters get their own urgent-notice topic that links to My tasks.
+- **Urgent notice:** Comfort Ayodele, Grace Eze and Sunday Ojo (people on the role picker) still see the red oxygen bar. Admins who were not sent a department's urgent notice no longer get a "Got it" button.
+- **Badges:** the unread numbers in the menu now follow the facility switcher. A chat opened from a link is marked read, and shows its name.
+- **Handovers without a patient** are hidden from non-clinical staff, like patient handovers.
+- **How to use before sign-in:** a "How to use" link on the start page opens `/guide`, with every topic, search and "Pick a role to try this". Signed-in people are sent to `/help`.
+- **Contents list:** the guide has a "Contents" column on wide screens (a "Jump to a topic" button on phones and tablets). Areas start collapsed; the area you are reading is highlighted; searching opens areas with matches.
+- **Try it:** open the start page in a new browser and press **How to use**.
