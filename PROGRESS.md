@@ -659,3 +659,10 @@ Features being added, phase by phase:
 ## All phases done
 
 Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib/data/`, real sign-in, and printing or PDF for receipts and discharge summaries.
+
+## Who can take vital signs
+
+- Only **doctors, specialists and nurses** (midwives included) can record vital signs. Admins can read them but not record them.
+- This also covers antenatal visits (blood pressure, weight) and partograph checks in labour, because they record vital signs.
+- The "Take vitals" and "Triage" buttons, "Record visit" and "Add partograph check" are hidden from everyone else, and the data layer blocks them too.
+- Ambulance crews (paramedics, EMTs) still record observations on the way to hospital, in their own pre-hospital care record.
