@@ -150,8 +150,8 @@
   ```ts
   // messaging-schemas.ts
   messageSchema = z.object({ text: z.string().trim().min(1, "Type a message").max(1000, "Keep it under 1000 characters") })
-  handoverSchema = z.object({ situation, background, assessment, recommendation: z.string().trim().min(3).max(600), patientId: z.string().optional() })
-  type HandoverInput = z.infer<typeof handoverSchema>
+  shiftHandoverSchema = z.object({ situation, background, assessment, recommendation: z.string().trim().min(3).max(600), patientId: z.string().optional() })
+  type HandoverInput = z.infer<typeof shiftHandoverSchema>
 
   // messages.ts
   interface ChatSummary { id: ID; kind: ConversationKind; title: string; subtitle: string; facilityId: ID; lastMessage?: { text: string; sent: ISODateTime }; unread: number; memberCount: number }
