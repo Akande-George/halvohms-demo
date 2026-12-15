@@ -16,6 +16,10 @@ import { can, personLabel } from "@/lib/permissions";
 import { news2 } from "@/lib/utils/news2";
 import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { HELP_AREAS, HELP_TOPICS } from "@/lib/help/topics";
+import { isKnownHelpResource } from "@/lib/help/access";
 
 const STORY_ID_TAJUDEEN = STORY.TAJUDEEN;
 
@@ -1888,6 +1892,32 @@ check("facilities are renamed after the hospital", lagoon.every((f) => f.name.st
 check("seeded MPI ids use the hospital code", D.getPatients().every((p) => p.mpiId.startsWith("LH-")));
 D.resetDemoData();
 check("reset keeps the visitor's hospital", D.getHospitalProfile().name === "Lagoon Hospitals" && D.getAllFacilities()[0].code.startsWith("LH-"));
+
+// ─── 5. The "How to use" guide ──────────────────────────────────────────
+{
+  const ids = HELP_TOPICS.map((t) => t.id);
+  check("every help topic has a unique id", new Set(ids).size === ids.length, `${ids.length} topics`);
+  check("every help topic sits in a known area", HELP_TOPICS.every((t) => (HELP_AREAS as readonly string[]).includes(t.area)));
+  const badResource = HELP_TOPICS.filter((t) => !isKnownHelpResource(t.resource));
+  check("every help topic names a real permission resource", badResource.length === 0, badResource.map((t) => t.id).join(", "));
+  const fewSteps = HELP_TOPICS.filter((t) => t.steps.length < 2);
+  check("every help topic has at least 2 steps", fewSteps.length === 0, fewSteps.map((t) => t.id).join(", "));
+  // The link must point at a page that exists under app/(app)/ or app/
+  const routeExists = (href: string) => {
+    const path = href.split(/[?#]/)[0].replace(/^\/+|\/+$/g, "");
+    if (path === "") return existsSync(join(process.cwd(), "app", "page.tsx"));
+    return [join("app", "(app)", path), join("app", path)].some((dir) => existsSync(join(process.cwd(), dir, "page.tsx")));
+  };
+  // Messages and Announcements are built on another branch and arrive when it is merged.
+  // Until then their pages are missing here; delete this list once /messages and /announcements exist.
+  const STILL_BEING_BUILT = ["/messages", "/announcements"];
+  const badHref = HELP_TOPICS.filter((t) => !routeExists(t.href) && !STILL_BEING_BUILT.includes(t.href));
+  check("every help topic links to a page that exists", badHref.length === 0, badHref.map((t) => `${t.id} -> ${t.href}`).join(", "));
+  // "Try it as" names must be people on the role picker
+  const pickerNames = new Set(D.getDemoUsers().map((p) => `${p.name.given} ${p.name.family}`));
+  const badNames = HELP_TOPICS.flatMap((t) => t.tryAs.map((who) => ({ id: t.id, name: who.replace(/\s*\(.*\)\s*$/, "") }))).filter((x) => !pickerNames.has(x.name));
+  check("every 'try it as' person is on the role picker", badNames.length === 0, badNames.map((x) => `${x.id}: ${x.name}`).join(", "));
+}
 
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
