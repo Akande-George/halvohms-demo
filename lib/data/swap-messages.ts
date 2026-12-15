@@ -9,7 +9,6 @@ import { personLabel } from "@/lib/permissions";
 import { nowIso } from "@/lib/utils/time";
 import { canMessage } from "./messaging-groups";
 import { activeOnly, findRecord, insertRecord, listRecords } from "./records";
-import { staffName } from "./staff";
 
 /** Both colleagues must be able to use chat, otherwise the roster action simply goes ahead without a chat post. */
 function bothCanMessage(swap: ShiftSwapRequest): boolean {
@@ -60,8 +59,19 @@ export function firstNameOf(p: Pick<Practitioner, "name">): string {
   return p.name.given;
 }
 
-/** "Approved by Matron (chief nurse) Bukola Afolabi" style label for the manager. */
+/** The chat the swap card sits in, if one was made (for the "Open chat" link after asking). */
+export function swapChatId(swapId: ID): ID | undefined {
+  const card = activeOnly(listRecords("communications")).find((c) => c.aboutSwapId === swapId);
+  return card?.conversationId ?? undefined;
+}
+
+/**
+ * Short manager line, for example "Approved by Matron Bukola Afolabi" or
+ * "Not approved by Matron Bukola Afolabi: <note>". Uses the role label up to
+ * any bracket ("Matron (chief nurse)" becomes "Matron") and the name without a title.
+ */
 export function managerLine(approved: boolean, manager: Practitioner, note?: string): string {
-  const who = `${personLabel(manager)} ${staffName(manager)}`;
+  const label = personLabel(manager).split("(")[0].trim();
+  const who = `${label} ${manager.name.given} ${manager.name.family}`;
   return approved ? `Approved by ${who}` : `Not approved by ${who}: ${note ?? ""}`;
 }

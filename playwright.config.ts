@@ -8,7 +8,7 @@
  */
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3100;
+const PORT = Number(process.env.E2E_PORT ?? 3100); // set E2E_PORT if 3100 is busy
 
 export default defineConfig({
   testDir: "./e2e",

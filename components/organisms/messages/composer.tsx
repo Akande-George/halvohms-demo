@@ -1,16 +1,21 @@
 "use client";
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { Send } from "lucide-react";
-import { messageSchema, sendMessage } from "@/lib/data";
+import { ClipboardList, Send } from "lucide-react";
+import { canPostHandover, messageSchema, sendMessage } from "@/lib/data";
+import { useData } from "@/lib/hooks/use-data";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { HandoverDialog } from "./handover-dialog";
 
 /** The box at the bottom of a thread. Enter sends, Shift+Enter starts a new line. */
 export function Composer({ chatId }: { chatId: string }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  // Only department groups take handovers
+  const { data: canHandover } = useData(() => canPostHandover(chatId), [chatId]);
 
   function send(event?: FormEvent) {
     event?.preventDefault();
@@ -50,6 +55,11 @@ export function Composer({ chatId }: { chatId: string }) {
           aria-describedby={error ? "message-error" : undefined}
           className="max-h-32 min-h-10 resize-none"
         />
+        {canHandover && (
+          <Button type="button" variant="outline" onClick={() => setHandoverOpen(true)}>
+            <ClipboardList aria-hidden /> Handover
+          </Button>
+        )}
         <Button type="submit">
           <Send aria-hidden /> Send
         </Button>
@@ -59,6 +69,7 @@ export function Composer({ chatId }: { chatId: string }) {
           {error}
         </p>
       )}
+      <HandoverDialog chatId={chatId} open={handoverOpen} onClose={() => setHandoverOpen(false)} />
     </form>
   );
 }

@@ -3,7 +3,7 @@
  * and roles without chat (cleaners) have no Messages menu.
  */
 import { expect, test } from "@playwright/test";
-import { expectNoSidewaysScroll, open, signInAs } from "./helpers";
+import { expectNoSidewaysScroll, open, openMenu, signInAs } from "./helpers";
 
 test("a nurse reads her department group and messages a doctor", async ({ page }) => {
   await signInAs(page, "Grace Eze");
@@ -37,9 +37,9 @@ test("a sent message can be removed and stays as a grey note", async ({ page }) 
 
 test("cleaners have no Messages menu", async ({ page }) => {
   await signInAs(page, "Comfort Ayodele", /\/tasks/);
-  // Open the menu if the screen hides it behind a button, then look for the link
-  const toggle = page.getByRole("button", { name: "Open menu" });
-  if (await toggle.isVisible()) await toggle.click();
+  // Wait for the page to finish loading, then open the menu if the screen hides it behind a button
+  await open(page, "/tasks");
+  await openMenu(page);
   await expect(page.getByRole("link", { name: "Messages" })).toHaveCount(0);
   // Opening the page directly is blocked too
   await open(page, "/messages");
@@ -103,4 +103,74 @@ test("a nurse opens a routine notice and can read all of it", async ({ page }) =
   await open(page, "/announcements");
   await page.getByRole("main").getByRole("button", { name: /Annual staff licence renewal reminder/ }).click();
   await expect(page.getByRole("dialog")).toContainText("cannot be placed on the rota");
+});
+
+test("a nurse posts a handover in her department group", async ({ page }) => {
+  await signInAs(page, "Grace Eze");
+  await open(page, "/messages");
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: /Obstetrics and gynaecology, Ilorin/ }).click();
+  await main.getByRole("button", { name: "Handover" }).click();
+  const d = page.getByRole("dialog");
+  // Empty form shows the errors under the fields
+  await d.getByRole("button", { name: "Post handover" }).click();
+  await expect(d).toContainText("Say a little about the situation");
+  await d.getByLabel("Situation").fill("Bed 4 is two days after caesarean and comfortable.");
+  await d.getByLabel("Background").fill("Booked antenatal patient, emergency caesarean for fetal distress.");
+  await d.getByLabel("Assessment").fill("Wound dry, pain controlled, passing urine.");
+  await d.getByLabel("What to do next").fill("Check the wound at 6pm and encourage walking.");
+  // Pick the first inpatient the nurse may open, if the department has one
+  await d.locator("#ho-patient").click();
+  const patientOptions = page.getByRole("option").filter({ hasNotText: "No patient" });
+  let patientName = "";
+  if ((await patientOptions.count()) > 0) {
+    patientName = ((await patientOptions.first().innerText()).split("(")[0] ?? "").trim();
+    await patientOptions.first().click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
+  await d.getByRole("button", { name: "Post handover" }).click();
+  await expect(d).toHaveCount(0);
+  for (const heading of ["Situation", "Background", "Assessment", "What to do next"]) {
+    await expect(main.getByText(heading, { exact: true }).last()).toBeVisible();
+  }
+  await expect(main).toContainText("Check the wound at 6pm");
+  if (patientName) await expect(main.getByRole("link", { name: new RegExp(patientName) })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
+test("the Matron reads the seeded nursing handover in full", async ({ page }) => {
+    await signInAs(page, "Bukola Afolabi");
+  await open(page, "/messages");
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: /Nursing services, Ilorin/ }).click();
+  await expect(main.getByText("What to do next", { exact: true }).first()).toBeVisible();
+});
+
+// The seeded pending swap is Maryam Sulaiman asking the Matron (Bukola Afolabi), who is on the role picker
+test("a colleague accepts a swap from the chat card", async ({ page }) => {
+  await signInAs(page, "Bukola Afolabi");
+  await open(page, "/messages");
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: /Maryam Sulaiman/ }).click();
+  const card = main.getByTestId("swap-card");
+  await expect(card.getByText("Pending", { exact: true })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Open roster" })).toBeVisible();
+  await card.getByRole("button", { name: "Accept" }).click();
+  await expect(card.getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Accept" })).toHaveCount(0);
+  await expect(main).toContainText("accepted the swap");
+  await expectNoSidewaysScroll(page);
+});
+
+test("the remove button is big enough to tap", async ({ page }) => {
+  await signInAs(page, "Grace Eze");
+  await open(page, "/messages");
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: /Maryam Sulaiman/ }).click();
+  await main.getByLabel("Message", { exact: true }).fill("Thanks Maryam");
+  await main.getByRole("button", { name: "Send" }).click();
+  const box = await main.getByRole("button", { name: "Remove message", exact: true }).last().boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(36);
+  expect(box!.height).toBeGreaterThanOrEqual(36);
 });

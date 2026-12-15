@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { TriangleAlert } from "lucide-react";
-import { requestSwap, SHIFT_HOURS, swapColleagues, swapRequestSchema, type MyShift } from "@/lib/data";
+import { requestSwap, SHIFT_HOURS, swapChatId, swapColleagues, swapRequestSchema, type MyShift } from "@/lib/data";
 import { formatDate } from "@/lib/utils/time";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
@@ -26,6 +27,8 @@ function SwapForm({ mine, onClose }: { mine: MyShift; onClose: () => void }) {
   const available = all.filter((c) => !c.conflicts.some((x) => x.severity === "block"));
   const [toPractitionerId, setTo] = useState("");
   const [reason, setReason] = useState("");
+  // Set once the request is sent: the dialog then offers a link to the chat
+  const [sent, setSent] = useState<{ chatId?: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const warnings = available.find((c) => c.id === toPractitionerId)?.conflicts ?? [];
 
@@ -38,11 +41,32 @@ function SwapForm({ mine, onClose }: { mine: MyShift; onClose: () => void }) {
       return setErrors(next);
     }
     try {
-      requestSwap(parsed.data);
-      onClose();
+      const swap = requestSwap(parsed.data);
+      setSent({ chatId: swapChatId(swap.id) });
     } catch (e) {
       setErrors({ form: (e as Error).message });
     }
+  }
+
+  if (sent) {
+    return (
+      <div className="space-y-4">
+        <DialogHeader>
+          <DialogTitle>Request sent</DialogTitle>
+          <DialogDescription>Your colleague can accept or decline it. The roster manager approves after that.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          {sent.chatId && (
+            <Button asChild variant="outline">
+              <Link href={`/messages?chat=${encodeURIComponent(sent.chatId)}`}>Open chat</Link>
+            </Button>
+          )}
+          <Button type="button" onClick={onClose}>
+            Done
+          </Button>
+        </DialogFooter>
+      </div>
+    );
   }
 
   return (

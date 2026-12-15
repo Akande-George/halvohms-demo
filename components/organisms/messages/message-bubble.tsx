@@ -6,41 +6,20 @@ import { dayLabel, formatDateTime, formatTime, lagosDate } from "@/lib/utils/tim
 import { cn } from "@/lib/utils/cn";
 import { useConfirm } from "@/components/molecules/confirm-provider";
 import { Button } from "@/components/ui/button";
+import { HandoverCard } from "./handover-card";
+import { SwapCard } from "./swap-card";
 import { SenderAvatar } from "./sender-avatar";
 import { senderColour } from "./sender-colour";
 
-const SBAR = [
-  ["situation", "Situation"],
-  ["background", "Background"],
-  ["assessment", "Assessment"],
-  ["recommendation", "Recommendation"],
-] as const;
-
-/** What is inside the bubble. Handover and swap cards will replace the plain versions here later. */
+/** What is inside the bubble. */
 function Body({ message }: { message: MessageView }) {
-  const { handover } = message;
-  if (handover) {
-    if ("hidden" in handover) return <p className="italic">A shift handover about a patient you cannot open.</p>;
-    return (
-      <div className="space-y-2">
-        <p className="font-semibold">
-          Shift handover{handover.patient ? `: ${handover.patient.name} (${handover.patient.mrn})` : ""}
-        </p>
-        {SBAR.map(([key, label]) => (
-          <div key={key}>
-            <p className="text-xs font-semibold tracking-wide uppercase opacity-80">{label}</p>
-            <p className="whitespace-pre-wrap">{handover.note[key]}</p>
-          </div>
-        ))}
-      </div>
-    );
-  }
+  if (message.handover) return <HandoverCard handover={message.handover} />;
   return <p className="whitespace-pre-wrap">{message.text}</p>;
 }
 
 const RUN_MINUTES = 5;
 
-/** Swap requests and system notices are plain centred lines, not bubbles. */
+/** Swap cards and system lines are not bubbles. They also break a run of messages from one sender. */
 function isNotice(m: MessageView) {
   return !m.removed && (m.category === "swap" || m.category === "system");
 }
@@ -64,6 +43,17 @@ export function MessageBubble({ message, previous }: { message: MessageView; pre
       <span className="rounded-full bg-muted px-3 py-0.5 text-xs font-medium text-muted-foreground">{dayLabel(message.sent)}</span>
     </li>
   ) : null;
+
+  if (message.category === "swap" && message.swapId && !message.removed) {
+    return (
+      <>
+        {divider}
+        <li className="my-3">
+          <SwapCard swapId={message.swapId} sent={message.sent} />
+        </li>
+      </>
+    );
+  }
 
   if (isNotice(message)) {
     return (
@@ -134,7 +124,7 @@ export function MessageBubble({ message, previous }: { message: MessageView; pre
               size="icon-xs"
               aria-label="Remove message"
               onClick={remove}
-              className="text-muted-foreground focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+              className="min-h-9 min-w-9 text-muted-foreground focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
             >
               <Trash2 aria-hidden />
             </Button>

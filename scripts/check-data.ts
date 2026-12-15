@@ -2147,7 +2147,10 @@ if (swapAsker) {
   D.signInAs(swapAsker.id);
   check("swap chat: the asker's unread count ignores system lines", D.getUnreadMessageCount() === askerUnread);
   const approvedLine = D.getMessages(chat.id).at(-1)!;
-  check("swap chat: approval adds an 'Approved by' line", approvedLine.category === "system" && !!approvedLine.text?.includes("Approved by"), approvedLine.text);
+  check("swap chat: approval adds a short 'Approved by <role> <name>' line", approvedLine.category === "system" && /^Approved by [A-Za-z ]+ [A-Z][a-z]+ [A-Z][a-z]+$/.test(approvedLine.text ?? "") && !/\(|Mrs|Mr |Dr /.test(approvedLine.text ?? ""), approvedLine.text);
+check("swap chat: swapChatId finds the chat the card is in", D.swapChatId(sw.id) === chat.id);
+D.signInAs(swapMateId);
+check("handover picker: offers only patients the poster may open", D.getHandoverPatients(`conv-dep-${swapSeed.practitioners.find((p) => p.id === swapMateId)!.departmentId}`).every((c) => D.canOpenPatient(c.id)));
 }
 const seededCard = swapSeed.communications.find((c) => c.category === "swap" && !!c.aboutSwapId);
 if (seededCard) {
