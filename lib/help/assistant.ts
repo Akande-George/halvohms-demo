@@ -16,7 +16,7 @@
  *    the whole title, get a bonus. Signed in, topics the role cannot use lose some points.
  */
 import { canUseTopic } from "./access";
-import { SMALL_TALK, STOP_WORDS, SYNONYM_GROUPS } from "./assistant-words";
+import { QUESTION_PHRASES, SMALL_TALK, STOP_WORDS, SYNONYM_GROUPS } from "./assistant-words";
 import { HELP_TOPICS } from "./topics";
 import type { HelpTopic } from "./types";
 import type { Who } from "@/lib/permissions";
@@ -72,7 +72,7 @@ export function words(text: string): string[] {
 // ─── Topic index (built once) ───────────────────────────────────────────
 
 /** How much a word is worth in each part of a topic. */
-const FIELD_WEIGHT = { title: 6, module: 3, summary: 2, steps: 1, goodToKnow: 0.5 } as const;
+const FIELD_WEIGHT = { title: 6, module: 3, keywords: 3, summary: 2, steps: 1, goodToKnow: 0.5 } as const;
 type Field = keyof typeof FIELD_WEIGHT;
 
 interface IndexedTopic {
@@ -87,6 +87,7 @@ const INDEX: IndexedTopic[] = HELP_TOPICS.map((topic) => ({
   fields: {
     title: new Set(words(topic.title)),
     module: new Set(words(`${topic.module} ${topic.area}`)),
+    keywords: new Set(words((topic.keywords ?? []).join(" "))),
     summary: new Set(words(topic.summary)),
     steps: new Set(words(topic.steps.join(" "))),
     goodToKnow: new Set(words(topic.goodToKnow.join(" "))),
@@ -135,13 +136,23 @@ function scoreTopic(entry: IndexedTopic, query: string[]): number {
   return total;
 }
 
+/** Swap known phrases ("log in", "master patient index") for the guide's own words. Questions only, never topic text. */
+function questionWords(question: string): string[] {
+  let text = question.toLowerCase();
+  for (const [phrase, replacement] of QUESTION_PHRASES) text = text.replace(phrase, replacement);
+  return [...new Set(words(text))];
+}
+
 /** Every topic with its score for the question, best first. `who` is the signed-in person, if any. */
 export function rankTopics(question: string, who?: Who | null): { topic: HelpTopic; score: number }[] {
-  const query = [...new Set(words(question))];
+  const query = questionWords(question);
   if (query.length === 0) return [];
   return INDEX.map((entry) => {
     let score = scoreTopic(entry, query);
-    if (who && !canUseTopic(who, entry.topic)) score *= NOT_MY_ROLE;
+    // A topic the role cannot use drops back, unless the question names exactly that topic
+    // (a cashier asking "how do I take vitals" still gets the vital signs topic, with who to try it as)
+    const namesThisTopic = query.every((w) => entry.fields.title.has(w));
+    if (who && !canUseTopic(who, entry.topic) && !namesThisTopic) score *= NOT_MY_ROLE;
     return { topic: entry.topic, score };
   })
     .filter((r) => r.score > 0)
@@ -221,7 +232,7 @@ export const ROLE_SUGGESTIONS: Suggestion[] = [
   { question: "How do I book an operation?", topicId: "theatre-book" },
   { question: "How do I raise a purchase order?", topicId: "purchase-orders" },
   { question: "How do I approve leave?", topicId: "leave-approval" },
-  { question: "How do I add a facility?", topicId: "add-facility" },
+  { question: "How do I add a facility or ward?", topicId: "add-facility" },
   { question: "How do I post a handover?", topicId: "chat-cards" },
   { question: "How do I swap my shift?", topicId: "on-call-and-swaps" },
   { question: "How do I use the cafeteria till?", topicId: "cafeteria-till" },

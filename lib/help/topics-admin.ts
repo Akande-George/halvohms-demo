@@ -50,6 +50,7 @@ export const ADMINISTRATION: HelpTopic[] = [
       "The administrator sees no patient or money data: minimum access.",
       "Access levels (senior and head) add extra powers for the person's own team, listed under \"Access levels within a role\".",
     ],
+    keywords: ["twofactor", "security", "password", "access"],
     href: "/admin/users",
   },
   {

@@ -18,7 +18,7 @@ export function guideHref(signedIn: boolean, topicId?: string): string {
  * does not fire, so we send one ourselves.
  */
 export function ChatLink({ href, onClick, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
-  const { setOpen } = useHalvo();
+  const { closeForLink } = useHalvo();
   const pathname = usePathname();
   return (
     <Link
@@ -26,7 +26,7 @@ export function ChatLink({ href, onClick, ...rest }: Omit<ComponentProps<typeof 
       href={href}
       onClick={(event) => {
         onClick?.(event);
-        setOpen(false);
+        closeForLink();
         if (href.split("#")[0] === pathname) window.setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0);
       }}
     />

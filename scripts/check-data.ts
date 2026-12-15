@@ -2279,6 +2279,13 @@ if (seededCard) {
     ["send an urgent notice", "urgent-notices"],
     ["How do I prescribe medicines?", "prescribe"],
     ["where do I see the invoice", "bill-items-and-void"],
+    ["how do I log in", "try-the-demo"],
+    ["sign in", "try-the-demo"],
+    ["switch person", "try-the-demo"],
+    ["how do I create an invoice", "bill-items-and-void"],
+    ["how do I change facility", "facility-switcher"],
+    ["what is MPI duplicate", "register-patient"],
+    ["thanks how do I register a patient", "register-patient"],
   ];
   const wrong = natural.filter(([q, id]) => {
     const r = answerQuestion(q);
@@ -2296,13 +2303,20 @@ if (seededCard) {
   check("Halvo: a real question that starts with 'help' is still answered from the guide", talk("help me register a patient") === "topic");
   // Signed in, topics the role can use come first: a cleaner asking about urgent notices gets the task-list topic
   const cleaner = D.getDemoUsers().find((u) => u.role === "cleaner")!;
-  const forCleaner = answerQuestion("urgent notice", cleaner);
-  const forVisitor = answerQuestion("urgent notice");
+  const forCleaner = answerQuestion("urgent notice acknowledge", cleaner);
+  const forVisitor = answerQuestion("urgent notice acknowledge");
   check(
     "Halvo: signed in, topics the role can use rank above ones it cannot",
     forVisitor.kind === "topic" && forVisitor.topicId === "urgent-notices" && forCleaner.kind === "topic" && forCleaner.topicId === "urgent-notices-tasks",
     forCleaner.kind === "topic" ? forCleaner.topicId : forCleaner.kind,
   );
+  // ...but a question that names a topic exactly still gets it: a cashier asking about vitals is not sent to "Take a payment"
+  const cashier = D.getDemoUsers().find((u) => u.role === "cashier")!;
+  const vitalsForCashier = answerQuestion("how do I take vitals", cashier);
+  check("Halvo: a cashier asking \"how do I take vitals\" gets the vital signs topic, not take-payment", vitalsForCashier.kind === "topic" && vitalsForCashier.topicId === "record-vital-signs", vitalsForCashier.kind === "topic" ? vitalsForCashier.topicId : vitalsForCashier.kind);
+  const vitals = answerQuestion("how do I take vitals");
+  check("Halvo: \"take\" alone does not make take-payment related to vitals", vitals.kind === "topic" && !vitals.relatedIds.includes("take-payment"));
+  check("Halvo: a long thank-you with a question is answered, not small talk", answerQuestion("thanks how do I register a patient").kind === "topic" && talk("Thank you so much!") === "thanks");
   const reply = answerQuestion("submit a claim to the HMO");
   check("Halvo: related topics are other topics, at most 3", reply.kind === "topic" && reply.relatedIds.length <= 3 && !reply.relatedIds.includes(reply.topicId));
   // Every suggested question must land on its own topic, and each role gets topics it can use

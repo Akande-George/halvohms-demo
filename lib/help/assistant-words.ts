@@ -10,7 +10,10 @@ export const STOP_WORDS = new Set(
     "how do does did doing done can could would should will shall may might must i me my mine we our us you your " +
     "it its is are was were be been being am this that these those there here what which who whom whose when where why " +
     "please help want need like get got go just some any all also then than so not no yes as one new" +
-    " show tell let know way thing things use using"
+    " show tell let know way thing things use using" +
+    // Everyday verbs that say little about which page you need ("take vitals" is about vitals, not "take a payment")
+    " take taking make making see seeing check checking add adding create creating give giving find finding" +
+    " open opening get getting put set start starting go going work"
   ).split(" "),
 );
 
@@ -44,23 +47,34 @@ export const SYNONYM_GROUPS: string[][] = [
   ["pregnancy", "pregnant", "antenatal", "anc"],
   ["birth", "labour", "labor", "delivery", "partograph"],
   ["diagnosis", "diagnose", "icd", "icd10"],
-  ["facility", "branch", "clinic", "hospital"],
+  ["facility", "branch", "hospital"],
   ["staff", "employee", "worker", "colleague"],
   ["licence", "license", "licences", "licenses"],
   ["stock", "inventory", "supplies", "store"],
   ["death", "died", "deceased", "dead"],
   ["claim", "claims"],
   ["preauthorisation", "preauth", "authorisation", "authorization", "preauthorization"],
-  ["role", "person", "login", "signin"],
+  ["role", "person"],
+  ["switch", "change"],
   ["queue", "waiting", "walkin"],
   ["discharge", "discharged"],
   ["note", "notes", "soap"],
 ];
 
+/**
+ * Phrases in a question that are swapped for guide words before scoring.
+ * "How do I log in" means "pick a role" in the demo, which has no password.
+ */
+export const QUESTION_PHRASES: [RegExp, string][] = [
+  [/\b(log ?-?in|logon|sign ?-?in|signin|sign on|switch (person|role|user)|change (person|role|user)|pick a person)\b/g, " try demo pick role "],
+  [/\bmaster patient index\b/g, " mpi "],
+  [/\b(2fa|two ?-?factor)\b/g, " twofactor "],
+];
+
 /** Short replies to greetings and chat that is not a question about the demo. */
 export const SMALL_TALK = {
   greeting: /^(hi|hello|hey|hiya|good (morning|afternoon|evening)|greetings|howdy)\b[\s!.,]*(halvo)?[\s!.]*$/i,
-  thanks: /^(thanks|thank you|thank u|thx|cheers|ok thanks|great,? thanks)\b[\s\w!.,]*$/i,
+  thanks: /^(ok,? |great,? )?(thanks|thank you|thank u|thx|cheers)( (so much|a lot|halvo))?[\s!.,]*$/i,
   about: /^(who are you|what are you|what is halvo|what's halvo|what can you do|what do you do|are you (a )?(bot|robot|human|ai))\b[\s?!.]*$/i,
   help: /^(help|help me|\?+|i need help|i'?m stuck|stuck)[\s?!.]*$/i,
 } as const;

@@ -21,6 +21,10 @@ interface HalvoState {
   /** Show one topic as Halvo's answer (a "Related" chip or a near miss) */
   showTopic: (topicId: string) => void;
   startOver: () => void;
+  /** Close Halvo because a link in the chat is taking the person to another page */
+  closeForLink: () => void;
+  /** True (once) when Halvo just closed for a link: focus then goes to the new page, not back to the button */
+  takeLeavingByLink: () => boolean;
 }
 
 const HalvoContext = createContext<HalvoState | null>(null);
@@ -50,6 +54,7 @@ export function HalvoProvider({ children }: { children: ReactNode }) {
   const [typing, setTyping] = useState(false);
   const nextId = useRef(1);
   const timer = useRef<number | undefined>(undefined);
+  const leavingByLink = useRef(false);
 
   // Clear the chat after a reset, a sign-out or a switch to another person.
   // (Signing in from the start page keeps it: the visitor may have asked first.)
@@ -108,6 +113,15 @@ export function HalvoProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer.current);
       setTyping(false);
       setLines([]);
+    },
+    closeForLink() {
+      leavingByLink.current = true;
+      setOpen(false);
+    },
+    takeLeavingByLink() {
+      const leaving = leavingByLink.current;
+      leavingByLink.current = false;
+      return leaving;
     },
   };
 

@@ -27,13 +27,22 @@ function Bubble({ from, line, children }: { from: "you" | "halvo"; line?: number
   );
 }
 
+/** Put keyboard focus on the page's main area, so a keyboard or screen reader user starts on the new page. */
+function focusMain(): boolean {
+  const main = document.querySelector<HTMLElement>("#main") ?? document.querySelector<HTMLElement>("main");
+  if (!main) return false;
+  if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+  main.focus({ preventScroll: true });
+  return true;
+}
+
 /**
  * The chat window. A dialog, so Esc closes it, focus stays inside while it is
  * open and goes back to the "Ask Halvo" button after. Full screen on phones,
  * a 380 by 560 panel in the corner on tablets and computers.
  */
 export function HalvoPanel() {
-  const { lines, typing, ask, startOver } = useHalvo();
+  const { lines, typing, ask, startOver, takeLeavingByLink } = useHalvo();
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLLIElement>(null);
@@ -58,8 +67,9 @@ export function HalvoPanel() {
       <DialogOverlay className="bg-black/10 supports-backdrop-filter:backdrop-blur-none" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed inset-0 z-50 flex flex-col bg-popover text-popover-foreground outline-none",
-          "sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(560px,calc(100svh-2rem))] sm:w-[380px] sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-foreground/10",
+          // Phones: the whole screen. dvh follows the browser's address bar as it shows and hides.
+          "fixed inset-x-0 top-0 z-50 flex h-dvh flex-col bg-popover text-popover-foreground outline-none",
+          "sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(560px,calc(100dvh-2rem))] sm:w-[380px] sm:overflow-hidden sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-foreground/10",
           "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none",
         )}
         // Start in the question box rather than on the first header button
@@ -67,9 +77,20 @@ export function HalvoPanel() {
           event.preventDefault();
           inputRef.current?.focus();
         }}
+        // Closed by Esc or the close button: focus goes back to "Ask Halvo" (the default).
+        // Closed by a link to another page: focus goes to that page's main area instead.
+        onCloseAutoFocus={(event) => {
+          if (!takeLeavingByLink()) return;
+          event.preventDefault();
+          focusMain();
+          // The new page may still be loading: try again once it has drawn
+          window.setTimeout(() => {
+            if (document.activeElement === document.body || document.activeElement?.closest("[data-halvo-button]")) focusMain();
+          }, 400);
+        }}
       >
         <header className="flex items-center gap-2.5 border-b px-4 py-3">
-          <HalvoAvatar />
+          <HalvoAvatar size={40} blink />
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-base font-semibold">Halvo</DialogTitle>
             <DialogDescription className="text-xs">Your guide to the demo</DialogDescription>
@@ -102,7 +123,7 @@ export function HalvoPanel() {
           )}
           {typing && (
             <li className="flex items-center gap-2 text-xs text-muted-foreground">
-              <HalvoAvatar />
+              <HalvoAvatar size={28} />
               <span>Halvo is typing</span>
               <span aria-hidden className="flex gap-0.5">
                 {[0, 150, 300].map((delay) => (
@@ -114,7 +135,7 @@ export function HalvoPanel() {
           <li ref={endRef} aria-hidden className="h-0" />
         </ol>
 
-        <form onSubmit={submit} className="flex items-center gap-2 border-t p-3">
+        <form onSubmit={submit} className="flex items-center gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <label htmlFor="halvo-question" className="sr-only">
             Ask Halvo a question
           </label>

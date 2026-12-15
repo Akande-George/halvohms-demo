@@ -62,6 +62,8 @@ test("signed in as a doctor, Open this page goes there and the chat is kept", as
   await chat.getByRole("link", { name: /Open this page/ }).click();
   await expect(page).toHaveURL(/\/queue/);
   await expect(page.getByRole("dialog", { name: "Halvo" })).toBeHidden();
+  // Focus moves to the new page's main area, not back to the Ask Halvo button
+  await expect(page.locator("#main")).toBeFocused();
 
   // The conversation survives moving to another page
   const again = await openHalvo(page);
@@ -81,9 +83,25 @@ test("Esc closes Halvo and focus goes back to the button", async ({ page }) => {
   const button = page.getByRole("button", { name: "Ask Halvo" });
   const chat = await openHalvo(page);
   await expect(chat.getByLabel("Ask Halvo a question")).toBeFocused();
+  // Tab moves around inside the chat and never leaves it while it is open
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    expect(await chat.evaluate((dialog) => dialog.contains(document.activeElement)), `focus is inside the chat after ${i + 1} Tab presses`).toBe(true);
+  }
   await page.keyboard.press("Escape");
   await expect(chat).toBeHidden();
   await expect(button).toBeFocused();
+});
+
+test("signed in, a topic the role can't use says who to try it as, with no Open this page", async ({ page }) => {
+  await signInAs(page, "Grace Eze");
+  const chat = await openHalvo(page);
+  await ask(chat, "pay a bill in part");
+  const log = chat.getByRole("log");
+  await expect(log).toContainText("Take a payment and print a receipt");
+  await expect(log).toContainText("Your role can't use this. Try it as");
+  await expect(chat.getByRole("link", { name: /Open this page/ })).toHaveCount(0);
+  await expect(chat.getByRole("link", { name: /Read in the guide/ })).toHaveAttribute("href", "/help#take-payment");
 });
 
 test("reset demo data clears the chat", async ({ page }) => {
@@ -120,10 +138,23 @@ test("the Halvo button does not cover the role picker's buttons", async ({ page 
   // Scroll to the very end, where the last people on the list sit closest to the corner
   await people.last().scrollIntoViewIfNeeded();
   await page.evaluate(() => document.querySelectorAll(".overflow-y-auto").forEach((el) => (el.scrollTop = el.scrollHeight)));
+  let checked = 0;
   for (const person of await people.all()) {
     const box = await person.boundingBox();
     if (!box || box.y + box.height < 0 || box.y > view.height) continue; // off screen
+    checked += 1;
     const overlaps = box.x < halvo.x + halvo.width && box.x + box.width > halvo.x && box.y < halvo.y + halvo.height && box.y + box.height > halvo.y;
     expect(overlaps, `"${(await person.innerText()).split("\n")[0]}" is under the Ask Halvo button`).toBe(false);
   }
+  expect(checked, "at least one role-picker button was on screen and checked").toBeGreaterThan(0);
+});
+
+test("on a narrow phone the start page's How to use link does not overlap the Halvo HMS name", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await startPage(page);
+  const brand = (await page.getByTestId("start-brand").boundingBox())!;
+  const guide = (await page.getByRole("link", { name: "How to use" }).boundingBox())!;
+  const overlaps = brand.x < guide.x + guide.width && brand.x + brand.width > guide.x && brand.y < guide.y + guide.height && brand.y + brand.height > guide.y;
+  expect(overlaps, `brand ${JSON.stringify(brand)} and link ${JSON.stringify(guide)}`).toBe(false);
+  await expectNoSidewaysScroll(page);
 });

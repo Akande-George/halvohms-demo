@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { HELP_AREAS, HELP_TOPICS } from "@/lib/help/topics";
 import { canUseTopic } from "@/lib/help/access";
@@ -38,11 +38,9 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
       return next;
     });
 
-  // Open the topic named in the address (/help#topic-id) and scroll to it
-  useEffect(() => {
-    if (!user && !publicView) return;
-    function openFromHash() {
-      const id = decodeURIComponent(window.location.hash.slice(1));
+  /** Open one topic card, show its area in Contents and scroll to it. */
+  const openTopic = useCallback(
+    (id: string) => {
       const topic = HELP_TOPICS.find((t) => t.id === id);
       if (!topic) return;
       // A topic hidden by the role filter would be unreachable, so show everything
@@ -50,11 +48,18 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
       setOpenIds((ids) => new Set(ids).add(id));
       setOpenAreas((a) => new Set(a).add(topic.area));
       window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 50);
-    }
+    },
+    [user],
+  );
+
+  // Open the topic named in the address (/help#topic-id) and scroll to it
+  useEffect(() => {
+    if (!user && !publicView) return;
+    const openFromHash = () => openTopic(decodeURIComponent(window.location.hash.slice(1)));
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
-  }, [user, publicView]);
+  }, [user, publicView, openTopic]);
 
   const visible = useMemo(() => {
     if (!user && !publicView) return [];
@@ -119,12 +124,12 @@ export function HelpDesk({ publicView = false }: { publicView?: boolean }) {
       <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
         <aside className="hidden lg:block">
           <div className="sticky top-20 max-h-[calc(100svh-6rem)] overflow-y-auto pr-2">
-            <HelpContents topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} />
+            <HelpContents topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} onOpenTopic={openTopic} />
           </div>
         </aside>
         <div className="min-w-0">
           <div className="mb-4 lg:hidden">
-            <HelpJumpButton topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} />
+            <HelpJumpButton topics={visible} activeId={activeId} forceOpen={query.trim() !== ""} openAreas={openAreas} onToggleArea={toggleArea} onOpenTopic={openTopic} />
           </div>
       {visible.length === 0 ? (
         <EmptyState icon={BookOpen} title="Nothing in the guide matches">

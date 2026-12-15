@@ -45,6 +45,8 @@ export interface HelpTopic {
   steps: string[];
   /** Rules and warnings the system enforces */
   goodToKnow: string[];
+  /** Extra search words people may type that the text does not use, for example "MPI" or "duplicate" (used by Halvo) */
+  keywords?: string[];
   /** The page to open. Must be a real route. */
   href: string;
 }

@@ -7,13 +7,16 @@ import { BrandMark } from "@/components/atoms/brand-mark";
 export function StartLayout({ children }: { children: ReactNode }) {
   return (
     <div className="dot-grid flex flex-1 flex-col">
-      <header className="relative flex justify-center pt-10">
-        <Link href="/" className="flex items-center gap-2 rounded-lg">
+      {/* Three columns: empty, the brand in the middle, "How to use" on the right. Columns never overlap,
+          so on a narrow phone the brand moves a little left instead of running into the link. */}
+      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-10 md:px-8">
+        <span aria-hidden />
+        <Link href="/" data-testid="start-brand" className="flex items-center gap-2 rounded-lg">
           <BrandMark className="size-9" />
           <span className="text-xl font-bold tracking-tight text-foreground">Halvo HMS</span>
         </Link>
         {/* Always visible, even on a brand-new browser, so the guide can be read before picking a role */}
-        <Link href="/guide" className="absolute right-4 top-12 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-primary hover:bg-muted md:right-8">
+        <Link href="/guide" className="inline-flex items-center gap-1.5 justify-self-end rounded-lg px-2 py-1.5 text-sm font-medium whitespace-nowrap text-primary hover:bg-muted">
           <CircleHelp aria-hidden className="size-4" /> How to use
         </Link>
       </header>

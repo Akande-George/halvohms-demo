@@ -72,3 +72,33 @@ End-to-end (`e2e/halvo.spec.ts`, desktop, tablet and phone projects):
 - **Typing pause** 400 ms; skipped when the device asks for reduced motion.
 - **Not covering other screens:** pages got 6 rem bottom padding and the cafeteria's sticky order bar moved up; the full e2e suite (including responsive and messaging "Send") passes with the button in place.
 - **"Cover"** is not a synonym for HMO (it collided with "On-call cover"); "approval" is not a synonym for pre-authorisation (it collided with leave approval).
+
+## Fix round (review of 4936ac4, plus the robot-doctor look)
+
+Answer quality
+1. **Log in / sign in:** `QUESTION_PHRASES` in `lib/help/assistant-words.ts` rewrites "log in", "login", "sign in", "sign-in", "signin", "sign on", "switch/change person|role|user" to "try demo pick role" before scoring (questions only, never topic text). All land on `try-the-demo`. Same mechanism maps "master patient index" → mpi and "2FA"/"two-factor" → twofactor. The old `["role","person","login","signin"]` group became `["role","person"]`.
+2. **Generic verbs** (take, make, see, check, add, create, give, find, open, get, put, set, start, go, work and their -ing forms) are stop words. **Role penalty softened:** when every word of the question is in an unusable topic's title, the 0.6 penalty is skipped, so a cashier asking "how do I take vitals" gets `record-vital-signs` with "Your role can't use this. Try it as…", and take-payment is no longer related.
+3. New optional `keywords?: string[]` on `HelpTopic` (indexed at weight 3, like the module). `register-patient`: MPI, master patient index, duplicate, duplicate check, MRN, group ID. `users-and-roles`: twofactor, security, password, access. New synonym group `["switch","change"]` ("change facility" → facility-switcher). "clinic" removed from the facility synonyms (it made "add a facility" pick "Injection clinic" once "add" became a stop word). The suggestion "How do I add a facility?" became "How do I add a facility or ward?".
+4. **Focus after a chat link:** `ChatLink` calls `closeForLink()`; the panel's `onCloseAutoFocus` uses `takeLeavingByLink()` to prevent the default return-to-button and focuses `#main` (or `main`, adding `tabIndex=-1` if needed), trying again after 400 ms in case the new page was still drawing. Esc and the close button still return focus to "Ask Halvo".
+
+Minor
+5. Phone panel is `inset-x-0 top-0 h-dvh` (tablet+ height `min(560px, 100dvh - 2rem)`); the question row has `pb-[max(0.75rem,env(safe-area-inset-bottom))]`.
+6. `SMALL_TALK.thanks` only matches a short thank-you ("thanks", "thank you so much!", "ok thanks halvo") with nothing but punctuation after it.
+7. e2e: the role-picker test now asserts at least one button was checked; the Esc test also presses Tab 12 times and asserts focus stays in the dialog; new signed-in test (Grace Eze, nurse, "pay a bill in part" → "Your role can't use this. Try it as", no "Open this page", guide link `/help#take-payment`); the doctor test asserts `#main` is focused after "Open this page".
+
+Guide leftovers
+8. `help-desk.tsx`: the open logic is one `openTopic(id)` (useCallback) used by the hash listener and passed to Contents as `onOpenTopic`; a Contents click calls it directly, so a topic closed from its header (or already named in the hash) opens again.
+9. `help-contents.tsx`: while a search is typed the area buttons are disabled (title "Clear the search to fold areas"), so clicks no longer change hidden state; clearing the search shows the reader's own open areas again.
+10. `start-layout.tsx`: header is a 3-column grid (`1fr auto 1fr`, the link `justify-self-end`, `whitespace-nowrap`), so the brand and "How to use" cannot overlap; the brand gets `data-testid="start-brand"`. New e2e at 375 px checks their boxes do not intersect.
+11. `urgent-notices` try-as is now only Grace Eze (Nurse); porters and cleaners have `urgent-notices-tasks`.
+- New e2e in `guide-public.spec.ts` (wide screens): close a topic from its header, click it again in Contents → it opens; while searching "claim", Billing is expanded and disabled; clearing restores the reader's areas.
+
+12. Robot-doctor mascot
+- `halvo-avatar.tsx` is now an inline SVG robot doctor (viewBox 64, `size` prop, aria-hidden): indigo rounded head with a light rim, light face plate, round eyes with highlights, smile and cheeks, antenna with a teal tip, white doctor's cap with a red cross, side "ears", and a teal stethoscope looping under the chin with a chest piece. `blink` prop adds the `.halvo-blink` class (keyframes in `app/globals.css`, only inside `prefers-reduced-motion: no-preference`).
+- Button: 56 px indigo circle with the 44 px robot face and a small teal "online" dot; on `lg` a pill with "Ask Halvo". Lifts 2 px on hover (`motion-safe`). `aria-label="Ask Halvo"` kept. 56 + 16 px is still inside the 96 px (pb-24) page bottom padding; the cafeteria bar at bottom-20 (80 px) stays above it.
+- Panel header uses the robot at 40 px (blinking), bubbles at 32 px, typing indicator at 28 px.
+- Checked by eye with screenshots (desktop button, panel header, phone).
+
+Data checks added: log in / sign in / switch person, create an invoice, change facility, MPI duplicate, "thanks how do I register a patient" (19 everyday questions in all); cashier + "take vitals" → record-vital-signs; take-payment not related to "take vitals"; long thank-you is not small talk; signed-in ranking check now uses "urgent notice acknowledge" (cleaner → urgent-notices-tasks, visitor → urgent-notices), because the plain "urgent notice" names the urgent-notices title exactly and so is no longer penalised by design.
+
+Commands: `npx tsx … scripts/check-data.ts` all passed; `npx playwright test e2e/halvo.spec.ts e2e/guide-public.spec.ts` 33 passed, 6 skipped; full `E2E_PORT=3100 bash scripts/verify.sh`: exit 0. Lint, tsc, data checks and build passed; Playwright 174 passed, 6 skipped, 0 failed (3.6 min). "All checks passed." The temporary screenshot server on port 3114 was stopped; port 3000 was left alone.

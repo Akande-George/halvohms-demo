@@ -69,3 +69,30 @@ test("the contents list also sits beside the signed-in guide", async ({ page }) 
   await expect(nav.getByRole("link", { name: "Record vital signs" })).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
+
+test("a Contents link opens its topic again after it was closed, and searching pauses folding", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "the side column is for wide screens");
+  await page.goto("/guide");
+  const nav = page.getByRole("navigation", { name: "Guide contents" });
+  const area = nav.getByRole("button", { name: /^Patient care/ });
+  await area.click();
+  const link = nav.getByRole("link", { name: "Record vital signs" });
+  const topic = page.locator("#record-vital-signs");
+  await link.click();
+  await expect(topic.getByRole("heading", { name: "Steps" })).toBeVisible();
+  // Close it from its own header, then pick it again in Contents (the address already names it)
+  await topic.getByRole("button", { name: /Record vital signs/ }).click();
+  await expect(topic.getByRole("heading", { name: "Steps" })).toHaveCount(0);
+  await link.click();
+  await expect(topic.getByRole("heading", { name: "Steps" })).toBeVisible();
+
+  // While searching, every matching area is shown and cannot be folded; clearing restores the reader's choice
+  const search = page.getByRole("searchbox", { name: "Search the guide" });
+  await search.fill("claim");
+  const billing = nav.getByRole("button", { name: /^Billing and insurance/ });
+  await expect(billing).toHaveAttribute("aria-expanded", "true");
+  await expect(billing).toBeDisabled();
+  await search.fill("");
+  await expect(billing).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.getByRole("button", { name: /^Patient care/ })).toHaveAttribute("aria-expanded", "true");
+});

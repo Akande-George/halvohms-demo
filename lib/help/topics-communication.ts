@@ -56,7 +56,7 @@ export const COMMUNICATION: HelpTopic[] = [
     area: "Communication",
     module: "Announcements",
     resource: "announcements",
-    tryAs: ["Grace Eze (Nurse)", "Sunday Ojo (Porter)"],
+    tryAs: ["Grace Eze (Nurse)"],
     summary: "A safety notice that stays at the top of every page until you confirm you have seen it.",
     steps: [
       "When an urgent notice is aimed at you, a red bar appears across the top of every page, under the demo banner.",

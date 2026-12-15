@@ -25,6 +25,7 @@ export const PATIENT_CARE: HelpTopic[] = [
       "The registration fee is added to an invoice automatically.",
       "Consent follows the Nigeria Data Protection Act 2023. Without consent to share between facilities, other facilities cannot see that patient's records.",
     ],
+    keywords: ["MPI", "master patient index", "duplicate", "duplicate check", "MRN", "group ID"],
     href: "/patients/new",
   },
   {

@@ -211,3 +211,22 @@
     display: none;
   }
 }
+
+/* Halvo's robot blinks every few seconds, only for people who have not asked for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  .halvo-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: halvo-blink 5s infinite;
+  }
+}
+@keyframes halvo-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
