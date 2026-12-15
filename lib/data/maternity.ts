@@ -259,6 +259,8 @@ export function bookPregnancy(patientId: ID, input: BookPregnancyInput): Pregnan
  */
 export function recordAntenatalVisit(pregnancyId: ID, input: AntenatalVisitInput): { visit: AntenatalVisit; risk: RiskScore } {
   const user = assertCan("maternity", "create");
+  // The visit records blood pressure and weight, and only doctors and nurses take vital signs
+  assertCan("vitals", "create");
   const pregnancy = findRecord("pregnancies", pregnancyId);
   if (!pregnancy) throw new NotFoundError("Pregnancy", pregnancyId);
   const patient = findRecord("patients", pregnancy.patientId)!;

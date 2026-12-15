@@ -67,6 +67,8 @@ export function PregnancyView({ pregnancyId }: { pregnancyId: string }) {
   const p = summary.pregnancy;
   const canCreate = can(user, "maternity", "create");
   const canUpdate = can(user, "maternity", "update");
+  // Antenatal visits and partograph checks record vital signs: doctors and nurses only
+  const takesVitals = can(user, "vitals", "create");
 
   return (
     <>
@@ -94,7 +96,7 @@ export function PregnancyView({ pregnancyId }: { pregnancyId: string }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {p.episodeStatus === "active" && canCreate && (
+            {p.episodeStatus === "active" && canCreate && takesVitals && (
               <>
                 <Button onClick={() => setVisiting(true)}>
                   <ClipboardPlus aria-hidden /> Record visit
@@ -106,9 +108,11 @@ export function PregnancyView({ pregnancyId }: { pregnancyId: string }) {
             )}
             {p.episodeStatus === "in-labour" && detail.labour && canUpdate && (
               <>
-                <Button onClick={() => setPartograph({ kind: "check", labourId: detail.labour!.id })}>
-                  <HeartPulse aria-hidden /> Add partograph check
-                </Button>
+                {takesVitals && (
+                  <Button onClick={() => setPartograph({ kind: "check", labourId: detail.labour!.id })}>
+                    <HeartPulse aria-hidden /> Add partograph check
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setDelivering(detail.labour!.id)}>
                   <Baby aria-hidden /> Record birth
                 </Button>

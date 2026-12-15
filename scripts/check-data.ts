@@ -12,7 +12,7 @@ import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
 import { buildSeed, STORY } from "@/lib/seed";
 import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
-import { can, personLabel } from "@/lib/permissions";
+import { can, personLabel, PERMISSIONS } from "@/lib/permissions";
 import { news2 } from "@/lib/utils/news2";
 import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
@@ -1282,6 +1282,14 @@ D.resetDemoData();
   blocked("the same dose cannot be given twice", () => D.recordImmunization(baby.id, { scheduleDoseId: "bcg-1", given: true, lotNumber: "BCG9", expirationDate: nextYear }));
   signIn("group-super-admin"); // only admins can read the audit log
   check("giving a vaccine is in the audit log", D.getAuditEvents().some((e) => e.patientId === baby.id && e.resourceType === "Immunization"));
+
+  // Only doctors and nurses take vital signs; admins can read them but not record them
+  const vitalsTakers = (Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]).filter((role) => can(role, "vitals", "create")).sort();
+  check("only doctors, specialists and nurses can record vitals", vitalsTakers.join(",") === "doctor,nurse,specialist", vitalsTakers.join(", "));
+  signIn("group-super-admin");
+  check("an admin can still read vitals", can(D.getCurrentUser()!, "vitals", "view"));
+  blocked("an admin cannot record vitals", () => D.recordVitals(encounter.id, { temperature: 37 }));
+  blocked("an admin cannot record an antenatal visit (it takes blood pressure)", () => D.recordAntenatalVisit(preg.id, { systolic: 120, diastolic: 80, weightKg: 70 } as D.AntenatalVisitInput));
 
   signIn("pharmacist");
   blocked("a pharmacist cannot open the maternity board", () => D.getMaternityBoard("all"));

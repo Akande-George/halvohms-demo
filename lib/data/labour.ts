@@ -36,6 +36,8 @@ function checkEntry(data: ReturnType<typeof partographSchema.parse>): void {
 /** Admit her to the labour ward with the first examination. */
 export function startLabour(pregnancyId: ID, input: PartographInput): LabourRecord {
   const user = assertCan("maternity", "create");
+  // Partograph checks include the mother's pulse and blood pressure: doctors and nurses only
+  assertCan("vitals", "create");
   const pregnancy = findRecord("pregnancies", pregnancyId);
   if (!pregnancy) throw new NotFoundError("Pregnancy", pregnancyId);
   assertPatientAccess(findRecord("patients", pregnancy.patientId)!);
@@ -67,6 +69,7 @@ export function startLabour(pregnancyId: ID, input: PartographInput): LabourReco
 /** Add a partograph check. The cervix cannot be recorded as closing again. */
 export function addPartographEntry(labourId: ID, input: PartographInput): LabourRecord {
   const user = assertCan("maternity", "update");
+  assertCan("vitals", "create");
   const { labour } = loadLabour(labourId);
   if (labour.labourStatus !== "in-labour") throw new RuleError("The baby has been delivered. The partograph is closed.");
   const data = partographSchema.parse(input);

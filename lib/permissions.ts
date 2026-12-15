@@ -89,6 +89,8 @@ function everything(): PermissionMap {
   delete map["claim-review"];
   // Co-signing is for supervising doctors, not administrators
   delete map.cosign;
+  // Only doctors and nurses take vital signs; administrators can read them
+  map.vitals = V;
   return map;
 }
 
