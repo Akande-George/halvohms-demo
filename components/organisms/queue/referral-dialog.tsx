@@ -10,7 +10,9 @@ import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 
 /** The visit being referred. */
 export interface ReferralSubject {
@@ -71,13 +73,14 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
     if (!subject || !user) return;
     const next: Record<string, string> = {};
     if (!target) next.target = "Choose where to refer them";
-    if (reason.trim().length < 5) next.reason = "Give the reason for referral";
+    // Reason and letter may be rich text: count only the words people can see
+    if (richTextLength(reason) < 5) next.reason = "Give the reason for referral";
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    // A short letter is written for the doctor if they leave it blank
+    // A short letter is written for the doctor if they leave it blank (the reason goes in as plain words)
     const body =
-      letter.trim() ||
-      `Dear colleague, please see ${subject.patientName} (${subject.patientAge} years). Reason: ${reason.trim()}. Presenting complaint: ${subject.complaint}. Thank you. ${staffName(user)}.`;
+      (richTextLength(letter) > 0 ? letter.trim() : "") ||
+      `Dear colleague, please see ${subject.patientName} (${subject.patientAge} years). Reason: ${richTextToPlain(reason).replace(/\s+/g, " ")}. Presenting complaint: ${subject.complaint}. Thank you. ${staffName(user)}.`;
     const ok = await confirm({
       title: "Send this referral?",
       description:
@@ -86,7 +89,7 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
           : "The receiving facility sees it straight away, with the letter. It becomes part of the record.",
       confirmLabel: "Send referral",
       kind: "permanent",
-      details: <SummaryList rows={[["Patient", subject.patientName], ["To", targets.find((t) => t.id === target)?.name ?? ""], ["Priority", priority], ["Reason", reason.trim()]]} />,
+      details: <SummaryList rows={[["Patient", subject.patientName], ["To", targets.find((t) => t.id === target)?.name ?? ""], ["Priority", priority], ["Reason", <RichText key="reason" value={reason.trim()} />]]} />,
     });
     if (!ok) return;
     try {
@@ -143,10 +146,10 @@ export function ReferralDialog({ subject, onClose }: { subject: ReferralSubject 
               </FormField>
             </div>
             <FormField id="refer-reason" label="Reason" error={errors.reason}>
-              <Textarea id="refer-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: needs specialist obstetric review" aria-invalid={!!errors.reason || undefined} />
+              <RichTextEditor id="refer-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: needs specialist obstetric review" aria-invalid={!!errors.reason || undefined} />
             </FormField>
             <FormField id="refer-letter" label="Referral letter" optional hint="Leave blank and a short letter is written from the details above.">
-              <Textarea id="refer-letter" rows={4} value={letter} onChange={(e) => setLetter(e.target.value)} />
+              <RichTextEditor id="refer-letter" rows={4} value={letter} onValueChange={(v) => setLetter(v)} />
             </FormField>
             {errors.form && (
               <Alert variant="destructive">

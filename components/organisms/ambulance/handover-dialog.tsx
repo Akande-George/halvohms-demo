@@ -6,7 +6,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { PatientPicker, type PickedPatient } from "../patients/patient-picker";
 
 /**
@@ -58,7 +58,7 @@ export function HandoverDialog({ row, canSearchPatients, onClose, onDone }: { ro
             </FormField>
           ) : null}
           <FormField id="ho-summary" label="Handover" hint="What happened, what you found, what you gave and any change on the way">
-            <Textarea id="ho-summary" rows={4} value={summary} onChange={(e) => setSummary(e.target.value)} />
+            <RichTextEditor id="ho-summary" rows={4} value={summary} onValueChange={(v) => setSummary(v)} />
           </FormField>
           {error && (
             <Alert variant="destructive">

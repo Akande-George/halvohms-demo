@@ -6,7 +6,7 @@ import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const NONE = "none";
 
@@ -57,7 +57,7 @@ function HeadForm({ row, desk, onClose, onSaved }: { row: DepartmentRow; desk: D
         />
       </FormField>
       <FormField id="hd-reason" label="Reason">
-        <Textarea id="hd-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: appointed by the hospital management board, March 2026" />
+        <RichTextEditor id="hd-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: appointed by the hospital management board, March 2026" />
       </FormField>
       {error && (
         <p role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-sm text-destructive-foreground">

@@ -12,6 +12,7 @@ import { findLabTest, interpret, labCoding } from "@/lib/codes/loinc";
 import { findImagingTest, imagingCoding } from "@/lib/codes/procedures";
 import { newStudyInstanceUid } from "./imaging";
 import { pad } from "@/lib/utils/ids";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -250,7 +251,8 @@ export function recordImagingReport(id: ID, conclusion: string): DiagnosticRepor
   const request = loadRequest(id);
   assertFacilityAccess(user, request.facilityId, "This order");
   if (request.category !== "imaging" || (request.stage !== "ordered" && request.stage !== "in-progress")) throw new RuleError("This imaging order is not waiting for a report.");
-  if (conclusion.trim().length < 10) throw new RuleError("Write the findings and conclusion.");
+  // The report may be rich text: count only the words people can see
+  if (richTextLength(conclusion) < 10) throw new RuleError("Write the findings and conclusion.");
   // Keep the UID given when the study was acquired; make one if it was reported straight away
   const imaging: ImagingStudyRef = { ...request.imaging!, studyInstanceUid: request.imaging?.studyInstanceUid ?? newStudyInstanceUid() };
   const report = insertRecord(
@@ -324,7 +326,7 @@ export function authoriseResult(id: ID, options: AuthoriseOptions = {}): Diagnos
   const observations = report.resultObservationIds.map((o) => findRecord("observations", o)).filter((o): o is Observation => !!o);
   const critical = observations.some((o) => o.interpretation === "LL" || o.interpretation === "HH");
   const call = options.criticalCall;
-  if (critical && (!call || call.calledTo.trim().length < 3 || call.note.trim().length < 5)) {
+  if (critical && (!call || call.calledTo.trim().length < 3 || richTextLength(call.note) < 5)) {
     throw new RuleError("This result is critical. Phone the doctor, then record who you spoke to and what was said.");
   }
   const at = nowIso();

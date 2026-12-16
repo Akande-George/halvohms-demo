@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { RichText } from "@/components/ui/rich-text";
 import { counterText } from "./counter-text";
 
 /** The full text of one notice. An urgent notice you have not acknowledged also has a "Got it" button. */
@@ -41,7 +42,7 @@ export function AnnouncementReader({ notice, onClose }: { notice: AnnouncementVi
               </DialogDescription>
             </DialogHeader>
             {notice.urgent && <Badge variant="destructive">Urgent</Badge>}
-            <p className="text-sm leading-relaxed whitespace-pre-wrap">{notice.text}</p>
+            <RichText value={notice.text} className="text-sm leading-relaxed" />
             {notice.counts && <p className="text-xs text-muted-foreground">{counterText(notice)}</p>}
             {error && (
               <Alert variant="destructive">

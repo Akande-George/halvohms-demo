@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils/cn";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 
 const ICON: Record<TimelineKind, LucideIcon> = {
   visit: Stethoscope,
@@ -90,7 +91,8 @@ export function TimelineTab({ chart, canOpenVisits }: { chart: PatientChart; can
                         {title}
                         {item.flagged && <StatusBadge tone="danger">Abnormal</StatusBadge>}
                       </p>
-                      {item.detail && <p className="mt-0.5 text-sm text-muted-foreground">{item.detail}</p>}
+                      {/* The detail can be a rich text note (visit assessment, imaging conclusion) */}
+                      <RichText value={item.detail} className="mt-0.5 text-sm text-muted-foreground" />
                       <p className="mt-0.5 text-xs text-faint-foreground">
                         {[chart.names[item.facilityId], item.byId ? chart.names[item.byId] : undefined].filter(Boolean).join(" · ")}
                       </p>

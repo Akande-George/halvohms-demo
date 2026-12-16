@@ -8,6 +8,7 @@
  */
 import type { FacilityScope, ID, Practitioner, QualityCase, QualityCaseKind, QualityCaseStatus } from "@/lib/types";
 import { nowIso } from "@/lib/utils/time";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { assertCan, assertFacilityAccess, assertPatientAccess, canAccessPatient, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, RuleError } from "./errors";
@@ -145,7 +146,8 @@ export function addQualityCaseNote(id: ID, text: string): QualityCase {
   const c = loadCase(id);
   assertFacilityAccess(user, c.facilityId, "This case");
   if (c.caseStatus === "closed") throw new RuleError("This case is closed.");
-  if (text.trim().length < 5) throw new RuleError("Write a short note (at least 5 characters).");
+  // Notes may be formatted: count only the visible characters
+  if (richTextLength(text) < 5) throw new RuleError("Write a short note (at least 5 characters).");
   const updated = updateRecord("qualityCases", id, { updates: [...c.updates, { at: nowIso(), by: user.id, text: text.trim() }] }, user.id);
   logAudit({ action: "update", resourceType: "QualityCase", resourceId: id, patientId: c.patientId, facilityId: c.facilityId, summary: `Note added to ${c.reference}` });
   return updated;
@@ -157,7 +159,7 @@ export function closeQualityCase(id: ID, outcome: string): QualityCase {
   const c = loadCase(id);
   assertFacilityAccess(user, c.facilityId, "This case");
   if (c.caseStatus === "closed") throw new RuleError("This case is already closed.");
-  if (outcome.trim().length < 15) throw new RuleError("Write the outcome: what was found and what was done (at least 15 characters).");
+  if (richTextLength(outcome) < 15) throw new RuleError("Write the outcome: what was found and what was done (at least 15 characters).");
   const at = nowIso();
   const updated = updateRecord("qualityCases", id, { caseStatus: "closed", outcome: outcome.trim(), closedAt: at, updates: [...c.updates, { at, by: user.id, text: `Closed: ${outcome.trim()}` }] }, user.id);
   logAudit({ action: "status-change", resourceType: "QualityCase", resourceId: id, patientId: c.patientId, facilityId: c.facilityId, summary: `${c.reference} closed` });

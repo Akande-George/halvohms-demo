@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const CODES = [...ICD10_CODES].sort((a, b) => a.code.localeCompare(b.code)).map((c) => ({ value: c.code, label: `${c.code} ${c.display}` }));
 const PLACES = Object.entries(PLACE_LABEL).map(([value, label]) => ({ value, label }));
@@ -134,7 +134,7 @@ export function RecordDeathDialog({ open, patientId, patientName, encounterId, o
             </Alert>
           )}
           <FormField id="death-notes" label="Notes" optional>
-            <Textarea id="death-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="For example: family informed at 06:15 by Dr Bello" />
+            <RichTextEditor id="death-notes" rows={2} value={notes} onValueChange={(v) => setNotes(v)} placeholder="For example: family informed at 06:15 by Dr Bello" />
           </FormField>
           {errors.form && (
             <Alert variant="destructive">

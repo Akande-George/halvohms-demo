@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ORDER_STAGE } from "./status-labels";
 
@@ -101,7 +102,7 @@ export function ResultsTab({ chart }: { chart: PatientChart }) {
             {report.conclusion && (
               <div className="border-t px-5 py-4">
                 <p className="text-xs font-medium text-muted-foreground">Conclusion</p>
-                <p className="mt-0.5 text-sm text-foreground">{report.conclusion}</p>
+                <RichText value={report.conclusion} className="mt-0.5 text-sm text-foreground" />
               </div>
             )}
           </PanelCard>

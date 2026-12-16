@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { releaseBody, releaseSchema, type MortuaryRow } from "@/lib/data";
 import { formatNaira } from "@/lib/utils/money";
+import { richTextToPlain } from "@/lib/utils/rich-text"; // the property list is shown inside one sentence
 import { CheckRow } from "@/components/molecules/check-row";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
@@ -79,7 +80,7 @@ export function ReleaseBodyDialog({ row, onClose }: { row: MortuaryRow | null; o
             <DialogHeader>
               <DialogTitle>Release {row?.patientName}</DialogTitle>
               <DialogDescription>
-                {row && `${row.mortuaryCase.tagNumber}, space ${row.mortuaryCase.space}. ${row.days} day(s) of storage will be charged. Property: ${row.mortuaryCase.property}.`}
+                {row && `${row.mortuaryCase.tagNumber}, space ${row.mortuaryCase.space}. ${row.days} day(s) of storage will be charged. Property: ${richTextToPlain(row.mortuaryCase.property).replace(/^•\s*/gm, "").replace(/\s*\n\s*/g, "; ")}.`}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-3 sm:grid-cols-2">

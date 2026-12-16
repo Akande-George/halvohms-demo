@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { recordImmunization, type ScheduleRow } from "@/lib/data";
 import { ROUTE_LABEL, SITE_LABEL } from "@/lib/codes/vaccines";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDate, lagosDate } from "@/lib/utils/time";
 import { PERMANENT_NOTE, SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { FormField } from "@/components/molecules/form-field";
@@ -11,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 type Mode = "given" | "card" | "not-given";
 const MODES: { value: Mode; label: string; hint: string }[] = [
@@ -42,7 +43,7 @@ function DoseForm({ patientId, patientName, row, onClose }: { patientId: string;
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const what = mode === "given" ? `Given today, batch ${lotNumber.toUpperCase() || "?"}` : mode === "card" ? `Given on ${cardDate ? formatDate(cardDate) : "?"} (from the card)` : `Not given: ${reason}`;
+    const what = mode === "given" ? `Given today, batch ${lotNumber.toUpperCase() || "?"}` : mode === "card" ? `Given on ${cardDate ? formatDate(cardDate) : "?"} (from the card)` : `Not given: ${richTextToPlain(reason)}`; // a one-line summary, so plain text
     const ok = await confirm({
       title: `Record ${row.label}?`,
       description: PERMANENT_NOTE,
@@ -102,7 +103,7 @@ function DoseForm({ patientId, patientName, row, onClose }: { patientId: string;
       )}
       {mode === "not-given" && (
         <FormField id="dose-reason" label="Reason">
-          <Textarea id="dose-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: High fever today. Come back in one week." />
+          <RichTextEditor id="dose-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: High fever today. Come back in one week." />
         </FormField>
       )}
       {error && (

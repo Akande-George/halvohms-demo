@@ -5,6 +5,7 @@
  */
 import type { FacilityScope, ID, Practitioner } from "@/lib/types";
 import { can, isMedicalDirector } from "@/lib/permissions";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { assertCan, assertFacilityAccess, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, RuleError } from "./errors";
@@ -56,7 +57,7 @@ export function appointMedicalDirector(facilityId: ID, practitionerId: ID, reaso
   assertFacilityAccess(user, facilityId, "That facility");
   const facility = findRecord("facilities", facilityId);
   if (!facility) throw new NotFoundError("Facility", facilityId);
-  if (reason.trim().length < 5) throw new RuleError("Give a short reason, for example the board decision.");
+  if (richTextLength(reason) < 5) throw new RuleError("Give a short reason, for example the board decision.");
 
   const chosen = findRecord("practitioners", practitionerId);
   if (!chosen || chosen.recordStatus !== "active" || chosen.employmentStatus !== "active") throw new RuleError("Choose a doctor who is working now.");

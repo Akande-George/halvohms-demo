@@ -6,7 +6,7 @@ import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { ItemLinesEditor, issuesByField, toLines, type DraftLine } from "./item-lines-editor";
 
 /** Ask another facility in the group to send stock here. */
@@ -51,7 +51,7 @@ function TransferForm({ facilityId, onClose }: { facilityId: string; onClose: ()
       </FormField>
       <ItemLinesEditor id="trf-items" lines={lines} onChange={setLines} error={errors.lines} />
       <FormField id="trf-note" label="Note" optional>
-        <Textarea id="trf-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: we ran out during the malaria season rush" />
+        <RichTextEditor id="trf-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: we ran out during the malaria season rush" />
       </FormField>
       {errors.form && <p className="text-sm font-medium text-destructive-foreground">{errors.form}</p>}
       <DialogFooter>

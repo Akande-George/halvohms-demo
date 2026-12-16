@@ -1,6 +1,7 @@
 import type { ClaimView } from "@/lib/data";
 import { formatDateTime } from "@/lib/utils/time";
 import { cn } from "@/lib/utils/cn";
+import { RichText } from "@/components/ui/rich-text";
 import { CLAIM_STATUS } from "../patients/chart/status-labels";
 
 const DOT: Record<string, string> = {
@@ -28,7 +29,7 @@ export function ClaimTimeline({ view }: { view: ClaimView }) {
               <span className="font-normal text-muted-foreground"> · {step.byName || "Unknown"}</span>
             </p>
             <p className="text-xs text-muted-foreground">{formatDateTime(step.at)}</p>
-            {step.note && <p className="mt-1 rounded-md bg-muted/70 px-2.5 py-1.5 text-sm">{step.note}</p>}
+            <RichText value={step.note} className="mt-1 rounded-md bg-muted/70 px-2.5 py-1.5 text-sm" />
           </li>
         );
       })}

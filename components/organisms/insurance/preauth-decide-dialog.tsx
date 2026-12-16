@@ -7,7 +7,7 @@ import { DecisionChoice } from "@/components/molecules/decision-choice";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const DECISIONS = [
   { value: "approved", label: "Approve", description: "Issue a PA code the hospital quotes on the claim" },
@@ -64,7 +64,7 @@ function DecideForm({ row, onClose }: { row: PreAuthRow; onClose: () => void }) 
         error={errors.decision}
       />
       <FormField id="pa-note" label={decision === "approved" ? "Note to the hospital" : "What the hospital needs to know"} optional={decision === "approved"} error={errors.note ?? errors.form}>
-        <Textarea id="pa-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} aria-invalid={!!errors.note || undefined} />
+        <RichTextEditor id="pa-note" rows={3} value={note} onValueChange={(v) => setNote(v)} aria-invalid={!!errors.note || undefined} />
       </FormField>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

@@ -20,6 +20,23 @@ test("a nurse reads her department group and messages a doctor", async ({ page }
   await expectNoSidewaysScroll(page);
 });
 
+test("a message typed with bold text is shown in bold", async ({ page }) => {
+  await signInAs(page, "Grace Eze");
+  await open(page, "/messages");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "New chat" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Search colleagues").fill("Chinedu Okafor");
+  await dialog.getByRole("button", { name: /Chinedu Okafor/ }).click();
+  const box = main.getByLabel("Message", { exact: true });
+  await box.click();
+  // Turn bold on with the toolbar, type, then send with Enter
+  await main.getByRole("button", { name: "Bold" }).click();
+  await page.keyboard.type("Urgent review bed 3");
+  await page.keyboard.press("Enter");
+  await expect(main.locator(".rich-text strong", { hasText: "Urgent review bed 3" })).toBeVisible();
+});
+
 test("a sent message can be removed and stays as a grey note", async ({ page }) => {
   await signInAs(page, "Grace Eze");
   await open(page, "/messages");
@@ -119,9 +136,9 @@ test("a nurse posts a handover in her department group", async ({ page }) => {
   await d.getByLabel("Background").fill("Booked antenatal patient, emergency caesarean for fetal distress.");
   await d.getByLabel("Assessment").fill("Wound dry, pain controlled, passing urine.");
   await d.getByLabel("What to do next").fill("Check the wound at 6pm and encourage walking.");
-  // A seeded obstetrics inpatient that Grace may open
+  // A seeded obstetrics inpatient that Grace may open (who is in a bed depends on today's census)
   await d.locator("#ho-patient").click();
-  const option = page.getByRole("option", { name: /Chiamaka Adebola Raji/ });
+  const option = page.getByRole("option").filter({ hasNotText: /no patient/i }).first();
   await expect(option).toBeVisible();
   await option.click();
   await d.getByRole("button", { name: "Post handover" }).click();
@@ -130,8 +147,9 @@ test("a nurse posts a handover in her department group", async ({ page }) => {
     await expect(main.getByText(heading, { exact: true }).last()).toBeVisible();
   }
   await expect(main).toContainText("Check the wound at 6pm");
-  await expect(main.getByRole("link", { name: "Chiamaka Adebola Raji" }).last()).toBeVisible();
-  await expect(main).toContainText("ILR-018239");
+  // The posted handover links to the chosen patient and shows their Ilorin MRN
+  await expect(main.locator('a[href^="/patients/"]').last()).toBeVisible();
+  await expect(main).toContainText(/ILR-\d{6}/);
   await expectNoSidewaysScroll(page);
 });
 
@@ -141,8 +159,8 @@ test("the Matron reads the seeded nursing handover in full", async ({ page }) =>
   const main = page.getByRole("main");
   await main.getByRole("link", { name: /Nursing services, Ilorin/ }).click();
   await expect(main.getByText("What to do next", { exact: true }).first()).toBeVisible();
-  // The seeded nursing handover is about Adewale Balogun
-  await expect(main.getByRole("link", { name: "Adewale Balogun" })).toBeVisible();
+  // The seeded nursing handover links to its patient (who that is depends on today's ward census)
+  await expect(main.locator('a[href^="/patients/"]').first()).toBeVisible();
 });
 
 // The seeded pending swap is Maryam Sulaiman asking the Matron (Bukola Afolabi), who is on the role picker

@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { PREAUTH_STATUS } from "../patients/chart/status-labels";
 import { PreAuthDecideDialog } from "./preauth-decide-dialog";
 import { PreAuthReplyDialog } from "./preauth-reply-dialog";
@@ -89,7 +90,7 @@ export function PreAuthPanel({ rows, isPayer, canRequest, canDecide, scope }: { 
                         return (
                           <li key={i} className={cn("rounded-lg px-3 py-1.5", hospital ? "bg-muted/70" : "bg-info-tint text-info-foreground")}>
                             <span className="block text-xs font-medium">{hospital ? "Hospital" : r.payerName}</span>
-                            {text}
+                            <RichText value={text} />
                           </li>
                         );
                       })}

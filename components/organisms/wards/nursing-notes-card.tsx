@@ -11,7 +11,8 @@ import { EmptyState } from "@/components/molecules/empty-state";
 import { FormField } from "@/components/molecules/form-field";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const SHIFTS = [
   { value: "morning", label: "Morning (8 am – 2 pm)" },
@@ -39,7 +40,7 @@ export function NursingNotesCard({ view }: { view: InpatientView }) {
       description: PERMANENT_NOTE,
       confirmLabel: "Save note",
       kind: "permanent",
-      details: <SummaryList rows={[["Shift", SHIFTS.find((s) => s.value === parsed.data.shift)?.label ?? parsed.data.shift], ["Note", parsed.data.text]]} />,
+      details: <SummaryList rows={[["Shift", SHIFTS.find((s) => s.value === parsed.data.shift)?.label ?? parsed.data.shift], ["Note", <RichText key="note" value={parsed.data.text} />]]} />,
     });
     if (!ok) return;
     try {
@@ -60,11 +61,11 @@ export function NursingNotesCard({ view }: { view: InpatientView }) {
               <ChoiceSelect id="note-shift" value={shift} onChange={setShift} options={SHIFTS} />
             </FormField>
             <FormField id="note-text" label="Note" error={errors.text ?? errors.form}>
-              <Textarea
+              <RichTextEditor
                 id="note-text"
                 rows={3}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onValueChange={(v) => setText(v)}
                 placeholder="For example: slept well, afebrile, tolerating oral fluids, IV line patent"
                 aria-invalid={!!errors.text || undefined}
               />
@@ -89,7 +90,7 @@ export function NursingNotesCard({ view }: { view: InpatientView }) {
                 </StatusBadge>
                 {n.author} · {formatDateTime(n.writtenAt)}
               </p>
-              <p className="text-sm whitespace-pre-line">{n.text}</p>
+              <RichText value={n.text} className="text-sm" />
             </li>
           ))}
         </ul>

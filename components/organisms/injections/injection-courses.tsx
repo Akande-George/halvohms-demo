@@ -4,10 +4,12 @@ import { useState } from "react";
 import { getInjectionCourses, SITE_LABEL, stopInjectionCourse, type InjectionCourseView } from "@/lib/data";
 import { can } from "@/lib/permissions";
 import { useData, useSession } from "@/lib/hooks/use-data";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { addDays, formatDate, formatDateTime, lagosDate } from "@/lib/utils/time";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
+import { RichText } from "@/components/ui/rich-text";
 import { ReasonDialog } from "../reason-dialog";
 import { DOSE_STATE } from "./dose-tone";
 import { InjectionCalendar } from "./injection-calendar";
@@ -30,7 +32,7 @@ function CourseCard({ view, patientName, canGive, canStop, onGive, onStop }: { v
           <p className="text-sm text-muted-foreground">
             {course.doses} injections, {request.frequency.toLowerCase()} · from {formatDate(course.firstDate)} · prescribed by {view.prescriberName}
           </p>
-          {request.instructions && <p className="text-sm">{request.instructions}</p>}
+          {request.instructions && <RichText value={request.instructions} className="text-sm" />}
         </div>
         <StatusBadge tone={ended ? "neutral" : "ok"}>{request.requestStatus === "completed" ? "Course finished" : request.requestStatus === "cancelled" ? "Course stopped" : `${view.given} of ${course.doses} given`}</StatusBadge>
         {view.missed > 0 && <StatusBadge tone="danger">{view.missed} missed</StatusBadge>}
@@ -60,10 +62,11 @@ function CourseCard({ view, patientName, canGive, canStop, onGive, onStop }: { v
                 {row.state === "given" && (
                   <span className="min-w-0 basis-full text-xs text-muted-foreground sm:basis-auto">
                     {formatDateTime(row.dose.givenAt)} by {row.givenByName} · {row.dose.site ? SITE_LABEL[row.dose.site] : ""}
-                    {row.dose.note ? ` · ${row.dose.note}` : ""}
+                    {/* A one-line summary, so the note is shown as plain text */}
+                    {row.dose.note ? ` · ${richTextToPlain(row.dose.note)}` : ""}
                   </span>
                 )}
-                {row.state === "cancelled" && row.dose.cancelReason && <span className="text-xs text-muted-foreground">{row.dose.cancelReason}</span>}
+                {row.state === "cancelled" && row.dose.cancelReason && <span className="text-xs text-muted-foreground">{richTextToPlain(row.dose.cancelReason)}</span>}
               </li>
             ))}
           </ol>

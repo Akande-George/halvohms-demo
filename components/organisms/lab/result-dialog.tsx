@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /**
  * Enter one result. Numbers are typed with the unit shown; coded tests
@@ -57,7 +58,7 @@ export function ResultDialog({ item, onClose }: { item: LabWorkItem | null; onCl
       description: "The result goes to the senior scientist to sign off. Check the value and unit before saving.",
       confirmLabel: "Save result",
       kind: "permanent",
-      details: <SummaryList rows={[["Test", `${item.test.shortName} (LOINC ${item.test.loinc})`], ["Result", `${parsed.data.value}${item.test.unit ? ` ${item.test.unit}` : ""}`], ["Flag", critical ? "Critical" : preview && preview !== "N" ? "Abnormal" : ""], ["Comment", parsed.data.comment]]} />,
+      details: <SummaryList rows={[["Test", `${item.test.shortName} (LOINC ${item.test.loinc})`], ["Result", `${parsed.data.value}${item.test.unit ? ` ${item.test.unit}` : ""}`], ["Flag", critical ? "Critical" : preview && preview !== "N" ? "Abnormal" : ""], ["Comment", parsed.data.comment ? <RichText key="comment" value={parsed.data.comment} /> : undefined]]} />,
     });
     if (!ok) return;
     try {
@@ -129,7 +130,7 @@ export function ResultDialog({ item, onClose }: { item: LabWorkItem | null; onCl
           )}
 
           <FormField id="result-comment" label="Comment" optional error={errors.comment}>
-            <Textarea id="result-comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="For example: repeated, same result" />
+            <RichTextEditor id="result-comment" rows={2} value={comment} onValueChange={(v) => setComment(v)} placeholder="For example: repeated, same result" />
           </FormField>
 
           {errors.form && (

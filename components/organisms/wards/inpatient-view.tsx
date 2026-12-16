@@ -8,6 +8,7 @@ import { getInpatientView, unitLabel, type InpatientView as View } from "@/lib/d
 import { VITAL_SHORT_NAMES } from "@/lib/codes/loinc";
 import { useData } from "@/lib/hooks/use-data";
 import { cn } from "@/lib/utils/cn";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDateTime, formatTime } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
@@ -16,6 +17,7 @@ import { ErrorState } from "@/components/molecules/error-state";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VitalsDialog } from "../clinical/vitals-dialog";
 import { DischargeDialog } from "./discharge-dialog";
@@ -83,7 +85,8 @@ export function InpatientView({ encounterId }: { encounterId: string }) {
           </div>
         </div>
         <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">{stay.admissionReason}</span>
+          {/* One line in the header, so the reason is shown as plain text */}
+          <span className="font-medium text-foreground">{richTextToPlain(stay.admissionReason)}</span>
           <span>Admitted {formatDateTime(stay.admittedAt)} by {v.admittedBy}</span>
           <span>Doctor: {v.attending}</span>
           {stay.dischargedAt && <span>Discharged {formatDateTime(stay.dischargedAt)}</span>}
@@ -132,7 +135,7 @@ export function InpatientView({ encounterId }: { encounterId: string }) {
 
       {v.discharged && stay.dischargeSummary && (
         <PanelCard title="Discharge summary" description={`Saved to the patient's documents`} className="mb-5">
-          <p className="border-t px-5 py-4 text-sm whitespace-pre-line">{stay.dischargeSummary}</p>
+          <RichText value={stay.dischargeSummary} className="border-t px-5 py-4 text-sm" />
         </PanelCard>
       )}
 

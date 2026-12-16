@@ -25,6 +25,7 @@ import type {
   PreAuthStatus,
 } from "@/lib/types";
 import { pad } from "@/lib/utils/ids";
+import { isRichText, richTextLength } from "@/lib/utils/rich-text";
 import { icd10 } from "./diagnosis-codes";
 import { formatNaira, nairaToKobo, sumKobo } from "@/lib/utils/money";
 import { daysUntil, formatDate, lagosDate, nowIso } from "@/lib/utils/time";
@@ -333,7 +334,7 @@ export function submitClaim(id: ID, note?: string): Claim {
   if (claim.claimStatus !== "draft" && claim.claimStatus !== "queried") throw new RuleError("Only draft or queried claims can be submitted.");
   if (claim.diagnosis.length === 0) throw new RuleError("Add at least one ICD-10 diagnosis before submitting.");
   const answer = note?.trim();
-  if (claim.claimStatus === "queried" && (!answer || answer.length < 5)) throw new RuleError("Answer the HMO's query before sending the claim back.");
+  if (claim.claimStatus === "queried" && (!answer || richTextLength(answer) < 5)) throw new RuleError("Answer the HMO's query before sending the claim back.");
   return moveClaim(claim, "submitted", user.id, answer || undefined, { submittedAt: nowIso() });
 }
 
@@ -358,7 +359,10 @@ export function reviewClaim(id: ID, input: ClaimReviewInput): ClaimResponse {
     "cr",
   );
   const status: ClaimStatus = outcome === "queried" ? "queried" : outcome === "rejected" ? "rejected" : "approved";
-  moveClaim(claim, status, user.id, outcome === "partly-approved" ? `Approved ${formatNaira(amount)} of ${formatNaira(claim.totalKobo)}${note ? `. ${note}` : ""}` : note || undefined);
+  const partly = `Approved ${formatNaira(amount)} of ${formatNaira(claim.totalKobo)}`;
+  // A formatted (rich text) note gets the amount as its own first paragraph
+  const partlyNote = !note ? partly : isRichText(note) ? `<p>${partly}.</p>${note}` : `${partly}. ${note}`;
+  moveClaim(claim, status, user.id, outcome === "partly-approved" ? partlyNote : note || undefined);
   if (amount > 0) {
     const coverage = findRecord("coverages", claim.coverageId)!;
     updateRecord("coverages", coverage.id, { usedKobo: coverage.usedKobo + amount }, user.id);

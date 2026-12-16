@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { phoneSchema } from "./schemas";
+import { richText } from "./rich-text-schema";
 
 const text = (label: string, max = 300) => z.string().trim().min(1, `${label} is required`).max(max);
 /** Form inputs arrive as text; empty means "not measured" */
@@ -21,7 +22,8 @@ export const ambulanceCallSchema = z.object({
   callerPhone: phoneSchema,
   address: text("Address", 200),
   landmark: z.string().trim().max(120).optional(),
-  complaint: text("What happened", 400).refine((v) => v.length >= 8, "Describe what happened (at least 8 characters)"),
+  // From the rich text editor: only visible characters count
+  complaint: richText({ min: 8, minMessage: "Describe what happened (at least 8 characters)", max: 400 }),
   priority: z.enum(["red", "amber", "green"], { message: "Choose how urgent it is" }),
   casualtyName: z.string().trim().max(80).optional(),
   casualtyGender: z.enum(["male", "female", "unknown"]).default("unknown"),
@@ -54,5 +56,5 @@ export const careNoteSchema = z.object({
 export const handoverSchema = z.object({
   /** An existing patient, or leave empty to register them from what the crew know */
   patientId: z.string().optional(),
-  summary: text("Handover summary", 1000).refine((v) => v.length >= 15, "Give a short handover (at least 15 characters)"),
+  summary: richText({ min: 15, minMessage: "Give a short handover (at least 15 characters)", max: 1000 }),
 });

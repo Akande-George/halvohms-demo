@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const PERINEUM_LABEL: Record<(typeof PERINEUM)[number], string> = {
   intact: "Intact",
@@ -166,7 +166,7 @@ function DeliveryForm({ labourId, onClose, name }: { labourId: string; onClose: 
         </Button>
       )}
       <FormField id="dl-note" label="Note" optional>
-        <Textarea id="dl-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: Active management of third stage. Placenta complete." />
+        <RichTextEditor id="dl-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: Active management of third stage. Placenta complete." />
       </FormField>
       {errors.form && (
         <p role="alert" className="text-sm font-medium text-destructive-foreground">

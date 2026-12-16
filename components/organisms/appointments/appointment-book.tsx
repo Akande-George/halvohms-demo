@@ -7,6 +7,7 @@ import { checkIn, getAppointmentBook, getFacility, getReferralInbox, markNoShow,
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
 import type { AppointmentStatus } from "@/lib/types";
+import { richTextToPlain } from "@/lib/utils/rich-text"; // the referral reason becomes a one-line booking reason
 import { formatDate, formatTime, lagosDate, nowIso } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge, type Tone } from "@/components/atoms/status-badge";
@@ -74,7 +75,7 @@ export function AppointmentBook() {
   };
 
   const bookReferral = (row: ReferralRow) =>
-    setBooking({ preset: { patient: { id: row.patient.id, name: row.patient.name }, reason: `Referral from ${row.fromFacility}: ${row.referral.clinicalNote ?? ""}`.slice(0, 200), referralId: row.referral.id } });
+    setBooking({ preset: { patient: { id: row.patient.id, name: row.patient.name }, reason: `Referral from ${row.fromFacility}: ${richTextToPlain(row.referral.clinicalNote).replace(/\s+/g, " ")}`.slice(0, 200), referralId: row.referral.id } });
 
   const counts = (rows ?? []).reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.appointment.appointmentStatus]: (acc[r.appointment.appointmentStatus] ?? 0) + 1 }), {});
 

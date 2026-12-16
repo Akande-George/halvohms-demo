@@ -5,6 +5,7 @@
  */
 import type { Department, ID, Practitioner } from "@/lib/types";
 import { can, canGrantRole, LEVEL_EXTRAS, levelLabel, levelsFor, ROLE_LABELS } from "@/lib/permissions";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { allowedFacilityIds, assertCan, assertFacilityAccess, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, PermissionError, RuleError } from "./errors";
@@ -82,7 +83,7 @@ export function setDepartmentHead(departmentId: ID, practitionerId: ID | null, r
   const department = findRecord("departments", departmentId);
   if (!department || department.recordStatus !== "active") throw new NotFoundError("Department", departmentId);
   assertFacilityAccess(user, department.facilityId, "That department");
-  if (reason.trim().length < 5) throw new RuleError("Give a short reason, for example who appointed them.");
+  if (richTextLength(reason) < 5) throw new RuleError("Give a short reason, for example who appointed them.");
   if ((department.headId ?? null) === practitionerId) throw new RuleError("Nothing has changed.");
   const demoIds = new Set(getDemoUsers().map((u) => u.id));
 

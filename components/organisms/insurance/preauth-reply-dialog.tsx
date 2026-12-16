@@ -5,7 +5,8 @@ import { answerPreAuthQuery, replySchema, type PreAuthRow } from "@/lib/data";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** The hospital answers the HMO's question; the request goes back to the HMO. */
 export function PreAuthReplyDialog({ row, onClose }: { row: PreAuthRow | null; onClose: () => void }) {
@@ -43,11 +44,11 @@ function ReplyForm({ row, onClose }: { row: PreAuthRow; onClose: () => void }) {
       {question && (
         <blockquote className="rounded-lg bg-info-tint px-3 py-2 text-sm text-info-foreground">
           <span className="block text-xs font-medium">The HMO asked</span>
-          {question}
+          <RichText value={question} />
         </blockquote>
       )}
       <FormField id="pa-reply" label="Your answer" error={error}>
-        <Textarea id="pa-reply" rows={4} value={reply} onChange={(e) => setReply(e.target.value)} aria-invalid={!!error || undefined} />
+        <RichTextEditor id="pa-reply" rows={4} value={reply} onValueChange={(v) => setReply(v)} aria-invalid={!!error || undefined} />
       </FormField>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

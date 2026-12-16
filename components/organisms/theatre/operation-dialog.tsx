@@ -14,7 +14,8 @@ import { ReasonDialog } from "@/components/organisms/reason-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { STATUS } from "./status";
 
 /**
@@ -137,13 +138,13 @@ export function OperationDialog({ row, canUpdate, onClose }: { row: TheatreRow |
 
           {inTheatre && canUpdate && (
             <FormField id="op-note" label="Theatre notes" hint="Findings, what was done, blood loss and the plan">
-              <Textarea id="op-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: Inflamed appendix removed through a gridiron incision. No perforation. Blood loss 50 mL. Oral fluids tonight." />
+              <RichTextEditor id="op-note" rows={4} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: Inflamed appendix removed through a gridiron incision. No perforation. Blood loss 50 mL. Oral fluids tonight." />
             </FormField>
           )}
           {b.operationNote && (
             <div className="rounded-xl bg-muted/50 p-4">
               <p className="mb-1 text-xs font-medium text-muted-foreground">Theatre notes</p>
-              <p className="text-sm">{b.operationNote}</p>
+              <RichText value={b.operationNote} className="text-sm" />
             </div>
           )}
 
@@ -208,7 +209,7 @@ export function OperationDialog({ row, canUpdate, onClose }: { row: TheatreRow |
                       description: `${PERMANENT_NOTE} The theatre note below is saved with it.`,
                       confirmLabel: "Complete operation",
                       kind: "permanent",
-                      details: <SummaryList rows={[["Theatre note", note.trim() || "None written"]]} />,
+                      details: <SummaryList rows={[["Theatre note", note.trim() ? <RichText value={note.trim()} /> : "None written"]]} />,
                     });
                     if (!ok) return;
                     run(() => {

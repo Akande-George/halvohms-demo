@@ -10,7 +10,7 @@ import { DecisionChoice } from "@/components/molecules/decision-choice";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 export interface ShiftDraft {
   practitionerId?: string;
@@ -104,7 +104,7 @@ function ShiftForm({ draft, week, onClose }: { draft: ShiftDraft; week: RosterWe
             </p>
           ))}
           <FormField id="sh-reason" label="Reason to save it anyway" error={errors.overrideReason}>
-            <Textarea id="sh-reason" rows={2} className="bg-card text-foreground" value={overrideReason} onChange={(e) => setReason(e.target.value)} placeholder="For example: two nurses on sick leave, cover agreed with matron" />
+            <RichTextEditor id="sh-reason" rows={2} className="bg-card text-foreground" value={overrideReason} onValueChange={(v) => setReason(v)} placeholder="For example: two nurses on sick leave, cover agreed with matron" />
           </FormField>
         </div>
       )}

@@ -147,14 +147,17 @@ export function seedMessaging(ctx: SeedContext): void {
     return ward.facilityId === ctx.db.departments.find((d) => d.id === departmentId)?.facilityId;
   };
   const inpatientNamed = (full: string, condition: string, departmentId: ID) => {
-    const patient = ctx.db.patients.find((p) => `${p.name.given} ${p.name.family}` === full);
-    const admitted = patient && ctx.db.encounters.some(
-      (e) => e.patientId === patient.id && e.facilityId === FAC.ILR && e.class === "IMP" && e.encounterStatus === "in-progress" &&
+    const isInpatient = (patientId: ID) => ctx.db.encounters.some(
+      (e) => e.patientId === patientId && e.facilityId === FAC.ILR && e.class === "IMP" && e.encounterStatus === "in-progress" &&
         !!e.hospitalisation && fitsGroup(e.hospitalisation.wardId, departmentId) &&
         ctx.db.conditions.some((c) => c.encounterId === e.id && c.code.display.toLowerCase().includes(condition)),
     );
-    if (!patient || !admitted) throw new Error(`Messaging seed: ${full} is not an Ilorin inpatient with ${condition}`);
-    return { patient, name: full, he: patient.gender === "female" ? "She" : "He" };
+    // The ward census depends on today's date, so the named patient may not be in a bed today:
+    // fall back to any Ilorin inpatient with the same condition in this group's wards
+    const patient = ctx.db.patients.find((p) => `${p.name.given} ${p.name.family}` === full && isInpatient(p.id))
+      ?? ctx.db.patients.find((p) => isInpatient(p.id));
+    if (!patient) throw new Error(`Messaging seed: no Ilorin inpatient with ${condition}`);
+    return { patient, name: `${patient.name.given} ${patient.name.family}`, he: patient.gender === "female" ? "She" : "He" };
   };
   const handover = (who: string, groupId: ID, hours: number, patientId: ID, note: HandoverNote) =>
     add({ facilityId: FAC.ILR, category: "handover", conversationId: groupId, senderId: byName(who).id, sent: hoursAgo(ctx, hours), subjectPatientId: patientId, handover: note });

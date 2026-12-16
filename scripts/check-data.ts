@@ -10,6 +10,7 @@
  */
 import { storageKb } from "./fake-browser";
 import * as D from "@/lib/data";
+import * as RT from "@/lib/utils/rich-text";
 import { buildSeed, STORY } from "@/lib/seed";
 import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
 import { can, personLabel, PERMISSIONS, type Action, type Resource } from "@/lib/permissions";
@@ -2332,6 +2333,18 @@ if (seededCard) {
   check("Halvo: every demo person gets 1 to 4 suggestions they can use", badRoleSuggestions.length === 0, badRoleSuggestions.map((u) => u.role).join(", "));
   check("Halvo: before sign-in there are 4 general suggestions", suggestionsFor(null).length === 4);
   check("the guide has an \"Ask Halvo\" topic under Getting started", HELP_TOPICS.some((t) => t.id === "ask-halvo" && t.area === "Getting started" && t.resource === "open"));
+}
+
+// Rich text: what the editor saves and what the viewer is allowed to show
+{
+  check("rich text: unformatted text is saved as plain text", RT.fromEditorHtml("<p>BP &lt; 90</p><p>Recheck</p>") === "BP < 90\nRecheck");
+  check("rich text: an empty editor saves an empty string", RT.fromEditorHtml("<p></p>") === "");
+  check("rich text: bold and lists are kept", RT.fromEditorHtml("<p>Give <strong>IV</strong></p>") === "<p>Give <strong>IV</strong></p>");
+  const unsafe = RT.sanitizeRichText('<p onclick="x()">Hi<img src=x onerror=alert(1)><script>alert(2)</script><a href="javascript:x">link</a></p>');
+  check("rich text: scripts, attributes and other tags are removed", !/onclick|onerror|<img|<script|<a|javascript/i.test(unsafe), unsafe);
+  check("rich text: lists become bullet lines in plain text", RT.richTextToPlain("<p>Plan</p><ul><li><p>Fluids</p></li><li><p>Antibiotics</p></li></ul>") === "Plan\n• Fluids\n• Antibiotics");
+  check("rich text: length rules ignore tags", RT.richTextLength("<p><strong>Hi</strong></p>") === 2);
+  check("rich text: a formatted reason still needs 10 visible characters", !D.breakGlassSchema.safeParse({ reason: "<p><strong>Short</strong></p>" }).success);
 }
 
 console.log(failures === 0 ? "\nAll data checks passed." : `\n${failures} data check(s) failed.`);

@@ -3,6 +3,7 @@
  * with these, and the form reuses them for field errors.
  */
 import { z } from "zod";
+import { richText } from "./rich-text-schema";
 
 export const ROUND_JOB_OWNERS = ["doctor", "nurse", "pharmacist", "lab", "physiotherapy", "dietitian", "social-work"] as const;
 export const ESCALATION_PLANS = ["full", "ward-based", "dnacpr"] as const;
@@ -20,7 +21,8 @@ export const CHECKLIST_ITEMS = [
   ["pressureAreas", "Pressure areas checked"],
 ] as const;
 
-const optionalText = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters`).default("");
+// Rich text from the editor: limits count only the characters people can see
+const optionalText = (max: number) => richText({ max, maxMessage: `Keep it under ${max} characters` }).default("");
 
 export const roundJobSchema = z.object({
   text: z.string().trim().min(3, "Describe the job").max(160, "Keep the job short"),
@@ -32,8 +34,8 @@ export const wardRoundReviewSchema = z
   .object({
     progress: optionalText(1000),
     examination: optionalText(1000),
-    impression: z.string().trim().min(3, "Write the impression").max(600),
-    plan: z.string().trim().min(3, "Write the plan").max(1000),
+    impression: richText({ min: 3, minMessage: "Write the impression", max: 600 }),
+    plan: richText({ min: 3, minMessage: "Write the plan", max: 1000 }),
     checklist: z.object({
       vte: z.boolean(),
       antibiotics: z.boolean(),

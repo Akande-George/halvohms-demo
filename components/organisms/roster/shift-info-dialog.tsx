@@ -5,6 +5,7 @@ import { OctagonX, TriangleAlert } from "lucide-react";
 import { removeShift, SHIFT_HOURS, type RosterConflict } from "@/lib/data";
 import type { Shift } from "@/lib/types";
 import { formatDate, lagosDate } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { InfoList } from "@/components/molecules/info-list";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,7 +41,7 @@ export function ShiftInfoDialog({ info, canEdit, onClose }: { info: ShiftInfo | 
               items={[
                 { label: "Hours", value: `${hours.start} to ${hours.end}` },
                 { label: "Department", value: info.departmentName },
-                ...(shift.overrideReason ? [{ label: "Saved despite a warning", value: shift.overrideReason }] : []),
+                ...(shift.overrideReason ? [{ label: "Saved despite a warning", value: richTextToPlain(shift.overrideReason) }] : []),
                 ...(shift.swapId ? [{ label: "How it was given", value: "Through an approved swap" }] : []),
               ]}
             />

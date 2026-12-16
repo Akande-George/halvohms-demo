@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Syringe } from "lucide-react";
 import { getImmunisationRecord, type DoseStatus, type ScheduleRow } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
+import { richTextToPlain } from "@/lib/utils/rich-text"; // the "not given" reason is one short line
 import { formatDate } from "@/lib/utils/time";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -69,7 +70,7 @@ export function ImmunisationCard({ patientId, patientName, canRecord }: { patien
                             ? `Due ${formatDate(row.dueDate)}`
                             : "Due 4 weeks after Td 1"}
                       </p>
-                      {row.notGiven && <p className="text-xs text-muted-foreground">Last time not given: {row.notGiven.statusReason}</p>}
+                      {row.notGiven && <p className="text-xs text-muted-foreground">Last time not given: {richTextToPlain(row.notGiven.statusReason)}</p>}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1.5">
                       <StatusBadge tone={STATUS[row.status].tone}>{STATUS[row.status].label}</StatusBadge>

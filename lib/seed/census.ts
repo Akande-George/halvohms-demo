@@ -93,6 +93,8 @@ export function seedWardCensus(ctx: SeedContext): void {
     { facilityId: FAC.OFA, code: "obs", department: "gopd", target: 2, pool: OBSERVATION, limits: () => ({ gender: either() }) },
   ];
 
+  // How many admissions each list has handed out so far
+  const poolTurns = new Map<Admission[], number>();
   for (const plan of plans) {
     const ward = wardId(plan.facilityId, plan.code);
     // Count beds the story admissions already took
@@ -104,7 +106,13 @@ export function seedWardCensus(ctx: SeedContext): void {
 
     for (let i = 0; i < toFill; i++) {
       const patient = addGeneratedPatient(ctx, { ...plan.limits(), home: plan.facilityId });
-      const story = rng.pick(plan.pool);
+      // Wards sharing a list take its admissions in turn until each kind has appeared once
+      // (diets, handovers and checks rely on that), then the rest are random.
+      // Still call rng.pick so the other random data is unchanged.
+      const randomStory = rng.pick(plan.pool);
+      const used = poolTurns.get(plan.pool) ?? 0;
+      poolTurns.set(plan.pool, used + 1);
+      const story = used < plan.pool.length ? plan.pool[used] : randomStory;
       // Short stays on observation; up to 6 days on the main wards
       const daysIn = plan.code === "obs" ? 0 : rng.int(0, 6);
       const start = daysAgo(ctx, daysIn, clock(rng.int(7, 20), rng.pick([0, 15, 30, 45])));

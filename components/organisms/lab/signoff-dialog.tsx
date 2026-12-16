@@ -12,7 +12,8 @@ import { resultText } from "@/components/molecules/lab-work-row";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 
 /**
  * Check and sign off a result. A critical value cannot be signed off until
@@ -85,7 +86,8 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
                   { label: "Normal range", value: item.test.resultType === "numeric" ? `${rangeLabel(item.test.referenceRange)} ${unitLabel(item.test.unit)}` : (item.test.normalOption ?? "") },
                   { label: "Sample", value: item.request.specimen?.barcode ?? "" },
                   { label: "Entered by", value: item.enteredBy ?? "" },
-                  ...(item.report?.conclusion ? [{ label: "Comment", value: item.report.conclusion }] : []),
+                  // One line in this list, so the comment is shown without formatting
+                  ...(item.report?.conclusion ? [{ label: "Comment", value: richTextToPlain(item.report.conclusion) }] : []),
                 ]}
               />
             </div>
@@ -100,7 +102,7 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
                 <Input id="call-to" value={calledTo} onChange={(e) => setCalledTo(e.target.value)} placeholder={item?.orderedBy} className="bg-card" aria-invalid={!!errors.calledTo || undefined} />
               </FormField>
               <FormField id="call-note" label="What was said" error={errors.note}>
-                <Textarea id="call-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: value read back and confirmed; doctor reviewing now" className="bg-card" aria-invalid={!!errors.note || undefined} />
+                <RichTextEditor id="call-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: value read back and confirmed; doctor reviewing now" className="bg-card" aria-invalid={!!errors.note || undefined} />
               </FormField>
             </div>
           )}

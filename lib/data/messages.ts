@@ -8,6 +8,7 @@ import type { Communication, Conversation, ConversationKind, FacilityScope, Hand
 import { can, personLabel } from "@/lib/permissions";
 import { newId } from "@/lib/utils/ids";
 import { nowIso } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { assertCan, canAccessPatient, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, PermissionError, RuleError } from "./errors";
@@ -101,7 +102,7 @@ function openChat(user: Practitioner, conversationId: ID): { kind: ConversationK
 
 function summarise(user: Practitioner, id: ID, kind: ConversationKind, title: string, subtitle: string, facilityId: ID, memberCount: number): ChatSummary {
   const last = chatMessages(id).filter((m) => m.recordStatus === "active" && m.category !== "system").at(-1);
-  const lastText = last ? (last.category === "handover" ? "Shift handover" : last.category === "swap" ? "Shift swap request" : (last.text ?? "")) : undefined;
+  const lastText = last ? (last.category === "handover" ? "Shift handover" : last.category === "swap" ? "Shift swap request" : richTextToPlain(last.text)) : undefined; // the preview is one line, so no formatting tags
   return { id, kind, title, subtitle, facilityId, lastMessage: last ? { text: lastText ?? "", sent: last.sent } : undefined, unread: unreadIn(user, id), memberCount };
 }
 

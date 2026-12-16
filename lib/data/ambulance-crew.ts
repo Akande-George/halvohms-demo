@@ -9,6 +9,7 @@ import type { AmbulanceTrip, CrewVitals, ID, Practitioner, PrehospitalEntry, Tri
 import type { VitalSignKey } from "@/lib/codes/loinc";
 import { can } from "@/lib/permissions";
 import { addMinutesIso, formatTime, nowIso } from "@/lib/utils/time";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { assertCan, assertFacilityAccess } from "./access";
 import { loadTrip, withStatus } from "./ambulance";
 import { careNoteSchema, crewVitalsSchema, handoverSchema, type CrewVitalsInput } from "./ambulance-schemas";
@@ -61,10 +62,10 @@ export function closeWithoutTransport(tripId: ID, reason: string): AmbulanceTrip
   const trip = loadTrip(tripId);
   assertClinicalCrew(user, trip);
   if (trip.tripStatus !== "on-scene") throw new RuleError("Only a trip at the scene can be closed without taking the patient.");
-  if (reason.trim().length < 10) throw new RuleError("Say what happened (at least 10 characters).");
+  if (richTextLength(reason) < 10) throw new RuleError("Say what happened (at least 10 characters).");
   if (trip.ambulanceId) updateRecord("ambulances", trip.ambulanceId, { ambulanceStatus: "available" }, user.id);
   const updated = updateRecord("ambulanceTrips", trip.id, { ...withStatus(trip, "no-transport", user.id), outcomeReason: reason.trim() }, user.id);
-  logAudit({ action: "status-change", resourceType: "AmbulanceTrip", resourceId: trip.id, patientId: trip.patientId, facilityId: trip.facilityId, summary: `${trip.reference} closed at the scene: ${reason.trim()}` });
+  logAudit({ action: "status-change", resourceType: "AmbulanceTrip", resourceId: trip.id, patientId: trip.patientId, facilityId: trip.facilityId, summary: `${trip.reference} closed at the scene: ${richTextToPlain(reason)}` });
   return updated;
 }
 
@@ -142,7 +143,8 @@ export function handOverPatient(tripId: ID, input: { patientId?: string; summary
 
   // 2. Straight into the emergency queue, waiting for the emergency team
   const departmentId = emergencyDepartmentAt(facilityId);
-  const reason = `Brought in by ambulance (${amb?.callSign ?? trip.reference}): ${trip.complaint}`;
+  // The visit reason is one line of plain text, so drop any formatting from the call
+  const reason = `Brought in by ambulance (${amb?.callSign ?? trip.reference}): ${richTextToPlain(trip.complaint)}`;
   const start = nowIso();
   const booked = insertRecord(
     "appointments",
@@ -169,7 +171,8 @@ export function handOverPatient(tripId: ID, input: { patientId?: string; summary
       encounterId: encounter.id,
       title: `Ambulance handover ${trip.reference}`,
       kind: "ambulance-handover",
-      body: [`Call: ${trip.complaint}`, `Scene: ${trip.address}`, `Crew: ${crewLine}`, "", ...careLines, "", `Handover: ${data.summary}`].join("\n"),
+      // The document body is plain lines of text, so formatted parts are turned into plain text
+      body: [`Call: ${richTextToPlain(trip.complaint)}`, `Scene: ${trip.address}`, `Crew: ${crewLine}`, "", ...careLines, "", `Handover: ${richTextToPlain(data.summary)}`].join("\n"),
     },
     user.id,
     "doc",

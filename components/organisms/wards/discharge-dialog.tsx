@@ -7,7 +7,8 @@ import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 
 const DISPOSITIONS = [
   { value: "home", label: "Home" },
@@ -40,15 +41,17 @@ function DischargeForm({ view, onClose }: { view: InpatientView; onClose: () => 
     event.preventDefault();
     const parsed = dischargeSchema.safeParse({ summary, disposition });
     if (!parsed.success) return setError(parsed.error.flatten().fieldErrors.summary?.[0] ?? "Check the form");
-    // The draft has empty headings ("Condition at discharge: ") for the doctor to fill in
-    const blank = parsed.data.summary.split("\n").find((line) => /:\s*$/.test(line));
-    if (blank) return setError(`Fill in "${blank.replace(/:\s*$/, "")}" or remove that line.`);
+    // The draft has empty headings ("Condition at discharge: ") for the doctor to fill in.
+    // Read it as plain text, because formatted (rich text) summaries are stored as HTML.
+    const plain = richTextToPlain(parsed.data.summary);
+    const blank = plain.split("\n").find((line) => /:\s*$/.test(line));
+    if (blank) return setError(`Fill in "${blank.replace(/^•\s*/, "").replace(/:\s*$/, "")}" or remove that line.`);
     const ok = await confirm({
       title: "Discharge this patient?",
       description: `${PERMANENT_NOTE} The bed is freed and the summary is filed in the documents.`,
       confirmLabel: "Discharge",
       kind: "permanent",
-      details: <SummaryList rows={[["Patient", view.patient.name], ["Discharged to", DISPOSITIONS.find((d) => d.value === parsed.data.disposition)?.label ?? parsed.data.disposition], ["Summary", parsed.data.summary.length > 240 ? `${parsed.data.summary.slice(0, 240)}…` : parsed.data.summary]]} />,
+      details: <SummaryList rows={[["Patient", view.patient.name], ["Discharged to", DISPOSITIONS.find((d) => d.value === parsed.data.disposition)?.label ?? parsed.data.disposition], ["Summary", plain.length > 240 ? `${plain.slice(0, 240)}…` : plain]]} />,
     });
     if (!ok) return;
     try {
@@ -69,8 +72,8 @@ function DischargeForm({ view, onClose }: { view: InpatientView; onClose: () => 
         </DialogDescription>
       </DialogHeader>
       <FormField id="discharge-summary" label="Discharge summary" error={error}>
-        <Textarea id="discharge-summary" rows={9} value={summary} onChange={(e) => {
-            setSummary(e.target.value);
+        <RichTextEditor id="discharge-summary" rows={9} value={summary} onValueChange={(v) => {
+            setSummary(v);
             setError(undefined);
           }} aria-invalid={!!error || undefined} />
       </FormField>

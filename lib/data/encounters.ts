@@ -5,6 +5,7 @@
  */
 import type { Encounter, EncounterClass, EncounterStatus, FacilityScope, ID, ServiceRequest, SoapNote } from "@/lib/types";
 import { nowIso } from "@/lib/utils/time";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { allowedFacilityIds, assertCan, assertPatientAccess, hasActiveBreakGlass, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { postCharge } from "./billing";
@@ -188,7 +189,8 @@ export function referPatient(encounterId: ID, targetFacilityId: ID, reason: stri
   if (targetFacilityId === encounter.facilityId) throw new RuleError("Choose a different facility to refer to.");
   const target = findRecord("facilities", targetFacilityId);
   if (!target) throw new NotFoundError("Facility", targetFacilityId);
-  if (reason.trim().length < 5) throw new RuleError("Give the reason for referral.");
+  // The reason may be rich text: count only the words people can see
+  if (richTextLength(reason) < 5) throw new RuleError("Give the reason for referral.");
 
   const request = insertRecord(
     "serviceRequests",
@@ -218,7 +220,7 @@ export function referPatient(encounterId: ID, targetFacilityId: ID, reason: stri
 
   // Make sure the patient has a record number at the receiving facility
   ensureMrnAt(encounter.patientId, targetFacilityId, user.id);
-  logAudit({ action: "create", resourceType: "ServiceRequest", resourceId: request.id, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Referred to ${target.name}: ${reason}` });
+  logAudit({ action: "create", resourceType: "ServiceRequest", resourceId: request.id, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Referred to ${target.name}: ${richTextToPlain(reason)}` });
   return request;
 }
 

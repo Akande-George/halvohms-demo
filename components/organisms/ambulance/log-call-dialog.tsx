@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const EMPTY = { source: "", callerName: "", callerPhone: "", address: "", landmark: "", complaint: "", priority: "", casualtyName: "", casualtyGender: "unknown", casualtyAge: "" };
 const SOURCES = [
@@ -69,7 +69,7 @@ export function LogCallDialog({ open, facilityId, onClose }: { open: boolean; fa
             <ChoiceSelect id="call-priority" value={form.priority} onChange={set("priority")} invalid={!!errors.priority} options={PRIORITIES} />
           </FormField>
           <FormField id="call-complaint" label="What happened" error={errors.complaint}>
-            <Textarea id="call-complaint" rows={2} value={form.complaint} onChange={(e) => set("complaint")(e.target.value)} placeholder="For example: man collapsed at the bus stop, breathing but not answering" aria-invalid={!!errors.complaint || undefined} />
+            <RichTextEditor id="call-complaint" rows={2} value={form.complaint} onValueChange={(v) => set("complaint")(v)} placeholder="For example: man collapsed at the bus stop, breathing but not answering" aria-invalid={!!errors.complaint || undefined} />
           </FormField>
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField id="call-address" label="Address" error={errors.address}>

@@ -8,7 +8,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /**
  * Write a medical report or sick note. Step 1 asks who it is for; step 2 shows
@@ -91,7 +91,7 @@ export function MedicalReportDialog({ chart, kind, onClose }: { chart: PatientCh
               <Input id="rep-title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             </FormField>
             <FormField id="rep-body" label="Letter">
-              <Textarea id="rep-body" rows={12} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+              <RichTextEditor id="rep-body" rows={12} value={draft.body} onValueChange={(v) => setDraft({ ...draft, body: v })} />
             </FormField>
             {error && (
               <p role="alert" className="text-sm text-destructive-foreground">

@@ -5,6 +5,7 @@
 import type { BreakGlassGrant, FacilityScope, ID, Patient, Practitioner } from "@/lib/types";
 import { can, canBreakGlass, canViewAllFacilities, type Action, type Resource } from "@/lib/permissions";
 import { newId } from "@/lib/utils/ids";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { addMinutesIso, nowIso } from "@/lib/utils/time";
 import { PatientAccessError, PermissionError, RuleError } from "./errors";
 import { activeOnly, listRecords } from "./records";
@@ -122,7 +123,8 @@ export function assertPatientAccess(patient: Patient): Practitioner {
 export function breakGlass(patientId: ID, reason: string): BreakGlassGrant {
   const user = requireUser();
   if (!canBreakGlass(user.role)) throw new PermissionError("Your role cannot use emergency access.");
-  if (reason.trim().length < 10) throw new RuleError("Please give a clear reason (at least 10 characters).");
+  // The reason may be rich text: count only the words people can see
+  if (richTextLength(reason) < 10) throw new RuleError("Please give a clear reason (at least 10 characters).");
   const grant: BreakGlassGrant = {
     id: newId("bg"),
     userId: user.id,

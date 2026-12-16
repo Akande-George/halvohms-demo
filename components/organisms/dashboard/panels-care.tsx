@@ -5,6 +5,7 @@ import type { FacilityScope } from "@/lib/types";
 import { getImagingQueue, getInpatients, getLabQueue, getPatientLabel, getPrescriptionQueue, getQueue, getTheatreSchedule, mrnAt, patientName } from "@/lib/data";
 import { findProcedure } from "@/lib/codes/procedures";
 import { useData } from "@/lib/hooks/use-data";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDateTime, formatTime, lagosDate } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge, type Tone } from "@/components/atoms/status-badge";
@@ -100,7 +101,7 @@ export function InpatientsPanel({ scope }: { scope: FacilityScope }) {
     return {
       id: e.id,
       primary: <span className="font-medium">{p.name}</span>,
-      secondary: e.hospitalisation?.admissionReason,
+      secondary: e.hospitalisation ? richTextToPlain(e.hospitalisation.admissionReason) : undefined, // one line under the name
       aside: <span className="text-xs text-muted-foreground">since {formatDateTime(e.hospitalisation?.admittedAt)}</span>,
     };
   });

@@ -6,12 +6,14 @@ import { FilePlus2, FileText, ImageIcon, Paperclip, Printer, Stethoscope, Upload
 import { DOCUMENT_KIND_LABEL, markDocumentInError, type PatientChart, type ReportDraftInput } from "@/lib/data";
 import type { DocumentReference } from "@/lib/types";
 import { formatDate } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ReasonDialog } from "@/components/organisms/reason-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { RichText } from "@/components/ui/rich-text";
 import { MedicalReportDialog } from "./medical-report-dialog";
 import { UploadDocumentDialog } from "./upload-document-dialog";
 
@@ -84,7 +86,8 @@ export function DocumentsTab({ chart, canUpload, canWrite }: { chart: PatientCha
                     )}
                   </div>
                 </div>
-                <p className="line-clamp-2 text-sm text-muted-foreground">{doc.body}</p>
+                {/* Short preview: plain words only, the full letter keeps its formatting below */}
+                <p className="line-clamp-2 text-sm text-muted-foreground">{richTextToPlain(doc.body)}</p>
                 <div className="flex flex-wrap gap-2">
                   <Dialog>
                     <DialogTrigger asChild>
@@ -110,7 +113,7 @@ export function DocumentsTab({ chart, canUpload, canWrite }: { chart: PatientCha
                             </a>
                           </object>
                         ))}
-                      <p className="text-sm leading-relaxed whitespace-pre-line text-foreground">{doc.body}</p>
+                      <RichText value={doc.body} className="text-sm leading-relaxed text-foreground" />
                     </DialogContent>
                   </Dialog>
                   {/* Not printable until the attending co-signs */}

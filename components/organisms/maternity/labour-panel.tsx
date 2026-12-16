@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { DELIVERY_MODE_LABEL, type PregnancyDetail } from "@/lib/data";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDateTime, formatTime } from "@/lib/utils/time";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { PanelCard } from "@/components/molecules/panel-card";
@@ -28,7 +29,8 @@ export function LabourPanel({ detail }: { detail: PregnancyDetail }) {
                 { label: "Mode", value: DELIVERY_MODE_LABEL[delivery.mode] },
                 { label: "Blood loss", value: `${delivery.bloodLossMl} mL` },
                 { label: "Perineum", value: PERINEUM[delivery.perineum] },
-                { label: "Note", value: delivery.note },
+                // InfoList shows each value on one line, so the note is shown as plain text
+                { label: "Note", value: richTextToPlain(delivery.note) },
               ]}
             />
             <ul className="grid gap-2 sm:grid-cols-2">

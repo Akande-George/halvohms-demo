@@ -7,7 +7,7 @@ import { DecisionChoice, type DecisionOption } from "@/components/molecules/deci
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const ALL: Record<"active" | "suspended" | "exited", DecisionOption> = {
   active: { value: "active", label: "Bring back", description: "Can sign in and be rostered again" },
@@ -56,7 +56,7 @@ function EmploymentForm({ staff, onClose }: { staff: Practitioner; onClose: () =
       </DialogHeader>
       <DecisionChoice id="emp-status" legend="What happens" value={status} onChange={setStatus} options={options} error={errors.status} />
       <FormField id="emp-reason" label="Reason" error={errors.reason}>
-        <Textarea id="emp-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: resigned, last working day 30 November" aria-invalid={!!errors.reason || undefined} />
+        <RichTextEditor id="emp-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: resigned, last working day 30 November" aria-invalid={!!errors.reason || undefined} />
       </FormField>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

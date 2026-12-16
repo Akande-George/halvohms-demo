@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Pill } from "lucide-react";
 import { recordAdministration, type ChartDose, type InpatientView } from "@/lib/data";
 import type { MedicationRequest } from "@/lib/types";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDateTime, formatTime, lagosDate } from "@/lib/utils/time";
 import { StatusBadge, type Tone } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -119,7 +120,8 @@ export function DrugChartCard({ view, onError }: { view: InpatientView; onError:
                     <span className="w-12 font-mono text-sm tabular-nums">{formatTime(d.dose.scheduledAt)}</span>
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="font-medium">{d.drug}</span> <span className="text-muted-foreground">· {d.instruction}</span>
-                      {d.dose.note && <span className="block text-xs text-muted-foreground">{d.dose.note}</span>}
+                      {/* A short line under the drug, so the note is shown as plain text */}
+                      {d.dose.note && <span className="block text-xs text-muted-foreground">{richTextToPlain(d.dose.note)}</span>}
                       {d.givenBy && d.dose.administeredAt && (
                         <span className="block text-xs text-muted-foreground">
                           by {d.givenBy} at {formatTime(d.dose.administeredAt)}

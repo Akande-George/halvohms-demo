@@ -7,6 +7,7 @@
 import type { Communication, ID, Practitioner, ShiftSwapRequest } from "@/lib/types";
 import { personLabel } from "@/lib/permissions";
 import { nowIso } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { canMessage } from "./messaging-groups";
 import { activeOnly, findRecord, insertRecord, listRecords } from "./records";
 import { requireUser } from "./session";
@@ -34,7 +35,7 @@ export function postSwapCard(swap: ShiftSwapRequest, actorId: ID): Communication
     {
       resourceType: "Communication", facilityId: swap.facilityId, category: "swap", priority: "routine",
       conversationId: directChatFor(swap, actorId), senderId: swap.fromPractitionerId, sent: nowIso(),
-      text: `Asked to swap a shift. Reason: ${swap.reason}.`, aboutSwapId: swap.id,
+      text: `Asked to swap a shift. Reason: ${richTextToPlain(swap.reason)}.`, aboutSwapId: swap.id,
     },
     actorId,
     "comm",
@@ -78,5 +79,5 @@ export function swapChatId(swapId: ID): ID | undefined {
 export function managerLine(approved: boolean, manager: Practitioner, note?: string): string {
   const label = personLabel(manager).split("(")[0].trim();
   const who = `${label} ${manager.name.given} ${manager.name.family}`;
-  return approved ? `Approved by ${who}` : `Not approved by ${who}: ${note ?? ""}`;
+  return approved ? `Approved by ${who}` : `Not approved by ${who}: ${richTextToPlain(note)}`; // chat lines are plain text
 }

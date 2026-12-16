@@ -1,12 +1,14 @@
 /** Form rules for staff messages and shift handover notes. */
 import { z } from "zod";
+import { richText } from "./rich-text-schema";
 
+// Messages, handover parts and notices come from the rich text editor: length counts only visible words
 export const messageSchema = z.object({
-  text: z.string().trim().min(1, "Type a message").max(1000, "Keep it under 1000 characters"),
+  text: richText({ min: 1, minMessage: "Type a message", max: 1000, maxMessage: "Keep it under 1000 characters" }),
 });
 export type MessageInput = z.input<typeof messageSchema>;
 
-const sbarPart = (label: string) => z.string().trim().min(3, `Say a little about the ${label}`).max(600, "Keep it under 600 characters");
+const sbarPart = (label: string) => richText({ min: 3, minMessage: `Say a little about the ${label}`, max: 600, maxMessage: "Keep it under 600 characters" });
 
 /** SBAR: situation, background, assessment, recommendation. */
 export const shiftHandoverSchema = z.object({
@@ -28,7 +30,7 @@ const audienceSchema = z.union([
 /** A notice sent to a group, a facility or a department. */
 export const announcementSchema = z.object({
   title: z.string().trim().min(3, "Give the notice a title").max(120, "Keep the title under 120 characters"),
-  text: z.string().trim().min(3, "Write the notice").max(2000, "Keep it under 2000 characters"),
+  text: richText({ min: 3, minMessage: "Write the notice", max: 2000, maxMessage: "Keep it under 2000 characters" }),
   audience: audienceSchema,
   urgent: z.boolean(),
 });

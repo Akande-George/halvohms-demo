@@ -9,7 +9,7 @@ import { CodeChip } from "@/components/atoms/code-chip";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /**
  * Master patient index warning: "This person may already be registered".
@@ -80,10 +80,10 @@ export function DuplicateWarning({
           <Label htmlFor="duplicate-reason" className="text-foreground">
             Different person? Say why before registering
           </Label>
-          <Textarea
+          <RichTextEditor
             id="duplicate-reason"
             value={reason}
-            onChange={(e) => onReasonChange(e.target.value)}
+            onValueChange={(v) => onReasonChange(v)}
             placeholder="For example: twin sister, confirmed different NIN and phone number"
             aria-invalid={Boolean(reasonError) || undefined}
             className="min-h-16 text-foreground"

@@ -13,7 +13,7 @@ import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** "Use a form": pick a specialty structure for the note. */
 export function FormPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
@@ -121,7 +121,7 @@ export function ScribePanel({ onDraft }: { onDraft: (draft: SoapNote) => void })
       <Label htmlFor="scribe-transcript" className="sr-only">
         Dictation
       </Label>
-      <Textarea id="scribe-transcript" rows={3} value={d.interim ? `${transcript} ${d.interim}` : transcript} onChange={(e) => d.setText(e.target.value)} placeholder={d.supported ? "Press Dictate and speak, or type here." : "This browser cannot take dictation. Type or paste what was said, or use the sample."} />
+      <RichTextEditor id="scribe-transcript" rows={3} value={d.interim ? `${transcript} ${d.interim}` : transcript} onValueChange={(v) => d.setText(v)} placeholder={d.supported ? "Press Dictate and speak, or type here." : "This browser cannot take dictation. Type or paste what was said, or use the sample."} />
       {d.error && (
         <p role="alert" className="text-xs text-destructive-foreground">
           {d.error}

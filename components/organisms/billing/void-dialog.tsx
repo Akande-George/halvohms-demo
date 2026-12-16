@@ -5,7 +5,7 @@ import { voidInvoice, voidReasonSchema } from "@/lib/data";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Void a bill raised in error. It is kept (never deleted) with the reason in the audit log. Only bills with no payments. */
 export function VoidDialog({ invoiceId, invoiceNumber, open, onClose }: { invoiceId: string; invoiceNumber: string; open: boolean; onClose: () => void }) {
@@ -36,7 +36,7 @@ export function VoidDialog({ invoiceId, invoiceNumber, open, onClose }: { invoic
             <DialogDescription>The bill stays on record, marked void, and the patient no longer owes it.</DialogDescription>
           </DialogHeader>
           <FormField id="void-reason" label="Reason" error={error}>
-            <Textarea id="void-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: raised on the wrong patient" aria-invalid={!!error || undefined} />
+            <RichTextEditor id="void-reason" rows={3} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: raised on the wrong patient" aria-invalid={!!error || undefined} />
           </FormField>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>

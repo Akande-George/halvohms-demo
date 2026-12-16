@@ -1,5 +1,6 @@
 /** What a swap card in chat shows. It reads the live swap record every time, so the card never goes stale. */
 import type { ID, ShiftSwapRequest } from "@/lib/types";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { PermissionError, NotFoundError } from "./errors";
 import { findRecord } from "./records";
 import { type RosterConflict, SHIFT_HOURS } from "./roster";
@@ -32,7 +33,8 @@ export function getSwapCard(swapId: ID): SwapCardView {
     swapId,
     shiftDate: shift?.date ?? "",
     shiftType: shift ? SHIFT_HOURS[shift.shiftType].label : "",
-    reason: swap.reason,
+    // The card shows the reason inline ("Reason: …"), so formatting is dropped
+    reason: richTextToPlain(swap.reason),
     status: swap.swapStatus,
     fromName: from ? staffName(from) : "Former colleague",
     toName: to ? staffName(to) : "Former colleague",

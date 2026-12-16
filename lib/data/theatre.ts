@@ -4,6 +4,7 @@
  */
 import type { ChecklistItem, FacilityScope, ID, Practitioner, TheatreBooking, TheatreTeamRole } from "@/lib/types";
 import { findProcedure } from "@/lib/codes/procedures";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -156,7 +157,8 @@ export function completeOperation(id: ID, operationNote: string): TheatreBooking
   const user = assertCan("theatre", "update");
   const booking = loadBooking(id);
   if (booking.bookingStatus !== "in-theatre") throw new RuleError("Start the operation first.");
-  if (operationNote.trim().length < 20) throw new RuleError("Write the operation note (findings, procedure, plan).");
+  // The note may be rich text: count only the words people can see
+  if (richTextLength(operationNote) < 20) throw new RuleError("Write the operation note (findings, procedure, plan).");
   const missing = booking.postOpChecklist.filter((i) => !i.done);
   if (missing.length) throw new RuleError(`Post-op checklist not complete: ${missing.map((i) => i.label).join(", ")}.`);
   const procedure = findProcedure(booking.procedureId)!;
@@ -183,7 +185,8 @@ export function postponeOperation(id: ID, newStart: string, reason: string): The
 
 export function cancelOperation(id: ID, reason: string): TheatreBooking {
   const user = assertCan("theatre", "update");
-  if (reason.trim().length < 5) throw new RuleError("Say why (at least 5 characters).");
+  // From the ReasonDialog's rich text editor: count only the words people can see
+  if (richTextLength(reason) < 5) throw new RuleError("Say why (at least 5 characters).");
   const booking = loadBooking(id);
   if (!isLive(booking)) throw new RuleError("This operation is already closed.");
   logAudit({ action: "status-change", resourceType: "Appointment", resourceId: id, patientId: booking.patientId, facilityId: booking.facilityId, reason, summary: "Operation cancelled" });

@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { allDiagnosisCodes } from "./diagnosis-codes";
 import { phoneSchema } from "./schemas";
+import { richText } from "./rich-text-schema";
 
 const knownCode = z.string().refine((c) => allDiagnosisCodes().some((i) => i.code === c), "Choose a cause from the ICD-10 list");
 const cause = z.object({ code: knownCode, interval: z.string().trim().max(30).optional() });
@@ -21,14 +22,15 @@ export const deathSchema = z.object({
   /** Part II: other conditions that contributed (up to 4) */
   contributing: z.array(cause).max(4).default([]),
   manner: z.enum(["natural", "accident", "assault", "self-harm", "undetermined"], { message: "Choose how the death came about" }),
-  notes: z.string().trim().max(600).optional(),
+  // Rich text from the editor: the limit counts visible characters only
+  notes: richText({ max: 600 }).optional(),
 });
 export type DeathInput = z.input<typeof deathSchema>;
 
 /** Receiving a body into the mortuary. */
 export const mortuaryAdmitSchema = z.object({
   space: z.string().min(1, "Choose a space in the cold room"),
-  property: z.string().trim().min(3, "List the property received, or write \"None\"").max(400),
+  property: richText({ min: 3, minMessage: "List the property received, or write \"None\"", max: 400 }),
 });
 
 /** Releasing a body to the family: who collected it and their identity document. */

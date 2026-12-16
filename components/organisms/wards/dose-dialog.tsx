@@ -7,7 +7,9 @@ import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { richTextLength } from "@/lib/utils/rich-text";
 
 const OUTCOMES = [
   { value: "refused", label: "Patient refused" },
@@ -32,15 +34,17 @@ export function DoseDialog({ dose, onClose }: { dose: ChartDose | null; onClose:
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!dose) return;
-    if (!outcome || note.trim().length < 3) {
-      return setError({ outcome: outcome ? undefined : "Choose what happened", note: note.trim().length < 3 ? "Add a short note, e.g. patient vomiting, doctor informed" : undefined });
+    // The note may be rich text: count only the words people can see
+    const tooShort = richTextLength(note) < 3;
+    if (!outcome || tooShort) {
+      return setError({ outcome: outcome ? undefined : "Choose what happened", note: tooShort ? "Add a short note, e.g. patient vomiting, doctor informed" : undefined });
     }
     const ok = await confirm({
       title: `Record this dose as ${outcome}?`,
       description: PERMANENT_NOTE,
       confirmLabel: "Record",
       kind: "permanent",
-      details: <SummaryList rows={[["Medicine", dose.drug], ["Outcome", outcome], ["Reason", note.trim()]]} />,
+      details: <SummaryList rows={[["Medicine", dose.drug], ["Outcome", outcome], ["Reason", <RichText key="reason" value={note.trim()} />]]} />,
     });
     if (!ok) return;
     try {
@@ -65,7 +69,7 @@ export function DoseDialog({ dose, onClose }: { dose: ChartDose | null; onClose:
             <ChoiceSelect id="dose-outcome" value={outcome} onChange={setOutcome} options={OUTCOMES} invalid={!!error.outcome} />
           </FormField>
           <FormField id="dose-note" label="Note" error={error.note}>
-            <Textarea id="dose-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} aria-invalid={!!error.note || undefined} />
+            <RichTextEditor id="dose-note" rows={2} value={note} onValueChange={(v) => setNote(v)} aria-invalid={!!error.note || undefined} />
           </FormField>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>

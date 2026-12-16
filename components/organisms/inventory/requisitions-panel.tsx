@@ -5,9 +5,11 @@ import { ClipboardList, Plus } from "lucide-react";
 import { decideRequisition, issueRequisition, type InventoryDesk, type RequisitionRow } from "@/lib/data";
 import { useSession } from "@/lib/hooks/use-data";
 import { formatDateTime } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { ReasonDialog } from "../reason-dialog";
 import { RequestCard } from "./request-card";
 import { RequisitionDialog } from "./requisition-dialog";
@@ -70,11 +72,11 @@ export function RequisitionsPanel({ rows, can, scope, onError }: { rows: Requisi
                   highlight={needsMe(r)}
                   note={
                     status === "rejected" ? (
-                      <>Rejected by {r.decidedByName}: {req.decisionNote}</>
+                      <>Rejected by {r.decidedByName}: {richTextToPlain(req.decisionNote)}</>
                     ) : status === "issued" ? (
                       `Issued ${formatDateTime(req.issuedAt ?? req.updatedAt)}`
                     ) : (
-                      req.note && `“${req.note}”`
+                      req.note && <RichText value={req.note} />
                     )
                   }
                   actions={

@@ -8,7 +8,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const NO_PATIENT = "none";
 
@@ -67,7 +67,7 @@ export function HandoverDialog({ chatId, open, onClose }: { chatId: string; open
           </FormField>
           {FIELDS.map(([key, label, hint]) => (
             <FormField key={key} id={`ho-${key}`} label={label} hint={hint} error={errors[key]}>
-              <Textarea id={`ho-${key}`} rows={2} value={values[key]} onChange={(e) => setValues({ ...values, [key]: e.target.value })} aria-invalid={!!errors[key] || undefined} />
+              <RichTextEditor id={`ho-${key}`} rows={2} value={values[key]} onValueChange={(v) => setValues({ ...values, [key]: v })} aria-invalid={!!errors[key] || undefined} />
             </FormField>
           ))}
           {errors.form && (

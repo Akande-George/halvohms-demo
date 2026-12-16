@@ -12,6 +12,7 @@ import { CodeSearch } from "@/components/molecules/code-search";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
+import { RichText } from "@/components/ui/rich-text";
 import { PrescriptionForm } from "./prescription-form";
 
 const DISPENSE = {
@@ -44,14 +45,16 @@ export function PrescriptionCard({ consultation }: { consultation: Consultation 
                 <p className="text-muted-foreground">
                   {m.dose}, {m.frequency}, for {m.durationDays} {m.durationDays === 1 ? "day" : "days"} · quantity {m.quantity}
                 </p>
-                {m.instructions && <p className="text-xs text-muted-foreground">{m.instructions}</p>}
+                {m.instructions && <RichText value={m.instructions} className="text-xs text-muted-foreground" />}
                 {m.overriddenWarnings?.map((o) => (
                   <p key={o.warning} className="mt-1 text-xs text-warning-foreground">
                     Warning overridden: {o.reason}
                   </p>
                 ))}
                 {m.requestStatus === "on-hold" && m.hold && (
-                  <p className="mt-1 rounded-md bg-warning-tint px-2 py-1 text-xs text-warning-foreground">Pharmacist&apos;s question: {m.hold.reason}</p>
+                  <div className="mt-1 rounded-md bg-warning-tint px-2 py-1 text-xs text-warning-foreground">
+                    Pharmacist&apos;s question: <RichText value={m.hold.reason} />
+                  </div>
                 )}
               </div>
               {m.requestStatus === "on-hold" ? (

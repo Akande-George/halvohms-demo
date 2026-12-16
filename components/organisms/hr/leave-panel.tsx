@@ -7,10 +7,12 @@ import type { LeaveRequest } from "@/lib/types";
 import { useSession } from "@/lib/hooks/use-data";
 import { formatDate } from "@/lib/utils/time";
 import { cn } from "@/lib/utils/cn";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { ReasonDialog } from "../reason-dialog";
 import { LEAVE_STATUS, LEAVE_TYPE } from "./status-labels";
 
@@ -96,7 +98,7 @@ export function LeavePanel({ rows, canDecide, onError }: { rows: LeaveRow[]; can
                     </div>
                   </dl>
 
-                  <p className="text-sm">“{l.reason}”</p>
+                  <RichText value={l.reason} className="text-sm" />
                   {pending && r.overlapping.length > 0 && (
                     <p className="flex items-start gap-2 rounded-lg bg-warning-tint px-3 py-2 text-sm text-warning-foreground">
                       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -105,7 +107,7 @@ export function LeavePanel({ rows, canDecide, onError }: { rows: LeaveRow[]; can
                   )}
                   {l.leaveStatus === "rejected" && l.decisionNote && (
                     <p className="text-sm text-muted-foreground">
-                      Rejected by {r.decidedByName}: {l.decisionNote}
+                      Rejected by {r.decidedByName}: {richTextToPlain(l.decisionNote)}
                     </p>
                   )}
                   {l.leaveStatus === "approved" && r.decidedByName && <p className="text-sm text-muted-foreground">Approved by {r.decidedByName}</p>}

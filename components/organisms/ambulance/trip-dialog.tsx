@@ -5,11 +5,13 @@ import { advanceTrip, cancelAmbulanceCall, closeWithoutTransport, CREW_ROLE_LABE
 import { can } from "@/lib/permissions";
 import { useSession } from "@/lib/hooks/use-data";
 import { formatTime } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { ReasonDialog } from "@/components/organisms/reason-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { RichText } from "@/components/ui/rich-text";
 import { CrewCarePanel } from "./crew-care-panel";
 import { HandoverDialog } from "./handover-dialog";
 import { PRIORITY_TONE, statusTone } from "./trip-tone";
@@ -47,7 +49,8 @@ export function TripDialog({ row, onDispatch, onClose }: { row: TripRow | null; 
       <Dialog open={!reasonFor && !handingOver} onOpenChange={(o) => !o && onClose()}>
         <DialogContent className="max-h-[92svh] overflow-y-auto rounded-2xl sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{t.complaint}</DialogTitle>
+            {/* A title is one line, so no formatting */}
+            <DialogTitle>{richTextToPlain(t.complaint)}</DialogTitle>
             <DialogDescription>
               {t.reference} · {t.address}
               {t.landmark && ` (${t.landmark})`} · caller {t.callerName}, {t.callerPhone}
@@ -120,8 +123,13 @@ export function TripDialog({ row, onDispatch, onClose }: { row: TripRow | null; 
             )}
           </section>
           {clinicalCrew && careOpen && <CrewCarePanel tripId={t.id} canGiveMedicines={can(user.role, "prehospital-care", "approve")} />}
-          {t.outcomeReason && <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm">{t.outcomeReason}</p>}
-          {t.handover && <p className="rounded-lg bg-success-tint px-3 py-2 text-sm text-success-foreground">Handed over: {t.handover.summary}</p>}
+          {/* Typed in the ReasonDialog's rich text editor */}
+          {t.outcomeReason && <RichText value={t.outcomeReason} className="rounded-lg bg-muted/60 px-3 py-2 text-sm" />}
+          {t.handover && (
+            <div className="rounded-lg bg-success-tint px-3 py-2 text-sm text-success-foreground">
+              Handed over: <RichText value={t.handover.summary} />
+            </div>
+          )}
 
           {error && (
             <Alert variant="destructive">

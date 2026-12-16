@@ -2,10 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { cancelAppointment, type AppointmentRow } from "@/lib/data";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Cancel a booking. Nothing is deleted: the appointment is kept, marked cancelled, with the reason in the audit log. */
 export function CancelDialog({ row, onClose }: { row: AppointmentRow | null; onClose: () => void }) {
@@ -21,7 +22,8 @@ export function CancelDialog({ row, onClose }: { row: AppointmentRow | null; onC
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!row) return;
-    if (reason.trim().length < 5) {
+    // Count only the words people can see, not formatting tags
+    if (richTextLength(reason) < 5) {
       setError("Say why it is cancelled (at least 5 characters)");
       return;
     }
@@ -44,7 +46,7 @@ export function CancelDialog({ row, onClose }: { row: AppointmentRow | null; onC
             </DialogDescription>
           </DialogHeader>
           <FormField id="cancel-reason" label="Reason" error={error}>
-            <Textarea id="cancel-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: patient phoned, travelling" aria-invalid={!!error || undefined} />
+            <RichTextEditor id="cancel-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: patient phoned, travelling" aria-invalid={!!error || undefined} />
           </FormField>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>

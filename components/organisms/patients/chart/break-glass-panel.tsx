@@ -7,7 +7,7 @@ import { breakGlass, breakGlassSchema } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /**
  * Shown when a patient is not registered at the user's facility.
@@ -56,11 +56,11 @@ export function BreakGlassPanel({ patientId, allowed }: { patientId: string; all
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="break-glass-reason">Why do you need this record now?</Label>
-            <Textarea
+            <RichTextEditor
               id="break-glass-reason"
               value={reason}
-              onChange={(e) => {
-                setReason(e.target.value);
+              onValueChange={(v) => {
+                setReason(v);
                 setError(undefined);
               }}
               placeholder="For example: brought in unconscious to A&E, need allergy and medication history"

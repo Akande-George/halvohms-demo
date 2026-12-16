@@ -27,7 +27,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Common frequencies, offered as suggestions (the box still accepts anything). */
 /** Common gaps between clinic injections, in days. */
@@ -389,11 +389,11 @@ export function PrescriptionForm({
         label="Instructions for the patient"
         optional
       >
-        <Textarea
+        <RichTextEditor
           id="rx-instructions"
           rows={2}
           value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
+          onValueChange={(v) => setInstructions(v)}
           placeholder="e.g. take after food"
         />
       </FormField>

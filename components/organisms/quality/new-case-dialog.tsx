@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { PatientPicker, type PickedPatient } from "../patients/patient-picker";
 
 const KINDS = (Object.keys(QUALITY_KIND_LABEL) as QualityCaseKind[]).map((k) => ({ value: k, label: QUALITY_KIND_LABEL[k] }));
@@ -100,7 +100,7 @@ export function NewCaseDialog({ open, facilityId, onClose }: { open: boolean; fa
             <Input id="qc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: patient fall in the ward bathroom" aria-invalid={!!errors.title || undefined} />
           </FormField>
           <FormField id="qc-description" label="What happened" error={errors.description}>
-            <Textarea id="qc-description" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={!!errors.description || undefined} />
+            <RichTextEditor id="qc-description" rows={4} value={description} onValueChange={(v) => setDescription(v)} aria-invalid={!!errors.description || undefined} />
           </FormField>
           <FormField id="qc-department" label="Where" optional>
             <ChoiceSelect id="qc-department" value={departmentId} onChange={setDepartmentId} placeholder="Choose a department" options={departments.map((d) => ({ value: d.id, label: d.name }))} />

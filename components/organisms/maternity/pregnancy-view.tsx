@@ -6,6 +6,7 @@ import { ArrowLeft, Baby, ClipboardPlus, HeartPulse, SearchX } from "lucide-reac
 import { endPregnancy, getPregnancy, type PregnancyDetail } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
+import { richTextToPlain } from "@/lib/utils/rich-text"; // visit notes join into one table cell as plain text
 import { formatDate } from "@/lib/utils/time";
 import { RiskBadge } from "@/components/atoms/risk-badge";
 import { StatusBadge } from "@/components/atoms/status-badge";
@@ -137,7 +138,7 @@ export function PregnancyView({ pregnancyId }: { pregnancyId: string }) {
             { label: "Height", value: p.history.heightCm ? `${p.history.heightCm} cm` : undefined },
           ]}
         />
-        {p.endReason && <p className="text-sm text-muted-foreground">Closed: {p.endReason}</p>}
+        {p.endReason && <p className="text-sm text-muted-foreground">Closed: {richTextToPlain(p.endReason)}</p>}
       </Card>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_22rem]">
@@ -233,7 +234,7 @@ function VisitsCard({ detail }: { detail: PregnancyDetail }) {
                       {lowHb && " (low)"}
                     </TableCell>
                     <TableCell className="max-w-64 min-w-48 text-sm whitespace-normal text-muted-foreground">
-                      {[v.vaginalBleeding && "Bleeding.", v.reducedFetalMovements && "Reduced movements.", v.oedema && "Oedema.", v.note].filter(Boolean).join(" ") || "–"}
+                      {[v.vaginalBleeding && "Bleeding.", v.reducedFetalMovements && "Reduced movements.", v.oedema && "Oedema.", richTextToPlain(v.note)].filter(Boolean).join(" ") || "–"}
                       <span className="block text-xs">{detail.names[v.seenBy]}</span>
                     </TableCell>
                   </TableRow>

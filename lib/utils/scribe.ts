@@ -8,6 +8,7 @@
  * language model here; the shape of the result would stay the same.
  */
 import type { SoapNote } from "@/lib/types";
+import { isRichText, richTextToPlain, toEditorHtml } from "@/lib/utils/rich-text";
 
 type Part = keyof SoapNote;
 
@@ -35,7 +36,8 @@ function capitalise(s: string): string {
 export function draftSoapFromTranscript(transcript: string): SoapNote {
   const out: Record<Part, string[]> = { subjective: [], objective: [], assessment: [], plan: [] };
   let current: Part = "subjective";
-  for (const sentence of sentences(transcript)) {
+  // The transcript box is a rich text editor: sort the words, not the formatting tags
+  for (const sentence of sentences(richTextToPlain(transcript))) {
     const match = CLUES.find(([, re]) => re.test(sentence));
     if (match) current = match[0];
     out[current].push(capitalise(sentence));
@@ -45,7 +47,11 @@ export function draftSoapFromTranscript(transcript: string): SoapNote {
 
 /** Add the scribe's draft under what the doctor has already typed. */
 export function mergeSoap(current: SoapNote, draft: SoapNote): SoapNote {
-  const join = (a: string, b: string) => (a.trim() && b.trim() ? `${a.trim()}\n${b.trim()}` : a.trim() || b.trim());
+  const join = (a: string, b: string) => {
+    if (!a.trim() || !b.trim()) return a.trim() || b.trim();
+    // A part with bold, lists etc. is HTML, so the draft goes in as a new paragraph
+    return isRichText(a) ? `${a.trim()}${toEditorHtml(b.trim())}` : `${a.trim()}\n${b.trim()}`;
+  };
   return { subjective: join(current.subjective, draft.subjective), objective: join(current.objective, draft.objective), assessment: join(current.assessment, draft.assessment), plan: join(current.plan, draft.plan) };
 }
 

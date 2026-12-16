@@ -10,6 +10,7 @@ import type { Encounter, FacilityScope, ID, Observation, RoundJob, Ward, WardRou
 import { findLabTest, VITAL_SIGNS } from "@/lib/codes/loinc";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import { news2, type News2Result } from "@/lib/utils/news2";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { lagosDate } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -283,7 +284,7 @@ export function getWardRound(wardId: ID): WardRoundView {
       allergies: record.allergies.map((a) => `${a.substance} (${a.reaction}, ${a.severity})`),
       day,
       admittedAt: stay.admittedAt,
-      reason: stay.admissionReason,
+      reason: richTextToPlain(stay.admissionReason), // shown on one line in the round list
       attending: nameOf(encounter.practitionerId),
       diagnoses: see.diagnoses
         ? allConditions

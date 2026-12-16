@@ -1,12 +1,14 @@
 import { BedDouble, ChevronDown, FileClock } from "lucide-react";
 import type { PatientChart } from "@/lib/data";
 import type { Encounter } from "@/lib/types";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDate, formatDateTime } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { RichText } from "@/components/ui/rich-text";
 import { ENCOUNTER_CLASS, ENCOUNTER_STATUS, ORDER_STAGE } from "./status-labels";
 
 const SOAP_PARTS = [
@@ -66,17 +68,17 @@ function VisitCard({ encounter, chart, index }: { encounter: Encounter; chart: P
                     <BedDouble aria-hidden className="size-4" /> {chart.names[stay.wardId]}
                   </p>
                   <p className="mt-1 text-xs text-foreground">
-                    Admitted {formatDateTime(stay.admittedAt)} for {stay.admissionReason.toLowerCase()}
+                    Admitted {formatDateTime(stay.admittedAt)} for {richTextToPlain(stay.admissionReason).toLowerCase()}
                     {stay.dischargedAt ? `. Discharged ${formatDateTime(stay.dischargedAt)} (${stay.dischargeDisposition}).` : ". Still on the ward."}
                   </p>
-                  {stay.dischargeSummary && <p className="mt-2 text-sm text-foreground">{stay.dischargeSummary}</p>}
+                  {stay.dischargeSummary && <RichText value={stay.dischargeSummary} className="mt-2 text-sm text-foreground" />}
                 </div>
               )}
               {encounter.soap &&
                 SOAP_PARTS.map(([key, label]) => (
                   <div key={key}>
                     <p className="text-xs font-medium text-muted-foreground">{label}</p>
-                    <p className="mt-0.5 text-sm text-foreground">{encounter.soap![key] || "–"}</p>
+                    <RichText value={encounter.soap![key] || "–"} className="mt-0.5 text-sm text-foreground" />
                   </div>
                 ))}
               {orders.length > 0 && (

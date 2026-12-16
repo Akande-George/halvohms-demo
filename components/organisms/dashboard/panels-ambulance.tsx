@@ -4,6 +4,7 @@
 import type { FacilityScope } from "@/lib/types";
 import { getDispatchBoard, getMortuaryBoard, TRIP_STATUS_LABEL } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { PRIORITY_TONE } from "../ambulance/trip-tone";
 import { ListPanel } from "./list-panel";
@@ -15,7 +16,7 @@ export function AmbulancePanel({ scope }: { scope: FacilityScope }) {
   const rows = data?.slice(0, LIMIT).map((r) => ({
     id: r.trip.id,
     time: `${r.minutesSinceCall} min`,
-    primary: <span className="font-medium">{r.trip.complaint}</span>,
+    primary: <span className="font-medium">{richTextToPlain(r.trip.complaint)}</span>, // one-line row: no formatting
     secondary: `${r.trip.reference} · ${r.trip.address}${r.ambulance ? ` · ${r.ambulance.callSign}` : ""}`,
     aside: <StatusBadge tone={PRIORITY_TONE[r.trip.priority]}>{TRIP_STATUS_LABEL[r.trip.tripStatus]}</StatusBadge>,
   }));

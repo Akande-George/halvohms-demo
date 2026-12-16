@@ -5,6 +5,7 @@ import { BadgeAlert, CalendarOff, Clock, LogIn, LogOut } from "lucide-react";
 import { cancelLeave, clockIn, clockOut, getMyHr } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { formatDate, formatTime } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
@@ -108,11 +109,11 @@ export function MyLeave() {
                         {LEAVE_TYPE[r.leave.leaveType]} leave, {r.days} working day{r.days === 1 ? "" : "s"}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {formatDate(r.leave.startDate)} to {formatDate(r.leave.endDate)} · {r.leave.reason}
+                        {formatDate(r.leave.startDate)} to {formatDate(r.leave.endDate)} · {richTextToPlain(r.leave.reason)}
                       </p>
                       {r.leave.leaveStatus === "rejected" && r.leave.decisionNote && (
                         <p className="mt-1 text-xs">
-                          {r.decidedByName}: {r.leave.decisionNote}
+                          {r.decidedByName}: {richTextToPlain(r.leave.decisionNote)}
                         </p>
                       )}
                     </div>

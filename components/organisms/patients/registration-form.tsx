@@ -7,6 +7,7 @@ import { ShieldCheck } from "lucide-react";
 import { findDuplicatePatients, registerPatient, registerPatientSchema, registrationFacilities, type RegisterPatientInput } from "@/lib/data";
 import { NIGERIAN_STATES } from "@/lib/codes/nigeria";
 import { useData, useSession } from "@/lib/hooks/use-data";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { CheckRow } from "@/components/molecules/check-row";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
@@ -98,7 +99,8 @@ export function RegistrationForm() {
       for (const [key, messages] of Object.entries(result.error.flatten().fieldErrors)) next[key as keyof FormState] = (messages as string[])[0];
     }
     if (!facilityId) next.facility = "Choose the facility the patient is registering at";
-    if (duplicates.length > 0 && reason.trim().length < 10) next.duplicate = "Give a reason (at least 10 characters), or open the existing record instead";
+    // The reason box is a rich text editor: count only the words people can see
+    if (duplicates.length > 0 && richTextLength(reason) < 10) next.duplicate = "Give a reason (at least 10 characters), or open the existing record instead";
     setErrors(next);
     if (Object.keys(next).length > 0) {
       // Take the user to the first problem, in the order the fields appear
@@ -113,7 +115,7 @@ export function RegistrationForm() {
       description: "A group ID and an MRN are created. Check the name, date of birth and phone: records are never deleted, only merged.",
       confirmLabel: "Register",
       kind: "permanent",
-      details: <SummaryList rows={[["Name", [form.given, form.middle, form.family].filter(Boolean).join(" ")], ["Sex", form.gender], ["Date of birth", form.birthDate], ["Phone", form.phone], ["Possible duplicate", duplicates.length ? `Yes: ${reason.trim()}` : ""]]} />,
+      details: <SummaryList rows={[["Name", [form.given, form.middle, form.family].filter(Boolean).join(" ")], ["Sex", form.gender], ["Date of birth", form.birthDate], ["Phone", form.phone], ["Possible duplicate", duplicates.length ? `Yes: ${richTextToPlain(reason)}` : ""]]} />,
     });
     if (!ok) return;
     try {

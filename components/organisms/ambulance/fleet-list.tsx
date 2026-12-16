@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/atoms/status-badge";
 import { ReasonDialog } from "@/components/organisms/reason-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 
 const STATUS = { available: { label: "Available", tone: "ok" }, "on-call": { label: "On a call", tone: "info" }, "out-of-service": { label: "Off the road", tone: "warn" } } as const;
 
@@ -26,7 +27,7 @@ export function FleetList({ fleet, canManage }: { fleet: FleetRow[]; canManage: 
                 {a.type === "ALS" ? "Advanced life support" : "Basic life support"} · {a.plateNumber} · {facilityName}
               </p>
               {tripReference && <p className="text-xs text-muted-foreground">On {tripReference}</p>}
-              {a.outOfServiceReason && <p className="text-xs text-warning-foreground">{a.outOfServiceReason}</p>}
+              {a.outOfServiceReason && <RichText value={a.outOfServiceReason} className="text-xs text-warning-foreground" />}
               {canManage && a.ambulanceStatus !== "on-call" && (
                 <div className="flex justify-end pt-1">
                   {a.ambulanceStatus === "available" ? (

@@ -5,6 +5,8 @@
  */
 import { z } from "zod";
 import { RESOURCES } from "@/lib/permissions";
+import { richText } from "./rich-text-schema";
+import { oneLineUnlessRich, richTextLength } from "@/lib/utils/rich-text";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the format YYYY-MM-DD");
 const isoDateTime = z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Not a valid date and time");
@@ -61,7 +63,7 @@ export const registerPatientSchema = z.object({
   consentSmsReminders: z.boolean().default(false),
   consentMethod: z.enum(["written", "verbal", "digital"]).default("written"),
   /** Set when the user saw the duplicate warning and chose to register anyway */
-  duplicateOverrideReason: z.string().trim().max(300).optional(),
+  duplicateOverrideReason: richText({ max: 300 }).optional(),
 });
 export type RegisterPatientInput = z.input<typeof registerPatientSchema>;
 
@@ -79,11 +81,12 @@ export const vitalsSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), "Enter at least one vital sign");
 export type VitalsInput = z.input<typeof vitalsSchema>;
 
+// Each SOAP part comes from the rich text editor: only visible characters count
 export const soapSchema = z.object({
-  subjective: z.string().trim().max(4000),
-  objective: z.string().trim().max(4000),
-  assessment: z.string().trim().max(4000),
-  plan: z.string().trim().max(4000),
+  subjective: richText({ max: 4000 }),
+  objective: richText({ max: 4000 }),
+  assessment: richText({ max: 4000 }),
+  plan: richText({ max: 4000 }),
 });
 
 export const prescriptionSchema = z.object({
@@ -92,7 +95,7 @@ export const prescriptionSchema = z.object({
   frequency: requiredText("Frequency", 60),
   durationDays: z.number().int().min(1).max(365),
   quantity: z.number().int().min(1).max(10_000),
-  instructions: z.string().trim().max(300).optional(),
+  instructions: richText({ max: 300 }).optional(),
   overrides: z.array(z.object({ warning: z.string(), reason: requiredText("Override reason", 300) })).optional(),
   /** Injections given at the clinic on a schedule: how many, how often, from when */
   injectionCourse: z
@@ -146,7 +149,7 @@ export const invoiceItemSchema = z.object({
 });
 
 export const voidReasonSchema = z.object({
-  reason: z.string().trim().min(5, "Give the reason for voiding this bill").max(300),
+  reason: richText({ min: 5, minMessage: "Give the reason for voiding this bill", max: 300 }),
 });
 export type PaymentInput = z.input<typeof paymentSchema>;
 
@@ -158,13 +161,18 @@ export type PaymentInput = z.input<typeof paymentSchema>;
  * one can start a fake line that looks like it came from the other side.
  */
 const oneLine = (text: string) => text.replace(/[\r\n\u2028\u2029]+/g, " ").replace(/\s{2,}/g, " ").trim();
+/**
+ * Same idea for pre-authorisation messages typed in the rich text editor: formatted
+ * text keeps its tags, but any line breaks between tags are removed so it stays one line.
+ */
+const threadLine = (text: string) => oneLineUnlessRich(text).replace(/[\r\n\u2028\u2029]+/g, " ");
 
 /** Hospital asks the HMO to approve services before giving them. */
 export const preAuthRequestSchema = z.object({
   patientId: z.string().min(1, "Choose the patient"),
   priceItemIds: z.array(z.string()).min(1, "Add at least one service"),
   diagnosisCodes: z.array(z.string()).min(1, "Add the diagnosis the HMO should see"),
-  note: z.string().max(500).transform(oneLine).optional(),
+  note: richText({ max: 500 }).transform(threadLine).optional(),
 });
 export type PreAuthRequestInput = z.input<typeof preAuthRequestSchema>;
 
@@ -172,22 +180,22 @@ export type PreAuthRequestInput = z.input<typeof preAuthRequestSchema>;
 export const preAuthDecisionSchema = z
   .object({
     decision: z.enum(["approved", "queried", "denied"], { message: "Choose a decision" }),
-    note: z.string().max(500).transform(oneLine).optional(),
+    note: richText({ max: 500 }).transform(threadLine).optional(),
   })
-  .refine((d) => d.decision === "approved" || (d.note ?? "").length >= 5, { path: ["note"], message: "Say what the hospital needs to do or why it is denied" });
+  .refine((d) => d.decision === "approved" || richTextLength(d.note) >= 5, { path: ["note"], message: "Say what the hospital needs to do or why it is denied" });
 
 export const replySchema = z.object({
-  reply: z.string().max(500).transform(oneLine).pipe(z.string().min(5, "Write your answer to the HMO's question")),
+  reply: richText({ min: 5, minMessage: "Write your answer to the HMO's question", max: 500 }).transform(threadLine),
 });
 
 /** HMO review of a claim. A part approval needs the amount (typed in naira). */
 export const claimReviewSchema = z
   .object({
     outcome: z.enum(["approved", "partly-approved", "queried", "rejected"], { message: "Choose a decision" }),
-    note: z.string().trim().max(500).optional(),
+    note: richText({ max: 500 }).optional(),
     approvedNaira: z.coerce.number().optional(),
   })
-  .refine((r) => r.outcome === "approved" || (r.note ?? "").length >= 5, { path: ["note"], message: "Explain the decision so the hospital can respond" })
+  .refine((r) => r.outcome === "approved" || richTextLength(r.note) >= 5, { path: ["note"], message: "Explain the decision so the hospital can respond" })
   .refine((r) => r.outcome !== "partly-approved" || (r.approvedNaira ?? 0) > 0, { path: ["approvedNaira"], message: "Enter the amount you approve" });
 export type ClaimReviewInput = z.input<typeof claimReviewSchema>;
 
@@ -209,7 +217,7 @@ const uniqueLines = <T extends { itemId: string }>(lines: T[]) => new Set(lines.
 export const requisitionSchema = z.object({
   departmentId: z.string().min(1, "Choose the department"),
   lines: z.array(stockLine).min(1, "Add at least one item").refine(uniqueLines, "Each item can only appear once"),
-  note: z.string().trim().max(300).optional(),
+  note: richText({ max: 300 }).optional(),
 });
 export type RequisitionInput = z.input<typeof requisitionSchema>;
 
@@ -236,18 +244,19 @@ export type DeliveryLineInput = z.input<typeof deliveryLineSchema>;
 export const transferRequestSchema = z.object({
   fromFacilityId: z.string().min(1, "Choose the facility to send it"),
   lines: z.array(stockLine).min(1, "Add at least one item").refine(uniqueLines, "Each item can only appear once"),
-  note: z.string().trim().max(300).optional(),
+  note: richText({ max: 300 }).optional(),
 });
 export type TransferRequestInput = z.input<typeof transferRequestSchema>;
 
 /** Rejections, cancellations and stock corrections always say why. */
 export const stockReasonSchema = z.object({
-  reason: z.string().trim().min(5, "Give a reason (at least 5 characters)").max(300),
+  // Typed in the shared ReasonDialog's rich text editor: only visible characters count
+  reason: richText({ min: 5, minMessage: "Give a reason (at least 5 characters)", max: 300 }),
 });
 
 export const stockCountSchema = z.object({
   quantity: z.coerce.number().int("Whole numbers only").min(0, "Cannot be negative").max(1_000_000),
-  reason: z.string().trim().min(5, "Say why the count changed").max(300),
+  reason: richText({ min: 5, minMessage: "Say why the count changed", max: 300 }),
 });
 
 export const createFacilitySchema = z.object({
@@ -292,15 +301,15 @@ export const leaveRequestSchema = z
     leaveType: z.enum(["annual", "sick", "maternity", "study", "compassionate"]),
     startDate: isoDate,
     endDate: isoDate,
-    reason: requiredText("Reason", 300),
+    reason: richText({ min: 1, minMessage: "Reason is required", max: 300 }),
   })
   .refine((v) => v.endDate >= v.startDate, { message: "End date must be on or after the start date", path: ["endDate"] });
 export type LeaveRequestInput = z.input<typeof leaveRequestSchema>;
 
 /** Rejecting leave always says why; approving needs nothing. */
 export const leaveDecisionSchema = z
-  .object({ approve: z.boolean(), note: z.string().trim().max(300).optional() })
-  .refine((v) => v.approve || (v.note ?? "").length >= 5, { message: "Say why the leave is rejected (at least 5 characters)", path: ["note"] });
+  .object({ approve: z.boolean(), note: richText({ max: 300 }).optional() })
+  .refine((v) => v.approve || richTextLength(v.note) >= 5, { message: "Say why the leave is rejected (at least 5 characters)", path: ["note"] });
 export type LeaveDecisionInput = z.input<typeof leaveDecisionSchema>;
 
 /** HR edits a staff record. */
@@ -326,21 +335,21 @@ export type LicenceRenewalInput = z.input<typeof licenceRenewalSchema>;
 /** Suspend, mark as exited, or bring back a staff member. Always with a reason. */
 export const employmentStatusSchema = z.object({
   status: z.enum(["active", "suspended", "exited"]),
-  reason: z.string().trim().min(5, "Give a reason (at least 5 characters)").max(300),
+  reason: richText({ min: 5, minMessage: "Give a reason (at least 5 characters)", max: 300 }),
 });
 export type EmploymentStatusInput = z.input<typeof employmentStatusSchema>;
 
 /** HR corrects one day's attendance, e.g. a forgotten clock-in. */
 export const attendanceCorrectionSchema = z.object({
   status: z.enum(["present", "late", "absent"]),
-  note: z.string().trim().min(5, "Say why the record is corrected (at least 5 characters)").max(300),
+  note: richText({ min: 5, minMessage: "Say why the record is corrected (at least 5 characters)", max: 300 }),
 });
 export type AttendanceCorrectionInput = z.input<typeof attendanceCorrectionSchema>;
 
 /** Lab result entry. The data layer also checks the value against the test (number or one of its options). */
 export const labResultSchema = z.object({
   value: z.string().trim().min(1, "Enter the result"),
-  comment: z.string().trim().max(500, "Keep the comment under 500 characters").optional(),
+  comment: richText({ max: 500, maxMessage: "Keep the comment under 500 characters" }).optional(),
 });
 export type LabResultInput = z.input<typeof labResultSchema>;
 
@@ -351,7 +360,7 @@ export const sampleRejectionSchema = z.object({
 /** Critical values: the call to the clinician must be recorded before sign-off. */
 export const criticalCallSchema = z.object({
   calledTo: z.string().trim().min(3, "Who did you speak to?"),
-  note: z.string().trim().min(5, "Say what was agreed, e.g. value read back and confirmed"),
+  note: richText({ min: 5, minMessage: "Say what was agreed, e.g. value read back and confirmed" }),
 });
 export type CriticalCallInput = z.input<typeof criticalCallSchema>;
 
@@ -363,23 +372,24 @@ export const dispenseSchema = z.object({
 
 /** A pharmacist's question to the prescriber, or the prescriber's answer. */
 export const pharmacyQuerySchema = z.object({
-  text: z.string().trim().min(5, "Write at least a short sentence").max(500),
+  text: richText({ min: 5, minMessage: "Write at least a short sentence", max: 500 }),
 });
 
 /** Admission: who, where and why. */
 export const admissionSchema = z.object({
   patientId: z.string().min(1, "Choose the patient"),
   bedId: z.string().min(1, "Choose a bed"),
-  reason: z.string().trim().min(3, "Give the reason for admission").max(300),
+  // Rich text: lengths count only the words people can see, not the formatting tags
+  reason: richText({ min: 3, minMessage: "Give the reason for admission", max: 300 }),
 });
 
 export const nursingNoteSchema = z.object({
   shift: z.enum(["morning", "afternoon", "night"], { message: "Choose the shift" }),
-  text: z.string().trim().min(5, "Write the note").max(2000),
+  text: richText({ min: 5, minMessage: "Write the note", max: 2000 }),
 });
 
 export const dischargeSchema = z.object({
-  summary: z.string().trim().min(20, "Write the discharge summary: diagnosis, treatment and follow-up"),
+  summary: richText({ min: 20, minMessage: "Write the discharge summary: diagnosis, treatment and follow-up" }),
   disposition: z.enum(["home", "referred", "against-advice", "died"]),
 });
 
@@ -391,7 +401,7 @@ export const scheduleSchema = z.object({
 });
 
 export const breakGlassSchema = z.object({
-  reason: z.string().trim().min(10, "Give a clear reason (at least 10 characters)").max(500),
+  reason: richText({ min: 10, minMessage: "Give a clear reason (at least 10 characters)", max: 500 }),
 });
 
 /** Used by role management screens to validate custom permission edits later. */
@@ -400,13 +410,10 @@ export const resourceSchema = z.enum(RESOURCES);
 // ─── Roster and on-call (phase 13) ──────────────────────────────────────
 
 /** Optional "save anyway" reason; when given it must say something. */
-const overrideReason = z
-  .string()
-  .trim()
-  .max(300)
+const overrideReason = richText({ max: 300 })
   .optional()
-  .transform((v) => (v ? oneLine(v) : undefined))
-  .refine((v) => !v || v.length >= 5, { message: "Give a reason (at least 5 characters)" });
+  .transform((v) => (v ? oneLineUnlessRich(v) : undefined))
+  .refine((v) => !v || richTextLength(v) >= 5, { message: "Give a reason (at least 5 characters)" });
 
 export const shiftSchema = z.object({
   practitionerId: z.string().min(1, "Choose a staff member"),
@@ -420,14 +427,14 @@ export type ShiftInput = z.input<typeof shiftSchema>;
 export const swapRequestSchema = z.object({
   shiftId: z.string().min(1, "Choose one of your shifts"),
   toPractitionerId: z.string().min(1, "Choose a colleague"),
-  reason: z.string().trim().max(300).transform(oneLine).pipe(z.string().min(5, "Give a reason (at least 5 characters)")),
+  reason: richText({ min: 5, minMessage: "Give a reason (at least 5 characters)", max: 300 }).transform(oneLineUnlessRich),
 });
 export type SwapRequestInput = z.input<typeof swapRequestSchema>;
 
 /** The roster manager's decision. Rejecting always says why. */
 export const swapDecisionSchema = z
-  .object({ approve: z.boolean(), note: z.string().trim().max(300).optional().transform((v) => (v ? oneLine(v) : undefined)) })
-  .refine((v) => v.approve || (v.note ?? "").length >= 5, { message: "Say why the swap is rejected (at least 5 characters)", path: ["note"] });
+  .object({ approve: z.boolean(), note: richText({ max: 300 }).optional().transform((v) => (v ? oneLineUnlessRich(v) : undefined)) })
+  .refine((v) => v.approve || richTextLength(v.note) >= 5, { message: "Say why the swap is rejected (at least 5 characters)", path: ["note"] });
 export type SwapDecisionInput = z.input<typeof swapDecisionSchema>;
 
 export const onCallSchema = z.object({
@@ -445,7 +452,7 @@ export const userAccessSchema = z.object({
   facilityIds: z.array(z.string()).min(1, "Choose at least one facility"),
   accessLevel: z.enum(["staff", "senior", "head"]).default("staff"),
   twoFactorEnabled: z.boolean(),
-  reason: z.string().max(300).transform(oneLine).pipe(z.string().min(5, "Say why access is changing (at least 5 characters)")),
+  reason: richText({ min: 5, minMessage: "Say why access is changing (at least 5 characters)", max: 300 }).transform(oneLineUnlessRich),
 });
 export type UserAccessInput = z.input<typeof userAccessSchema>;
 
@@ -474,8 +481,9 @@ export type NewStaffInput = z.input<typeof newStaffSchema>;
 
 /** A radiology report: what was seen, and what it means. */
 export const imagingReportSchema = z.object({
-  findings: requiredText("Findings", 2000).refine((v) => v.length >= 10, "Describe what you saw (at least 10 characters)"),
-  impression: requiredText("Impression", 500),
+  // Both come from the rich text editor: only visible characters count
+  findings: richText({ min: 1, minMessage: "Findings is required", max: 2000 }).refine((v) => richTextLength(v) >= 10, "Describe what you saw (at least 10 characters)"),
+  impression: richText({ min: 1, minMessage: "Impression is required", max: 500 }),
 });
 export type ImagingReportInput = z.input<typeof imagingReportSchema>;
 
@@ -491,7 +499,8 @@ export const qualityCaseSchema = z
   .object({
     kind: z.enum(["incident", "complaint", "compliment", "suggestion"], { message: "Choose what kind of case this is" }),
     title: requiredText("Title", 120),
-    description: requiredText("What happened", 2000).refine((v) => v.length >= 15, "Describe what happened (at least 15 characters)"),
+    // From the rich text editor: only visible characters count
+    description: richText({ min: 15, minMessage: "Describe what happened (at least 15 characters)", max: 2000 }),
     severity: z.enum(["low", "moderate", "severe"]).optional(),
     source: z.enum(["patient", "relative", "staff", "audit"], { message: "Choose who raised it" }),
     patientId: z.string().optional(),

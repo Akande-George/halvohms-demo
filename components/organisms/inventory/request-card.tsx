@@ -63,7 +63,8 @@ export function RequestCard({
         })}
       </ul>
 
-      {note && <p className="text-sm text-muted-foreground">{note}</p>}
+      {/* A div, not a p: the note can be rich text, which renders block elements */}
+      {note && <div className="text-sm text-muted-foreground">{note}</div>}
       {actions && <div className="mt-auto flex flex-wrap gap-2">{actions}</div>}
     </Card>
   );

@@ -21,6 +21,7 @@ import {
   type ScheduleDose,
   type Vaccine,
 } from "@/lib/codes/vaccines";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { addDays, ageInYears, lagosDate, lagosToIso, nowIso } from "@/lib/utils/time";
 import { assertCan, assertPatientAccess, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -166,7 +167,7 @@ export function recordImmunization(patientId: ID, input: ImmunisationInput): Imm
       if (!input.expirationDate) throw new RuleError("Enter the vial's expiry date.");
       if (input.expirationDate < today) throw new RuleError("This vial has expired. Do not use it.");
     }
-  } else if ((input.reason ?? "").trim().length < 5) {
+  } else if (richTextLength(input.reason) < 5) {
     throw new RuleError("Say why the dose was not given.");
   }
 
@@ -193,7 +194,7 @@ export function recordImmunization(patientId: ID, input: ImmunisationInput): Imm
     user.id,
     "imm",
   );
-  const what = !input.given ? `${row.label} not given: ${input.reason!.trim()}` : fromCard ? `${row.label} copied from the child health card` : `Gave ${row.label}`;
+  const what = !input.given ? `${row.label} not given: ${richTextToPlain(input.reason)}` : fromCard ? `${row.label} copied from the child health card` : `Gave ${row.label}`;
   logAudit({ action: "create", resourceType: "Immunization", resourceId: saved.id, patientId, facilityId, summary: what });
   return saved;
 }

@@ -4,6 +4,7 @@
  */
 import type { DocumentAttachment, DocumentKind, DocumentReference, Facility, ID, Patient, Practitioner } from "@/lib/types";
 import { can } from "@/lib/permissions";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { ageInYears, formatDate, lagosDate } from "@/lib/utils/time";
 import { assertCan, assertPatientAccess, requireFacility } from "./access";
 import { logAudit } from "./audit";
@@ -83,7 +84,7 @@ export function markDocumentInError(id: ID, reason: string): DocumentReference {
   if (!doc) throw new NotFoundError("Document", id);
   const patient = findRecord("patients", doc.patientId);
   if (patient) assertPatientAccess(patient);
-  if (reason.trim().length < 5) throw new RuleError("Say why this document was filed in error.");
+  if (richTextLength(reason) < 5) throw new RuleError("Say why this document was filed in error.");
   const updated = setRecordStatus("documents", id, "entered-in-error", user.id);
   logAudit({ action: "update", resourceType: "DocumentReference", resourceId: id, patientId: doc.patientId, facilityId: doc.facilityId, summary: `Marked "${doc.title}" as filed in error`, reason: reason.trim() });
   return updated;
@@ -131,7 +132,7 @@ export function draftMedicalReport(chart: PatientChart, input: ReportDraftInput)
       `${name} has been under our care since ${formatDate(chart.encounters.at(-1)?.periodStart ?? p.createdAt)}, with ${chart.encounters.length} ${chart.encounters.length === 1 ? "visit" : "visits"} on record.`,
       diagnoses.length ? `Current diagnoses: ${diagnoses.join("; ")}.` : "There are no active diagnoses on record.",
       medicines.length ? `Current treatment: ${medicines.join("; ")}.` : "",
-      lastVisit ? `Most recent visit: ${formatDate(lastVisit.periodStart)}, ${lastVisit.reason.toLowerCase()}.${lastVisit.soap?.plan ? ` Plan: ${lastVisit.soap.plan.split("\n")[0]}` : ""}` : "",
+      lastVisit ? `Most recent visit: ${formatDate(lastVisit.periodStart)}, ${lastVisit.reason.toLowerCase()}.${lastVisit.soap?.plan ? ` Plan: ${richTextToPlain(lastVisit.soap.plan).split("\n")[0]}` : ""}` : "",
       "",
       `${pronoun} ${pronoun === "They" ? "remain" : "remains"} under follow-up. Please contact the hospital if you need more information. This report was released with the patient's consent.`,
     ]
@@ -148,7 +149,8 @@ export function saveMedicalReport(patientId: ID, input: { kind: "medical-report"
   if (!patient) throw new NotFoundError("Patient", patientId);
   assertPatientAccess(patient);
   const facilityId = requireFacility();
-  if (input.body.trim().length < 40) throw new RuleError("The report is too short. Check the draft before saving.");
+  // The letter may be rich text: count only the words people can see
+  if (richTextLength(input.body) < 40) throw new RuleError("The report is too short. Check the draft before saving.");
   const doc = insertRecord("documents", { resourceType: "DocumentReference", patientId, facilityId, title: input.title.trim() || DOCUMENT_KIND_LABEL[input.kind], kind: input.kind, body: input.body.trim() }, user.id, "doc");
   logAudit({ action: "create", resourceType: "DocumentReference", resourceId: doc.id, patientId, facilityId, summary: `Wrote ${DOCUMENT_KIND_LABEL[input.kind].toLowerCase()}` });
   return doc;

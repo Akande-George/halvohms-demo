@@ -9,7 +9,7 @@ import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Ask a colleague (same role, same facility) to take one of your shifts. */
 export function SwapDialog({ mine, onClose }: { mine: MyShift | null; onClose: () => void }) {
@@ -96,7 +96,7 @@ function SwapForm({ mine, onClose }: { mine: MyShift; onClose: () => void }) {
         </div>
       )}
       <FormField id="sw-reason" label="Reason" error={errors.reason}>
-        <Textarea id="sw-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: my son's graduation in Ilorin" aria-invalid={!!errors.reason || undefined} />
+        <RichTextEditor id="sw-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: my son's graduation in Ilorin" aria-invalid={!!errors.reason || undefined} />
       </FormField>
       {errors.form && (
         <p role="alert" className="text-sm text-destructive">

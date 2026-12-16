@@ -7,6 +7,7 @@ import { getStaffProfile } from "@/lib/data";
 import { REGULATOR_NAME } from "@/lib/permissions";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { formatDate, formatTime } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -133,9 +134,9 @@ export function StaffProfileView({ staffId }: { staffId: string }) {
                       {LEAVE_TYPE[r.leave.leaveType]} leave, {r.days} day{r.days === 1 ? "" : "s"}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {formatDate(r.leave.startDate)} to {formatDate(r.leave.endDate)} · {r.leave.reason}
+                      {formatDate(r.leave.startDate)} to {formatDate(r.leave.endDate)} · {richTextToPlain(r.leave.reason)}
                     </p>
-                    {r.leave.decisionNote && <p className="mt-1 text-xs text-muted-foreground">HR: {r.leave.decisionNote}</p>}
+                    {r.leave.decisionNote && <p className="mt-1 text-xs text-muted-foreground">HR: {richTextToPlain(r.leave.decisionNote)}</p>}
                   </div>
                   <StatusBadge tone={LEAVE_STATUS[r.leave.leaveStatus].tone}>{LEAVE_STATUS[r.leave.leaveStatus].label}</StatusBadge>
                 </li>

@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 import { allDrugs, allSupplyItems, findDrug, findInventoryItem } from "./catalogue";
 import { daysUntil, lagosDate, nowIso } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { NotFoundError, RuleError } from "./errors";
@@ -206,7 +207,7 @@ export function adjustStock(batchId: ID, input: { quantity: number | string; rea
   assertFacilityAccess(user, batch.facilityId, "That batch");
   if (quantity === batch.quantity) throw new RuleError("The count is the same as the system. Nothing to change.");
   const updated = updateRecord("stockBatches", batchId, { quantity }, user.id);
-  insertRecord("stockMovements", { facilityId: batch.facilityId, itemType: batch.itemType, itemId: batch.itemId, batchId, movementType: "adjust", quantity: quantity - batch.quantity, reference: reason, at: nowIso() }, user.id, "mov");
+  insertRecord("stockMovements", { facilityId: batch.facilityId, itemType: batch.itemType, itemId: batch.itemId, batchId, movementType: "adjust", quantity: quantity - batch.quantity, reference: richTextToPlain(reason), at: nowIso() }, user.id, "mov");
   logAudit({ action: "update", resourceType: "StockBatch", resourceId: batchId, facilityId: batch.facilityId, reason, summary: `Stock count for batch ${batch.batchNumber}: ${batch.quantity} → ${quantity}` });
   return updated;
 }

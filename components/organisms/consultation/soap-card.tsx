@@ -9,7 +9,8 @@ import { mergeSoap } from "@/lib/utils/scribe";
 import { FormField } from "@/components/molecules/form-field";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { FormPicker, FormSuggestions, ScribePanel } from "./note-tools";
 
 const PARTS: { key: keyof SoapNote; label: string; hint: string }[] = [
@@ -56,7 +57,7 @@ export function SoapCard({ consultation }: { consultation: Consultation }) {
           {PARTS.map((p) => (
             <div key={p.key}>
               <dt className="text-xs font-medium text-muted-foreground">{p.label}</dt>
-              <dd className="mt-1 text-sm whitespace-pre-line">{encounter.soap?.[p.key] || "Not recorded"}</dd>
+              <dd className="mt-1 text-sm">{encounter.soap?.[p.key] ? <RichText value={encounter.soap[p.key]} /> : "Not recorded"}</dd>
             </div>
           ))}
         </dl>
@@ -75,7 +76,7 @@ export function SoapCard({ consultation }: { consultation: Consultation }) {
         <div className="grid gap-4 md:grid-cols-2">
           {PARTS.map((p) => (
             <FormField key={p.key} id={`soap-${p.key}`} label={p.label} hint={p.hint}>
-              <Textarea id={`soap-${p.key}`} rows={4} value={note[p.key]} onChange={(e) => setNote((n) => ({ ...n, [p.key]: e.target.value }))} />
+              <RichTextEditor id={`soap-${p.key}`} rows={4} value={note[p.key]} onValueChange={(v) => setNote((n) => ({ ...n, [p.key]: v }))} />
             </FormField>
           ))}
         </div>

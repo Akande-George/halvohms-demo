@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Change one person's role, facilities and two-factor sign-in. A reason is always asked for. */
 export function AccessDialog({ row, desk, onClose, onSaved }: { row: UserRow | null; desk: UserDesk; onClose: () => void; onSaved: (name: string) => void }) {
@@ -104,7 +104,7 @@ function AccessForm({ row, desk, onClose, onSaved }: { row: UserRow; desk: UserD
       </div>
 
       <FormField id="ac-reason" label="Reason for the change" error={errors.reason}>
-        <Textarea id="ac-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: moved to the new clinic from January" aria-invalid={!!errors.reason || undefined} />
+        <RichTextEditor id="ac-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: moved to the new clinic from January" aria-invalid={!!errors.reason || undefined} />
       </FormField>
       {errors.form && (
         <p role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-sm text-destructive-foreground">

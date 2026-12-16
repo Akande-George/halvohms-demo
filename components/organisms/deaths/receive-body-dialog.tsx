@@ -8,7 +8,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Receive a body: choose a cold room space and list the property that came with it. */
 export function ReceiveBodyDialog({ row, onClose }: { row: AwaitingRow | null; onClose: () => void }) {
@@ -53,7 +53,7 @@ export function ReceiveBodyDialog({ row, onClose }: { row: AwaitingRow | null; o
             <ChoiceSelect id="mrt-space" value={space} onChange={setSpace} invalid={!!errors.space} placeholder="Choose a free space" options={spaces.map((s) => ({ value: s, label: `Space ${s}` }))} />
           </FormField>
           <FormField id="mrt-property" label="Property received" error={errors.property} hint="Valuables, clothing and phones. Write None if there is nothing.">
-            <Textarea id="mrt-property" rows={2} value={property} onChange={(e) => setProperty(e.target.value)} aria-invalid={!!errors.property || undefined} />
+            <RichTextEditor id="mrt-property" rows={2} value={property} onValueChange={(v) => setProperty(v)} aria-invalid={!!errors.property || undefined} />
           </FormField>
           {errors.form && (
             <Alert variant="destructive">

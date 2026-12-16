@@ -4,9 +4,11 @@ import { useState } from "react";
 import { ArrowRight, Plus, Truck } from "lucide-react";
 import { dispatchTransfer, receiveTransfer, rejectTransfer, type InventoryDesk, type TransferRow } from "@/lib/data";
 import { formatDate, formatDateTime } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { ReasonDialog } from "../reason-dialog";
 import { RequestCard } from "./request-card";
 import { TRANSFER_STATUS } from "./status-labels";
@@ -73,12 +75,12 @@ export function TransfersPanel({ rows, can, scope, onError }: { rows: TransferRo
                   highlight={dispatch || toReceive(r)}
                   note={
                     status === "rejected"
-                      ? `Rejected: ${t.rejectReason ?? ""}`
+                      ? `Rejected: ${richTextToPlain(t.rejectReason)}`
                       : status === "in-transit" && t.dispatchedBatches
                         ? `Sent ${formatDateTime(t.dispatchedAt)}: ${t.dispatchedBatches.map((b) => `batch ${b.batchNumber}${b.expiryDate ? ` (exp. ${formatDate(b.expiryDate)})` : ""}`).join(", ")}`
                         : status === "received"
                           ? `Received ${formatDateTime(t.receivedAt ?? t.updatedAt)}`
-                          : t.note && `“${t.note}”`
+                          : t.note && <RichText value={t.note} />
                   }
                   actions={
                     <>

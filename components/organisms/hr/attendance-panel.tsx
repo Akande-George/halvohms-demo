@@ -6,6 +6,7 @@ import { getAttendanceBoard, type AttendanceRow, type DayStatus } from "@/lib/da
 import type { FacilityScope } from "@/lib/types";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { formatTime, lagosDate } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { cn } from "@/lib/utils/cn";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -111,8 +112,8 @@ export function AttendancePanel({ scope, canCorrect }: { scope: FacilityScope; c
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">{r.record?.clockIn ? formatTime(r.record.clockIn) : "–"}</TableCell>
                   <TableCell className="text-right font-mono tabular-nums">{r.record?.clockOut ? formatTime(r.record.clockOut) : "–"}</TableCell>
-                  <TableCell className="hidden max-w-56 truncate text-sm text-muted-foreground lg:table-cell" title={r.record?.correctionNote}>
-                    {r.record?.correctionNote ? `Corrected: ${r.record.correctionNote}` : ""}
+                  <TableCell className="hidden max-w-56 truncate text-sm text-muted-foreground lg:table-cell" title={richTextToPlain(r.record?.correctionNote) || undefined}>
+                    {r.record?.correctionNote ? `Corrected: ${richTextToPlain(r.record.correctionNote)}` : ""}
                   </TableCell>
                   {canCorrect && (
                     <TableCell className="pr-5 text-right">

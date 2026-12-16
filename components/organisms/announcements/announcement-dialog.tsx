@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Write a new notice. The "who should see this" list only has the audiences you may write to. */
 export function AnnouncementDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -63,7 +63,7 @@ export function AnnouncementDialog({ open, onClose }: { open: boolean; onClose: 
             <Input id="an-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title || undefined} />
           </FormField>
           <FormField id="an-text" label="Message" error={errors.text}>
-            <Textarea id="an-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} aria-invalid={!!errors.text || undefined} />
+            <RichTextEditor id="an-text" rows={4} value={text} onValueChange={(v) => setText(v)} aria-invalid={!!errors.text || undefined} />
           </FormField>
           <FormField id="an-audience" label="Who should see this" error={errors.audience}>
             <ChoiceSelect id="an-audience" value={chosen} onChange={setTarget} invalid={!!errors.audience} options={targets.map((t, i) => ({ value: String(i), label: t.label }))} />

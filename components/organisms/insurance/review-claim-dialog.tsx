@@ -8,7 +8,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const OUTCOMES = [
   { value: "approved", label: "Approve in full", description: "Pay everything claimed" },
@@ -76,7 +76,7 @@ function ReviewForm({ view, onClose }: { view: ClaimView; onClose: () => void })
         </FormField>
       )}
       <FormField id="claim-review-note" label={outcome === "approved" ? "Note" : "Reason for the hospital"} optional={outcome === "approved"} error={errors.note ?? errors.form}>
-        <Textarea id="claim-review-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} aria-invalid={!!errors.note || undefined} />
+        <RichTextEditor id="claim-review-note" rows={3} value={note} onValueChange={(v) => setNote(v)} aria-invalid={!!errors.note || undefined} />
       </FormField>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

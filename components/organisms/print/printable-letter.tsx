@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/utils/time";
 import { ErrorState } from "@/components/molecules/error-state";
 import { Brand } from "@/components/molecules/brand";
 import { Button } from "@/components/ui/button";
+import { RichText } from "@/components/ui/rich-text";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** A letter on the facility's letterhead, laid out for A4. The buttons do not print. */
@@ -90,7 +91,7 @@ export function PrintableLetter({ id }: { id: string }) {
         </div>
         <h2 className="mt-6 text-base font-semibold">{doc.title}</h2>
         {doc.title !== DOCUMENT_KIND_LABEL[doc.kind] && <p className="text-xs text-muted-foreground">{DOCUMENT_KIND_LABEL[doc.kind]}</p>}
-        <div className="mt-4 text-sm leading-relaxed whitespace-pre-line">{doc.body}</div>
+        <RichText value={doc.body} className="mt-4 text-sm leading-relaxed" />
         {author && (
           <footer className="mt-12 text-sm">
             <div className="mb-1 h-10 w-56 border-b border-foreground/40" aria-hidden />

@@ -7,6 +7,7 @@
  */
 import type { Appointment, AppointmentStatus, Encounter, EncounterClass, FacilityScope, ID, Patient, RequestPriority, Schedule, ServiceRequest } from "@/lib/types";
 import { addMinutesIso, lagosDate, nowIso } from "@/lib/utils/time";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { allowedFacilityIds, assertCan, assertFacilityAccess, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { openEncounter } from "./encounters";
@@ -197,7 +198,10 @@ export function referToDepartment(
   if (from.encounterStatus === "finished" || from.encounterStatus === "cancelled") throw new RuleError("This visit is already closed.");
   assertDepartmentAt(departmentId, from.facilityId);
   if (departmentId === from.departmentId) throw new RuleError("Choose a different department to refer to.");
-  if (reason.trim().length < 5) throw new RuleError("Give the reason for referral.");
+  // The reason may be rich text: count only the words people can see
+  if (richTextLength(reason) < 5) throw new RuleError("Give the reason for referral.");
+  // Queue lists and audit messages show one line of plain text
+  const plainReason = richTextToPlain(reason).replace(/\s+/g, " ").trim();
   const fromName = findRecord("departments", from.departmentId)?.name ?? "another department";
   const toName = findRecord("departments", departmentId)!.name;
 
@@ -231,7 +235,7 @@ export function referToDepartment(
   const start = nowIso();
   const booked = insertRecord(
     "appointments",
-    { resourceType: "Appointment", facilityId: from.facilityId, patientId: patient.id, departmentId, start, end: addMinutesIso(start, 15), appointmentStatus: "arrived", reason: `Referred from ${fromName}: ${reason.trim()}` },
+    { resourceType: "Appointment", facilityId: from.facilityId, patientId: patient.id, departmentId, start, end: addMinutesIso(start, 15), appointmentStatus: "arrived", reason: `Referred from ${fromName}: ${plainReason}` },
     user.id,
     "appt",
   );
@@ -241,7 +245,7 @@ export function referToDepartment(
   );
   const appointment = updateRecord("appointments", booked.id, { appointmentStatus: "checked-in", queueNumber: nextQueueNumber(from.facilityId), encounterId: encounter.id }, user.id);
   updateRecord("serviceRequests", request.id, { targetEncounterId: encounter.id }, user.id);
-  logAudit({ action: "create", resourceType: "ServiceRequest", resourceId: request.id, patientId: patient.id, facilityId: from.facilityId, summary: `Referred to ${toName}: ${reason.trim()}` });
+  logAudit({ action: "create", resourceType: "ServiceRequest", resourceId: request.id, patientId: patient.id, facilityId: from.facilityId, summary: `Referred to ${toName}: ${plainReason}` });
   return { request, appointment, encounter };
 }
 

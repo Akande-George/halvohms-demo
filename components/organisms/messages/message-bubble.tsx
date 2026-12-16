@@ -6,6 +6,7 @@ import { dayLabel, formatDateTime, formatTime, lagosDate } from "@/lib/utils/tim
 import { cn } from "@/lib/utils/cn";
 import { useConfirm } from "@/components/molecules/confirm-provider";
 import { Button } from "@/components/ui/button";
+import { RichText } from "@/components/ui/rich-text";
 import { HandoverCard } from "./handover-card";
 import { SwapCard } from "./swap-card";
 import { SenderAvatar } from "./sender-avatar";
@@ -14,7 +15,8 @@ import { senderColour } from "./sender-colour";
 /** What is inside the bubble. */
 function Body({ message }: { message: MessageView }) {
   if (message.handover) return <HandoverCard handover={message.handover} />;
-  return <p className="whitespace-pre-wrap">{message.text}</p>;
+  // A message may carry bold, italic or lists from the editor
+  return <RichText value={message.text} />;
 }
 
 const RUN_MINUTES = 5;

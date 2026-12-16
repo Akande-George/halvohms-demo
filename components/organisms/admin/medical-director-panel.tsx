@@ -11,7 +11,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Appoint a new Medical Director. The current one goes back to being a Medical Officer. */
 function AppointForm({ row, onClose, onSaved }: { row: MedicalDirectorRow; onClose: () => void; onSaved: (message: string) => void }) {
@@ -41,7 +41,7 @@ function AppointForm({ row, onClose, onSaved }: { row: MedicalDirectorRow; onClo
         <ChoiceSelect id="md-person" value={personId} onChange={setPerson} placeholder="Choose a doctor" options={row.candidates.map((c) => ({ value: c.id, label: `${c.name} · ${c.title}` }))} />
       </FormField>
       <FormField id="md-reason" label="Reason">
-        <Textarea id="md-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: appointed by the board of trustees, December 2026" />
+        <RichTextEditor id="md-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: appointed by the board of trustees, December 2026" />
       </FormField>
       {error && (
         <p role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-sm text-destructive-foreground">

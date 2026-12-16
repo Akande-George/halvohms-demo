@@ -10,7 +10,7 @@ import { CodeSearch } from "@/components/molecules/code-search";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { PatientPicker, type PickedPatient } from "../patients/patient-picker";
 
 /** Ask the patient's HMO to approve services before giving them. */
@@ -139,7 +139,7 @@ function RequestForm({ facilityId, onClose }: { facilityId: string; onClose: () 
       )}
 
       <FormField id="pa-note" label="Clinical note for the HMO" optional error={errors.form}>
-        <Textarea id="pa-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why the service is needed now" />
+        <RichTextEditor id="pa-note" rows={3} value={note} onValueChange={(v) => setNote(v)} placeholder="Why the service is needed now" />
       </FormField>
 
       <DialogFooter>

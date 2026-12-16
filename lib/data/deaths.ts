@@ -14,6 +14,7 @@
 import type { CauseOfDeath, DeathRecord, FacilityScope, ID, Patient } from "@/lib/types";
 import { icd10 } from "./diagnosis-codes";
 import { addMinutesIso, formatDateTime, lagosToIso, nowIso } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { assertCan, assertFacilityAccess, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { reverseCharge } from "./billing";
@@ -161,7 +162,7 @@ export function recordDeath(input: DeathInput): DeathRecord {
       encounterId: encounter?.id,
       title: `Medical certificate of cause of death ${record.certificateNumber}`,
       kind: "death-certificate",
-      body: [`Died: ${formatDateTime(diedAt)} (${PLACE_LABEL[record.place].toLowerCase()})`, ...partI, ...partII, `Manner: ${MANNER_LABEL[record.manner]}`, record.coronerCase ? "Reported to the police and coroner." : "", `Certified by ${staffName(user)}`, record.notes ?? ""].filter(Boolean).join("\n"),
+      body: [`Died: ${formatDateTime(diedAt)} (${PLACE_LABEL[record.place].toLowerCase()})`, ...partI, ...partII, `Manner: ${MANNER_LABEL[record.manner]}`, record.coronerCase ? "Reported to the police and coroner." : "", `Certified by ${staffName(user)}`, richTextToPlain(record.notes)].filter(Boolean).join("\n"), // the certificate is plain lines
     },
     user.id,
     "doc",

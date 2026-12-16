@@ -7,7 +7,7 @@ import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { ItemLinesEditor, issuesByField, toLines, type DraftLine } from "./item-lines-editor";
 
 /** A ward or department asks its store for items. */
@@ -52,7 +52,7 @@ function RequisitionForm({ facilityId, onClose }: { facilityId: string; onClose:
       </FormField>
       <ItemLinesEditor id="req-items" lines={lines} onChange={setLines} error={errors.lines} />
       <FormField id="req-note" label="Note for the store" optional>
-        <Textarea id="req-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: for this week's theatre list" />
+        <RichTextEditor id="req-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: for this week's theatre list" />
       </FormField>
       {errors.form && <p className="text-sm font-medium text-destructive-foreground">{errors.form}</p>}
       <DialogFooter>

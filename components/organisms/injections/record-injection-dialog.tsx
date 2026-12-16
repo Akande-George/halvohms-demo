@@ -10,7 +10,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const SITES = Object.entries(SITE_LABEL).map(([value, label]) => ({ value, label }));
 
@@ -57,7 +57,7 @@ export function RecordInjectionDialog({ item, onClose }: { item: InjectionToGive
             <ChoiceSelect id="inj-site" value={site} onChange={setSite} invalid={!!error && !site} placeholder="Choose the site" options={SITES} />
           </FormField>
           <FormField id="inj-note" label="Note" optional>
-            <Textarea id="inj-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: no reaction after 15 minutes" />
+            <RichTextEditor id="inj-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: no reaction after 15 minutes" />
           </FormField>
           {user && <p className="text-sm text-muted-foreground">Given by {[user.name.prefix, user.name.given, user.name.family].filter(Boolean).join(" ")}, now. A ₦1,000 injection fee goes on the bill.</p>}
           {error && (

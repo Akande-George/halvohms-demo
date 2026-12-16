@@ -7,7 +7,7 @@ import { DecisionChoice } from "@/components/molecules/decision-choice";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const OPTIONS = [
   { value: "present", label: "Present", description: "Was at work on time" },
@@ -56,7 +56,7 @@ function CorrectionForm({ row, date, onClose }: { row: AttendanceRow; date: stri
       </DialogHeader>
       <DecisionChoice id="att-status" legend="What happened" value={status} onChange={setStatus} options={OPTIONS} error={errors.status} />
       <FormField id="att-note" label="Reason for the correction" error={errors.note}>
-        <Textarea id="att-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: forgot to clock in, confirmed by the ward manager" aria-invalid={!!errors.note || undefined} />
+        <RichTextEditor id="att-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: forgot to clock in, confirmed by the ward manager" aria-invalid={!!errors.note || undefined} />
       </FormField>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

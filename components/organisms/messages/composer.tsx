@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ClipboardList, Send } from "lucide-react";
 import { canPostHandover, messageSchema, sendMessage } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { HandoverDialog } from "./handover-dialog";
 
-/** The box at the bottom of a thread. Enter sends, Shift+Enter starts a new line. */
+/** The box at the bottom of a thread. Enter sends, Shift+Enter starts a new line. Supports bold, italic and lists. */
 export function Composer({ chatId }: { chatId: string }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -30,30 +30,22 @@ export function Composer({ chatId }: { chatId: string }) {
     }
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    // Enter that confirms an IME word (Chinese, Japanese...) must not send
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      send();
-    }
-  }
-
   return (
     <form onSubmit={send} className="border-t p-3">
       <Label htmlFor="message-text" className="sr-only">
         Message
       </Label>
       <div className="flex items-end gap-2">
-        <Textarea
+        <RichTextEditor
           id="message-text"
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
+          onValueChange={(v) => setText(v)}
+          onEnter={() => send()}
           placeholder="Write a message"
           rows={1}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "message-error" : undefined}
-          className="max-h-32 min-h-10 resize-none"
+          className="max-h-48 overflow-y-auto"
         />
         {canHandover && (
           <Button type="button" variant="outline" onClick={() => setHandoverOpen(true)}>

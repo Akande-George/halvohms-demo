@@ -18,6 +18,7 @@ import {
 import { useData } from "@/lib/hooks/use-data";
 import { formatNairaWhole } from "@/lib/utils/money";
 import { formatDate } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { ListPanel } from "./list-panel";
@@ -75,7 +76,8 @@ export function ClaimsPanel({ scope, status, title }: { scope: FacilityScope; st
         <CodeChip>{c.claimNumber}</CodeChip> <span className="font-medium">{getPatientLabel(c.patientId).name}</span>
       </span>
     ),
-    secondary: c.history.at(-1)?.note ?? `Submitted ${formatDate(c.submittedAt)}`,
+    // One-line preview, so any bold or lists in the note are shown as plain text
+    secondary: c.history.at(-1)?.note ? richTextToPlain(c.history.at(-1)?.note) : `Submitted ${formatDate(c.submittedAt)}`,
     aside: <span className="text-sm font-semibold">{formatNairaWhole(c.totalKobo)}</span>,
   }));
   return <ListPanel title={title} rows={rows} error={error} empty="No claims here" more={(data?.length ?? 0) - LIMIT} />;

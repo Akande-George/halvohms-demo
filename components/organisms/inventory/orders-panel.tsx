@@ -6,6 +6,7 @@ import { cancelPurchaseOrder, sendPurchaseOrder, type InventoryDesk, type OrderR
 import { formatNaira } from "@/lib/utils/money";
 import { formatDateTime } from "@/lib/utils/time";
 import { cn } from "@/lib/utils/cn";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -105,7 +106,7 @@ export function OrdersPanel({ rows, can, scope, onError }: { rows: OrderRow[]; c
                     </tfoot>
                   </table>
 
-                  {status === "cancelled" && po.cancelReason && <p className="text-sm text-muted-foreground">Cancelled: {po.cancelReason}</p>}
+                  {status === "cancelled" && po.cancelReason && <p className="text-sm text-muted-foreground">Cancelled: {richTextToPlain(po.cancelReason)}</p>}
 
                   <div className="mt-auto flex flex-wrap gap-2">
                     {status === "draft" && can.sendOrder && (

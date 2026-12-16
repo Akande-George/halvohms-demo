@@ -11,7 +11,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 export interface OnCallDraft {
   date: string;
@@ -93,7 +93,7 @@ function OnCallForm({ draft, week, onClose }: { draft: OnCallDraft; week: OnCall
             </p>
           ))}
           <FormField id="oc-reason" label="Reason to save it anyway" error={errors.overrideReason}>
-            <Textarea id="oc-reason" rows={2} className="bg-card text-foreground" value={overrideReason} onChange={(e) => setReason(e.target.value)} placeholder="For example: only obstetrician available this weekend" />
+            <RichTextEditor id="oc-reason" rows={2} className="bg-card text-foreground" value={overrideReason} onValueChange={(v) => setReason(v)} placeholder="For example: only obstetrician available this weekend" />
           </FormField>
         </div>
       )}

@@ -9,7 +9,7 @@ import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { PatientPicker, type PickedPatient } from "../patients/patient-picker";
 
 /**
@@ -83,7 +83,7 @@ function AdmitForm({ target, onClose, onAdmitted }: { target: AdmitTarget; onClo
         </FormField>
       )}
       <FormField id="admit-reason" label="Reason for admission" error={errors.reason}>
-        <Textarea id="admit-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: severe malaria, needs IV artesunate" aria-invalid={!!errors.reason || undefined} />
+        <RichTextEditor id="admit-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: severe malaria, needs IV artesunate" aria-invalid={!!errors.reason || undefined} />
       </FormField>
 
       {errors.form && (

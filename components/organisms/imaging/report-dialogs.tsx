@@ -7,7 +7,18 @@ import { FormField } from "@/components/molecules/form-field";
 import { InfoList } from "@/components/molecules/info-list";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { isRichText, toEditorHtml } from "@/lib/utils/rich-text";
+
+/**
+ * One report text from the two boxes. Plain text keeps the old "Findings: …" and
+ * "Impression: …" lines; if either box has bold, lists etc., both are joined as HTML.
+ */
+function joinReport(findings: string, impression: string): string {
+  if (!isRichText(findings) && !isRichText(impression)) return `Findings: ${findings}\nImpression: ${impression}`;
+  return `<p><strong>Findings</strong></p>${toEditorHtml(findings)}<p><strong>Impression</strong></p>${toEditorHtml(impression)}`;
+}
 
 /** Write the report for a study that has been scanned. It goes to "To sign off". */
 export function ReportDialog({ item, onClose }: { item: ImagingWorkItem | null; onClose: () => void }) {
@@ -37,11 +48,11 @@ function ReportForm({ item, onClose }: { item: ImagingWorkItem; onClose: () => v
         description: "The report goes to the radiologist to sign off. Check the findings before saving.",
         confirmLabel: "Save report",
         kind: "permanent",
-        details: <SummaryList rows={[["Study", item.test.name], ["Patient", item.patient.name], ["Impression", parsed.data.impression]]} />,
+        details: <SummaryList rows={[["Study", item.test.name], ["Patient", item.patient.name], ["Impression", <RichText key="impression" value={parsed.data.impression} />]]} />,
       });
     if (!ok) return;
     try {
-      recordImagingReport(item.request.id, `Findings: ${parsed.data.findings}\nImpression: ${parsed.data.impression}`);
+      recordImagingReport(item.request.id, joinReport(parsed.data.findings, parsed.data.impression));
       onClose();
     } catch (e) {
       setErrors({ form: (e as Error).message });
@@ -58,10 +69,10 @@ function ReportForm({ item, onClose }: { item: ImagingWorkItem; onClose: () => v
         </DialogDescription>
       </DialogHeader>
       <FormField id="ir-findings" label="Findings" error={errors.findings}>
-        <Textarea id="ir-findings" rows={5} value={findings} onChange={(e) => setFindings(e.target.value)} placeholder="For example: Lungs clear. Heart size normal. No pleural effusion." aria-invalid={!!errors.findings || undefined} />
+        <RichTextEditor id="ir-findings" rows={5} value={findings} onValueChange={(v) => setFindings(v)} placeholder="For example: Lungs clear. Heart size normal. No pleural effusion." aria-invalid={!!errors.findings || undefined} />
       </FormField>
       <FormField id="ir-impression" label="Impression" hint="The answer for the doctor, in one line" error={errors.impression}>
-        <Textarea id="ir-impression" rows={2} value={impression} onChange={(e) => setImpression(e.target.value)} placeholder="For example: Normal chest X-ray." aria-invalid={!!errors.impression || undefined} />
+        <RichTextEditor id="ir-impression" rows={2} value={impression} onValueChange={(v) => setImpression(v)} placeholder="For example: Normal chest X-ray." aria-invalid={!!errors.impression || undefined} />
       </FormField>
       {errors.form && (
         <p role="alert" className="text-sm font-medium text-destructive-foreground">
@@ -119,7 +130,7 @@ export function ImagingSignOffDialog({ item, onClose }: { item: ImagingWorkItem 
                 { label: "Reported by", value: item.reportedBy ?? "" },
               ]}
             />
-            <p className="text-sm whitespace-pre-line">{item.report?.conclusion}</p>
+            <RichText value={item.report?.conclusion} className="text-sm" />
           </div>
         )}
         {error && (

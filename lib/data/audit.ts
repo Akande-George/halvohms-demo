@@ -4,6 +4,7 @@
  */
 import type { AuditAction, AuditEvent, FacilityScope, ID } from "@/lib/types";
 import { newId } from "@/lib/utils/ids";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { findRecord, listRecords } from "./records";
 import { readCollection, writeCollection } from "./store";
 import { getSession } from "./session";
@@ -57,9 +58,10 @@ export function logAudit(input: AuditInput): AuditEvent | null {
     resourceType: input.resourceType,
     resourceId: input.resourceId,
     patientId: input.patientId,
-    reason: input.reason,
+    // Reasons and notes may come from the rich text editor; the audit log keeps plain text only
+    reason: input.reason === undefined ? undefined : richTextToPlain(input.reason),
     breakGlass: input.breakGlass ?? false,
-    summary: input.summary,
+    summary: richTextToPlain(input.summary),
   };
   // Silent write: logging a read during a page render must not trigger another render
   writeCollection("auditEvents", [...events, event], true);

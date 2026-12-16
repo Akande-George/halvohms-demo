@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import type { MessageView } from "@/lib/data";
+import { RichText } from "@/components/ui/rich-text";
 
 const SECTIONS = [
   ["situation", "Situation"],
@@ -30,7 +31,8 @@ export function HandoverCard({ handover }: { handover: NonNullable<MessageView["
       {SECTIONS.map(([key, label]) => (
         <div key={key}>
           <p className="text-xs font-semibold tracking-wide uppercase opacity-90">{label}</p>
-          <p className="whitespace-pre-wrap">{note[key]}</p>
+          {/* Each part may carry bold, italic or lists from the editor */}
+          <RichText value={note[key]} />
         </div>
       ))}
     </div>

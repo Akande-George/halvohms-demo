@@ -6,6 +6,7 @@
 import type { AntenatalVisit, FacilityScope, ID, ISODate, LabourRecord, Patient, Pregnancy } from "@/lib/types";
 import { interpretVital, VITAL_SIGNS } from "@/lib/codes/loinc";
 import { ageInYears, lagosDate, nowIso } from "@/lib/utils/time";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { eddFromLmp, formatGestation, gestationDays, gestationWeeks, labourWarnings, nextContactDate, type LabourWarning } from "@/lib/utils/pregnancy";
 import { assertCan, assertPatientAccess, inFacilities, requireFacility, resolveScope } from "./access";
 import { scorePregnancy, type RiskScore } from "./antenatal-risk";
@@ -330,7 +331,7 @@ export function endPregnancy(pregnancyId: ID, reason: string): Pregnancy {
   if (!pregnancy) throw new NotFoundError("Pregnancy", pregnancyId);
   assertPatientAccess(findRecord("patients", pregnancy.patientId)!);
   if (pregnancy.episodeStatus !== "active") throw new RuleError("Only a pregnancy in antenatal care can be closed this way.");
-  if (reason.trim().length < 5) throw new RuleError("Say why the pregnancy record is being closed.");
+  if (richTextLength(reason) < 5) throw new RuleError("Say why the pregnancy record is being closed.");
   const updated = updateRecord("pregnancies", pregnancyId, { episodeStatus: "ended", endReason: reason.trim() }, user.id);
   logAudit({ action: "update", resourceType: "EpisodeOfCare", resourceId: pregnancyId, patientId: pregnancy.patientId, facilityId: pregnancy.facilityId, summary: "Closed pregnancy record", reason: reason.trim() });
   return updated;

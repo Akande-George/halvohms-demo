@@ -5,7 +5,8 @@ import { holdPrescription, pharmacyQuerySchema, resumePrescription, type Pharmac
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /**
  * "hold": the pharmacist puts the prescription on hold with a question for the prescriber.
@@ -51,13 +52,17 @@ export function QueryDialog({ item, mode, onClose }: { item: PharmacyQueueItem |
                 : `Write what ${item?.prescriber} said. ${drug} goes back on the queue.`}
             </DialogDescription>
           </DialogHeader>
-          {mode === "resume" && item?.request.hold && <p className="rounded-lg bg-muted px-3 py-2 text-sm">Your question: {item.request.hold.reason}</p>}
+          {mode === "resume" && item?.request.hold && (
+            <div className="rounded-lg bg-muted px-3 py-2 text-sm">
+              Your question: <RichText value={item.request.hold.reason} />
+            </div>
+          )}
           <FormField id="query-text" label={mode === "hold" ? "Your question" : "The answer"} error={error}>
-            <Textarea
+            <RichTextEditor
               id="query-text"
               rows={3}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onValueChange={(v) => setText(v)}
               placeholder={mode === "hold" ? "For example: dose looks high for a 6-year-old; please confirm" : "For example: confirmed by phone, dose is correct"}
               aria-invalid={!!error || undefined}
             />

@@ -4,11 +4,13 @@ import Link from "next/link";
 import { ClipboardPen, FileText, FlaskConical, NotebookPen, Pill, Stethoscope, TriangleAlert } from "lucide-react";
 import type { RoundPatient } from "@/lib/data";
 import { cn } from "@/lib/utils/cn";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDate, formatDateTime, formatTime } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { JobList } from "./job-list";
 import { NewsCard } from "./news-card";
 import { ReviewCard } from "./review-card";
@@ -123,7 +125,7 @@ export function RoundPatientView({ p, canReview, canTick, onReview }: { p: Round
                   <p className="text-xs text-muted-foreground">
                     {formatDateTime(n.at)} · {n.shift} shift · {n.author}
                   </p>
-                  <p>{n.text}</p>
+                  <RichText value={n.text} />
                 </li>
               ))}
             </ul>
@@ -176,7 +178,8 @@ export function RoundPatientView({ p, canReview, canTick, onReview }: { p: Round
               {p.missedDoses.map((d) => (
                 <li key={d.drug + d.at}>
                   <span className="font-medium">{d.drug}</span> at {formatTime(d.at)}: {d.status}
-                  {d.note && `. ${d.note}`}
+                  {/* One line per missed dose, so the note is shown as plain text */}
+                  {d.note && `. ${richTextToPlain(d.note)}`}
                 </li>
               ))}
             </ul>

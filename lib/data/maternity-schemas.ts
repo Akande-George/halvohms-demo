@@ -4,6 +4,7 @@
  * checks input with these, and the forms reuse them for field errors.
  */
 import { z } from "zod";
+import { richText } from "./rich-text-schema";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date");
 /** Number inputs arrive as strings from forms; blank means "not measured" */
@@ -49,7 +50,7 @@ export const antenatalVisitSchema = z.object({
   haemoglobin: optionalNumber(3, 20, "Haemoglobin"),
   vaginalBleeding: z.boolean().default(false),
   reducedFetalMovements: z.boolean().default(false),
-  note: z.string().trim().max(1000).optional(),
+  note: richText({ max: 1000 }).optional(), // rich text: counts visible characters only
 });
 export type AntenatalVisitInput = z.input<typeof antenatalVisitSchema>;
 
@@ -81,6 +82,6 @@ export const deliverySchema = z.object({
   bloodLossMl: requiredNumber(0, 5000, "Blood loss"),
   perineum: z.enum(PERINEUM),
   babies: z.array(babySchema).min(1, "Record at least one baby").max(4),
-  note: z.string().trim().max(1000).optional(),
+  note: richText({ max: 1000 }).optional(), // rich text: counts visible characters only
 });
 export type DeliveryInput = z.input<typeof deliverySchema>;

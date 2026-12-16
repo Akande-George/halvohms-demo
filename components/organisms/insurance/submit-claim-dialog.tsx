@@ -3,10 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { submitClaim, type ClaimView } from "@/lib/data";
 import { formatNaira } from "@/lib/utils/money";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichText } from "@/components/ui/rich-text";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** Send a draft claim to the HMO, or answer the HMO's query and send it back. */
 export function SubmitClaimDialog({ view, open, onClose }: { view: ClaimView; open: boolean; onClose: () => void }) {
@@ -27,7 +29,7 @@ function SubmitForm({ view, onClose }: { view: ClaimView; onClose: () => void })
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (queried && note.trim().length < 5) return setError("Answer the HMO's query before sending the claim back.");
+    if (queried && richTextLength(note) < 5) return setError("Answer the HMO's query before sending the claim back.");
     try {
       submitClaim(view.claim.id, note);
       onClose();
@@ -48,7 +50,7 @@ function SubmitForm({ view, onClose }: { view: ClaimView; onClose: () => void })
       {queried && question && (
         <blockquote className="rounded-lg bg-warning-tint px-3 py-2 text-sm text-warning-foreground">
           <span className="block text-xs font-medium">The HMO asked</span>
-          {question}
+          <RichText value={question} />
         </blockquote>
       )}
       {view.warnings.length > 0 && (
@@ -59,7 +61,7 @@ function SubmitForm({ view, onClose }: { view: ClaimView; onClose: () => void })
         </ul>
       )}
       <FormField id="claim-note" label={queried ? "Your answer" : "Cover note"} optional={!queried} error={error}>
-        <Textarea id="claim-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} aria-invalid={!!error || undefined} />
+        <RichTextEditor id="claim-note" rows={3} value={note} onValueChange={(v) => setNote(v)} aria-invalid={!!error || undefined} />
       </FormField>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

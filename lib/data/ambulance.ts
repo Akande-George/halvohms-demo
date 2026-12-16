@@ -6,6 +6,7 @@
  */
 import type { Ambulance, AmbulanceTrip, CrewRole, ID, Practitioner, RoleId, TripStatus } from "@/lib/types";
 import { nowIso } from "@/lib/utils/time";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { assertCan, assertFacilityAccess, requireFacility } from "./access";
 import { ambulanceCallSchema, type AmbulanceCallInput } from "./ambulance-schemas";
 import { logAudit } from "./audit";
@@ -80,7 +81,7 @@ export function logAmbulanceCall(input: AmbulanceCallInput, facilityId?: ID): Am
     user.id,
     "amb",
   );
-  logAudit({ action: "create", resourceType: "AmbulanceTrip", resourceId: trip.id, patientId: trip.patientId, facilityId: facility, summary: `Emergency call logged (${trip.priority}): ${trip.complaint}` });
+  logAudit({ action: "create", resourceType: "AmbulanceTrip", resourceId: trip.id, patientId: trip.patientId, facilityId: facility, summary: `Emergency call logged (${trip.priority}): ${richTextToPlain(trip.complaint)}` }); // audit lines are plain text
   return trip;
 }
 
@@ -124,10 +125,10 @@ export function cancelAmbulanceCall(tripId: ID, reason: string): AmbulanceTrip {
   const trip = loadTrip(tripId);
   assertFacilityAccess(user, trip.facilityId, "This call");
   if (!["awaiting-dispatch", "dispatched"].includes(trip.tripStatus)) throw new RuleError("Only a call that is waiting or on its way to the scene can be cancelled.");
-  if (reason.trim().length < 5) throw new RuleError("Give a reason for cancelling.");
+  if (richTextLength(reason) < 5) throw new RuleError("Give a reason for cancelling.");
   if (trip.ambulanceId) updateRecord("ambulances", trip.ambulanceId, { ambulanceStatus: "available" }, user.id);
   const updated = updateRecord("ambulanceTrips", trip.id, { ...withStatus(trip, "cancelled", user.id), outcomeReason: reason.trim() }, user.id);
-  logAudit({ action: "status-change", resourceType: "AmbulanceTrip", resourceId: trip.id, facilityId: trip.facilityId, summary: `${trip.reference} cancelled: ${reason.trim()}` });
+  logAudit({ action: "status-change", resourceType: "AmbulanceTrip", resourceId: trip.id, facilityId: trip.facilityId, summary: `${trip.reference} cancelled: ${richTextToPlain(reason)}` });
   return updated;
 }
 
@@ -137,8 +138,8 @@ export function setAmbulanceInService(ambulanceId: ID, inService: boolean, reaso
   const amb = loadAmbulance(ambulanceId);
   assertFacilityAccess(user, amb.facilityId, "This ambulance");
   if (amb.ambulanceStatus === "on-call") throw new RuleError(`${amb.callSign} is on a call.`);
-  if (!inService && (!reason || reason.trim().length < 3)) throw new RuleError("Say why it is off the road.");
+  if (!inService && richTextLength(reason) < 3) throw new RuleError("Say why it is off the road.");
   const updated = updateRecord("ambulances", amb.id, inService ? { ambulanceStatus: "available", outOfServiceReason: undefined } : { ambulanceStatus: "out-of-service", outOfServiceReason: reason!.trim() }, user.id);
-  logAudit({ action: "update", resourceType: "Ambulance", resourceId: amb.id, facilityId: amb.facilityId, summary: inService ? `${amb.callSign} back in service` : `${amb.callSign} off the road: ${reason!.trim()}` });
+  logAudit({ action: "update", resourceType: "Ambulance", resourceId: amb.id, facilityId: amb.facilityId, summary: inService ? `${amb.callSign} back in service` : `${amb.callSign} off the road: ${richTextToPlain(reason)}` });
   return updated;
 }

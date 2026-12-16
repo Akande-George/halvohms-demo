@@ -5,10 +5,12 @@ import { ArrowRight, OctagonX, Repeat, TriangleAlert } from "lucide-react";
 import { cancelSwap, decideSwap, respondToSwap, type SwapRow } from "@/lib/data";
 import { formatDate } from "@/lib/utils/time";
 import { cn } from "@/lib/utils/cn";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { ReasonDialog } from "../reason-dialog";
 import { SWAP_STATUS } from "./status-labels";
 
@@ -72,7 +74,7 @@ export function SwapsPanel({ rows, onError }: { rows: SwapRow[]; onError: (e: Er
                     {r.shift && ` · ${r.shiftLabel}`}
                     {r.departmentName && <span className="block text-xs text-muted-foreground">{r.departmentName}</span>}
                   </p>
-                  <p className="text-sm">“{s.reason}”</p>
+                  <RichText value={s.reason} className="text-sm" />
                   {r.conflicts.map((c, i) => (
                     <p key={i} className={c.severity === "block" ? "flex items-start gap-2 rounded-lg bg-destructive-tint px-3 py-2 text-sm text-destructive-foreground" : "flex items-start gap-2 rounded-lg bg-warning-tint px-3 py-2 text-sm text-warning-foreground"}>
                       {c.severity === "block" ? <OctagonX aria-hidden className="mt-0.5 size-4 shrink-0" /> : <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />}
@@ -81,7 +83,7 @@ export function SwapsPanel({ rows, onError }: { rows: SwapRow[]; onError: (e: Er
                   ))}
                   {s.swapStatus === "rejected" && s.decisionNote && (
                     <p className="text-sm text-muted-foreground">
-                      Rejected by {r.decidedByName}: {s.decisionNote}
+                      Rejected by {r.decidedByName}: {richTextToPlain(s.decisionNote)}
                     </p>
                   )}
                   {s.swapStatus === "approved" && r.decidedByName && <p className="text-sm text-muted-foreground">Approved by {r.decidedByName}. The shift is now on {r.toName}’s roster.</p>}

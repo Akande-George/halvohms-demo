@@ -10,7 +10,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const PRESENTATION_LABEL: Record<(typeof PRESENTATIONS)[number], string> = { cephalic: "Head down (cephalic)", breech: "Breech", transverse: "Lying across (transverse)", "not-sure": "Not sure yet" };
 
@@ -133,7 +133,7 @@ function VisitForm({ onClose, pregnancyId, gestation, name }: { onClose: () => v
         <CheckRow id="av-movements" label="Baby moving less" checked={flags.reducedFetalMovements} onChange={(v) => setFlags((f) => ({ ...f, reducedFetalMovements: v }))} />
       </div>
       <FormField id="av-note" label="Note" optional>
-        <Textarea id="av-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: Counselled on danger signs. IPTp dose 2 given." />
+        <RichTextEditor id="av-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: Counselled on danger signs. IPTp dose 2 given." />
       </FormField>
       {errors.form && (
         <p role="alert" className="text-sm font-medium text-destructive-foreground">

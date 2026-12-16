@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { JobBuilder } from "./job-builder";
 import { DECISION_LABEL, ESCALATION_LABEL } from "./round-labels";
 
@@ -48,7 +48,7 @@ function ReviewForm({ patient, view, hasNext, onClose, onSaved }: { patient: Rou
     id: `wr-${key}`,
     rows,
     value: text[key],
-    onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setText((t) => ({ ...t, [key]: e.target.value })),
+    onValueChange: (v: string) => setText((t) => ({ ...t, [key]: v })),
     "aria-invalid": !!errors[key] || undefined,
   });
 
@@ -116,16 +116,16 @@ function ReviewForm({ patient, view, hasNext, onClose, onSaved }: { patient: Rou
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id="wr-progress" label="Progress since last review (S)" optional error={errors.progress}>
-          <Textarea {...area("progress")} placeholder="How they feel, events overnight" />
+          <RichTextEditor {...area("progress")} placeholder="How they feel, events overnight" />
         </FormField>
         <FormField id="wr-examination" label="Examination (O)" optional error={errors.examination}>
-          <Textarea {...area("examination")} placeholder="Findings today" />
+          <RichTextEditor {...area("examination")} placeholder="Findings today" />
         </FormField>
         <FormField id="wr-impression" label="Impression (A)" error={errors.impression}>
-          <Textarea {...area("impression")} placeholder="For example: Pneumonia, improving" />
+          <RichTextEditor {...area("impression")} placeholder="For example: Pneumonia, improving" />
         </FormField>
         <FormField id="wr-plan" label="Plan (P)" error={errors.plan}>
-          <Textarea {...area("plan", 3)} placeholder="Treatment changes, tests, what to watch for" />
+          <RichTextEditor {...area("plan", 3)} placeholder="Treatment changes, tests, what to watch for" />
         </FormField>
       </div>
 

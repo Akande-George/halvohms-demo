@@ -3,6 +3,7 @@
 import { Megaphone } from "lucide-react";
 import type { AnnouncementView } from "@/lib/data";
 import { formatDateTime } from "@/lib/utils/time";
+import { richTextToPlain } from "@/lib/utils/rich-text"; // the card shows a short preview, so no formatting tags
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,7 +43,7 @@ export function AnnouncementList({ notices, onOpen }: { notices: AnnouncementVie
               <span className="ml-auto text-xs text-muted-foreground">{formatDateTime(n.sent)}</span>
             </span>
             <span className={`mt-2 block text-base ${n.read ? "font-medium" : "font-semibold"}`}>{n.title}</span>
-            <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{n.text}</span>
+            <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{richTextToPlain(n.text)}</span>
             <span className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
               <span>From {n.sender.name}</span>
               {n.counts && <span className="font-medium">{counterText(n)}</span>}

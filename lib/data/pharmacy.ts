@@ -13,6 +13,7 @@ import type { FacilityScope, ID, MedicationDispense, MedicationRequest } from "@
 import { drugCoding } from "@/lib/codes/atc";
 import { findDrug } from "./catalogue";
 import { addDaysIso, lagosDate, nowIso } from "@/lib/utils/time";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
 import { postCharge } from "./billing";
@@ -267,7 +268,8 @@ export function holdPrescription(id: ID, reason: string): MedicationRequest {
   const request = loadPrescription(id);
   assertFacilityAccess(user, request.facilityId, "This prescription");
   if (request.requestStatus !== "active" || request.dispenseStatus === "dispensed") throw new RuleError("Only a prescription waiting to be dispensed can be put on hold.");
-  if (reason.trim().length < 5) throw new RuleError("Write the question for the prescriber.");
+  // The question may be rich text: count only the words people can see
+  if (richTextLength(reason) < 5) throw new RuleError("Write the question for the prescriber.");
   const updated = updateRecord("medicationRequests", id, { requestStatus: "on-hold", hold: { reason: reason.trim(), by: user.id, at: nowIso() } }, user.id);
   logAudit({ action: "status-change", resourceType: "MedicationRequest", resourceId: id, patientId: request.patientId, facilityId: request.facilityId, reason, summary: `Put ${request.genericName} on hold to query the prescriber` });
   return updated;
@@ -279,7 +281,7 @@ export function resumePrescription(id: ID, answer: string): MedicationRequest {
   const request = loadPrescription(id);
   assertFacilityAccess(user, request.facilityId, "This prescription");
   if (request.requestStatus !== "on-hold") throw new RuleError("This prescription is not on hold.");
-  if (answer.trim().length < 3) throw new RuleError("Write what the prescriber said.");
+  if (richTextLength(answer) < 3) throw new RuleError("Write what the prescriber said.");
   const updated = updateRecord("medicationRequests", id, { requestStatus: "active", hold: undefined }, user.id);
   logAudit({ action: "status-change", resourceType: "MedicationRequest", resourceId: id, patientId: request.patientId, facilityId: request.facilityId, reason: answer, summary: `Query answered, ${request.genericName} back on the queue` });
   return updated;

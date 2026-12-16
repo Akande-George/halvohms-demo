@@ -9,7 +9,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { LEAVE_TYPE } from "./status-labels";
 
 /** Ask for leave. Shows the working days and what will be left before sending. */
@@ -71,7 +71,7 @@ function RequestForm({ balances, facilityId, onClose }: { balances: LeaveBalance
         </p>
       )}
       <FormField id="lr-reason" label="Reason" error={errors.reason}>
-        <Textarea id="lr-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: family wedding in Ibadan" aria-invalid={!!errors.reason || undefined} />
+        <RichTextEditor id="lr-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: family wedding in Ibadan" aria-invalid={!!errors.reason || undefined} />
       </FormField>
       {errors.form && (
         <p role="alert" className="text-sm text-destructive">

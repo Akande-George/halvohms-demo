@@ -4,6 +4,7 @@ import { useState } from "react";
 import { addQualityCaseNote, assignQualityCase, closeQualityCase, getQualityAssignees, QUALITY_KIND_LABEL, QUALITY_STATUS_LABEL, type QualityCaseRow } from "@/lib/data";
 import { useData } from "@/lib/hooks/use-data";
 import { formatDateTime } from "@/lib/utils/time";
+import { richTextLength } from "@/lib/utils/rich-text";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
 import { FormField } from "@/components/molecules/form-field";
@@ -11,7 +12,8 @@ import { ReasonDialog } from "@/components/organisms/reason-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { RichText } from "@/components/ui/rich-text";
 import { caseTone } from "./case-tone";
 
 /**
@@ -62,11 +64,12 @@ export function CaseDialog({ row, canUpdate, onClose }: { row: QualityCaseRow | 
                 {row.departmentName && <StatusBadge tone="neutral" dot={false}>{row.departmentName}</StatusBadge>}
                 {row.patientName && <StatusBadge tone="info" dot={false}>Patient: {row.patientName}</StatusBadge>}
               </div>
-              <p className="text-sm leading-relaxed whitespace-pre-line text-foreground">{c.description}</p>
+              {/* Description, outcome and notes may carry bold, italic or lists from the editor */}
+              <RichText value={c.description} className="text-sm leading-relaxed text-foreground" />
               {row.assigneeName && <p className="text-sm text-muted-foreground">Being looked into by {row.assigneeName}.</p>}
               {c.outcome && (
                 <div className="rounded-lg bg-success-tint px-3 py-2 text-sm text-success-foreground">
-                  <span className="font-medium">Outcome:</span> {c.outcome}
+                  <span className="font-medium">Outcome:</span> <RichText value={c.outcome} />
                 </div>
               )}
 
@@ -80,7 +83,7 @@ export function CaseDialog({ row, canUpdate, onClose }: { row: QualityCaseRow | 
                   <ol className="space-y-2 border-l pl-4">
                     {row.updates.map((u, i) => (
                       <li key={i} className="text-sm">
-                        <p className="text-foreground">{u.text}</p>
+                        <RichText value={u.text} className="text-foreground" />
                         <p className="text-xs text-muted-foreground">
                           {u.byName} · {formatDateTime(u.at)}
                         </p>
@@ -102,9 +105,9 @@ export function CaseDialog({ row, canUpdate, onClose }: { row: QualityCaseRow | 
                   </div>
                   <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                     <FormField id="qc-note" label="Add a note">
-                      <Textarea id="qc-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: spoke to the ward manager, staffing gap on Saturday" />
+                      <RichTextEditor id="qc-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="For example: spoke to the ward manager, staffing gap on Saturday" />
                     </FormField>
-                    <Button variant="outline" disabled={note.trim().length === 0} onClick={() => run(() => addQualityCaseNote(c.id, note), () => setNote(""))}>
+                    <Button variant="outline" disabled={richTextLength(note) === 0} onClick={() => run(() => addQualityCaseNote(c.id, note), () => setNote(""))}>
                       Add note
                     </Button>
                   </div>

@@ -7,7 +7,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 /** After counting a shelf: set the real quantity of one batch. The difference and reason go on the stock ledger. */
 export function StockCountDialog({ batch, itemName, onClose }: { batch: StockBatch | null; itemName: string; onClose: () => void }) {
@@ -52,7 +52,7 @@ function CountForm({ batch, itemName, onClose }: { batch: StockBatch; itemName: 
         <Input id="count-qty" inputMode="numeric" className="h-10 w-32 font-mono" value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-invalid={!!errors.quantity || undefined} />
       </FormField>
       <FormField id="count-reason" label="Why it is different" error={errors.reason}>
-        <Textarea id="count-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: 2 packs found damaged at monthly count" aria-invalid={!!errors.reason || undefined} />
+        <RichTextEditor id="count-reason" rows={2} value={reason} onValueChange={(v) => setReason(v)} placeholder="For example: 2 packs found damaged at monthly count" aria-invalid={!!errors.reason || undefined} />
       </FormField>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

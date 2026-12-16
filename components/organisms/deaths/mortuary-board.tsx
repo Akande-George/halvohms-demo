@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/molecules/error-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RichText } from "@/components/ui/rich-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ClearanceDialog } from "./clearance-dialog";
 import { ReceiveBodyDialog } from "./receive-body-dialog";
@@ -54,7 +55,11 @@ function KeptCard({ row, canUpdate, canRelease, onClear, onRelease, onError }: K
         {c.embalmedAt && <StatusBadge tone="info">Embalmed {formatDate(c.embalmedAt)}</StatusBadge>}
         {row.unpaidKobo > 0 && <StatusBadge tone="warn">Bill unpaid: {formatNaira(row.unpaidKobo)}</StatusBadge>}
       </div>
-      <p className="text-xs text-muted-foreground">Property: {c.property}</p>
+      {/* The property list may be formatted (for example a bulleted list), so it uses RichText inside a div */}
+      <div className="text-xs text-muted-foreground">
+        <span className="font-medium">Property:</span>
+        <RichText value={c.property} />
+      </div>
       <div className="flex flex-wrap justify-end gap-2 pt-1">
         {canUpdate && c.coronerHold && !c.policeClearance && (
           <Button variant="outline" size="sm" onClick={onClear}>

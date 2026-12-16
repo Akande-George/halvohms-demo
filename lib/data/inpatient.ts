@@ -7,6 +7,7 @@
  */
 import type { Bed, Encounter, FacilityScope, ID, MedicationAdministration, NursingNote, Patient, Practitioner, Ward } from "@/lib/types";
 import { dosesPerDay } from "@/lib/utils/frequency";
+import { richTextLength, richTextToPlain } from "@/lib/utils/rich-text";
 import { addMinutesIso, ageInYears, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, assertPatientAccess, requireFacility, resolveScope } from "./access";
 import { cosignFor } from "./supervision";
@@ -97,7 +98,8 @@ export function admitPatient(encounterId: ID, bedId: ID, reason: string): Encoun
   if (encounter.encounterStatus === "finished" || encounter.encounterStatus === "cancelled") throw new RuleError("This visit is closed. Admit from a new visit.");
   const bed = loadBed(bedId);
   checkBedFor(bed, encounter);
-  if (reason.trim().length < 3) throw new RuleError("Give the reason for admission.");
+  // The reason may be rich text: count only the words people can see
+  if (richTextLength(reason) < 3) throw new RuleError("Give the reason for admission.");
 
   updateRecord("beds", bedId, { bedStatus: "occupied", patientId: encounter.patientId, encounterId }, user.id);
   const updated = updateRecord(
@@ -106,7 +108,7 @@ export function admitPatient(encounterId: ID, bedId: ID, reason: string): Encoun
     { class: "IMP", encounterStatus: "in-progress", hospitalisation: { wardId: bed.wardId, bedId, admittedAt: nowIso(), admittedBy: user.id, admissionReason: reason } },
     user.id,
   );
-  logAudit({ action: "create", resourceType: "Encounter", resourceId: encounterId, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Admitted to bed ${bed.label}: ${reason}` });
+  logAudit({ action: "create", resourceType: "Encounter", resourceId: encounterId, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Admitted to bed ${bed.label}: ${richTextToPlain(reason)}` });
   return updated;
 }
 
@@ -154,7 +156,7 @@ export function dischargePatient(encounterId: ID, summary: string, disposition: 
   const encounter = loadMyEncounter(user, encounterId);
   const stay = encounter.hospitalisation;
   if (!stay || stay.dischargedAt) throw new RuleError("The patient is not admitted.");
-  if (summary.trim().length < 20) throw new RuleError("Write a discharge summary (diagnosis, treatment, follow-up).");
+  if (richTextLength(summary) < 20) throw new RuleError("Write a discharge summary (diagnosis, treatment, follow-up).");
   // A resident's summary waits for the supervising attending (checked before anything changes)
   const cosign = cosignFor(user);
 
@@ -200,7 +202,7 @@ export function addNursingNote(encounterId: ID, text: string, shift: NursingNote
   const user = assertCan("nursing-notes", "create");
   const encounter = loadMyEncounter(user, encounterId);
   if (!encounter.hospitalisation || encounter.hospitalisation.dischargedAt) throw new RuleError("Nursing notes are for admitted patients.");
-  if (text.trim().length < 5) throw new RuleError("Write the note.");
+  if (richTextLength(text) < 5) throw new RuleError("Write the note.");
   const note = insertRecord("nursingNotes", { facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, authorId: user.id, writtenAt: nowIso(), shift, text: text.trim() }, user.id, "nn");
   logAudit({ action: "create", resourceType: "NursingNote", resourceId: note.id, patientId: encounter.patientId, facilityId: encounter.facilityId, summary: `Nursing note (${shift} shift)` });
   return note;
@@ -276,8 +278,9 @@ export function admitDirect(input: { patientId: ID; bedId: ID; reason: string; p
   const ward = findRecord("wards", bed.wardId)!;
   const problem = wardRuleProblem(ward, patient);
   if (problem) throw new RuleError(problem);
-  if (input.reason.trim().length < 3) throw new RuleError("Give the reason for admission.");
-  const encounter = openEncounter({ patientId: patient.id, practitionerId: input.practitionerId, departmentId: ward.departmentId, class: "IMP", reason: input.reason.trim(), facilityId }, user.id);
+  if (richTextLength(input.reason) < 3) throw new RuleError("Give the reason for admission.");
+  // The visit reason is shown on one line in lists, so it is saved as plain text
+  const encounter = openEncounter({ patientId: patient.id, practitionerId: input.practitionerId, departmentId: ward.departmentId, class: "IMP", reason: richTextToPlain(input.reason).replace(/\s+/g, " ").trim(), facilityId }, user.id);
   return admitPatient(encounter.id, input.bedId, input.reason);
 }
 

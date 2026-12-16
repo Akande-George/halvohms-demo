@@ -7,6 +7,7 @@ import { formatDateTime } from "@/lib/utils/time";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
+import { RichText } from "@/components/ui/rich-text";
 
 const PRIORITY = {
   routine: { label: "Routine", tone: "neutral" },
@@ -34,7 +35,8 @@ export function ReferralInbox({ rows, canBook, onBook }: { rows: ReferralRow[]; 
                   </Link>
                   <StatusBadge tone={p.tone}>{p.label}</StatusBadge>
                 </p>
-                <p className="mt-0.5 text-sm text-foreground">{row.referral.clinicalNote}</p>
+                {/* The referral reason may be formatted, so it is shown with RichText (a div, not a p) */}
+                <RichText value={row.referral.clinicalNote} className="mt-0.5 text-sm text-foreground" />
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   From {row.referredBy}, {row.fromFacility} · {formatDateTime(row.referral.requestedAt)}
                 </p>

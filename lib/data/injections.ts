@@ -6,6 +6,7 @@
  * when, and where on the body. A small fee goes on the bill.
  */
 import type { FacilityScope, ID, InjectionCourse, InjectionDose, InjectionSite, MedicationRequest } from "@/lib/types";
+import { isRichText, richTextLength } from "@/lib/utils/rich-text";
 import { addDays, lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, assertPatientAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
@@ -165,7 +166,10 @@ export function recordInjection(doseId: ID, input: { site: InjectionSite | ""; n
   if (!rx || rx.requestStatus === "cancelled") throw new RuleError("This course has been stopped.");
 
   const late = dose.scheduledDate < today ? Math.round((Date.parse(today) - Date.parse(dose.scheduledDate)) / 86_400_000) : 0;
-  const note = [late ? `Given ${late} day${late === 1 ? "" : "s"} late` : "", input.note?.trim() ?? ""].filter(Boolean).join(". ") || undefined;
+  const lateText = late ? `Given ${late} day${late === 1 ? "" : "s"} late` : "";
+  const typed = input.note?.trim() ?? "";
+  // A formatted (rich text) note keeps its HTML, so the "late" line goes in its own paragraph
+  const note = (isRichText(typed) ? (lateText ? `<p>${lateText}.</p>${typed}` : typed) : [lateText, typed].filter(Boolean).join(". ")) || undefined;
   const updated = updateRecord("injectionDoses", dose.id, { doseStatus: "given", givenAt: nowIso(), givenBy: user.id, site: input.site, note }, user.id);
   postCharge({ patientId: dose.patientId, facilityId: dose.facilityId, category: "procedure", code: "NURS-INJ", description: `Injection given: ${rx.genericName} (dose ${dose.doseNumber})`, sourceType: "InjectionDose", sourceId: dose.id }, user.id);
   // The last dose finishes the course
@@ -184,7 +188,7 @@ export function stopInjectionCourse(medicationRequestId: ID, reason: string): Me
   if (!rx || !rx.injectionCourse) throw new NotFoundError("Injection course", medicationRequestId);
   assertFacilityAccess(user, rx.facilityId, "This course");
   if (rx.requestStatus === "cancelled" || rx.requestStatus === "completed") throw new RuleError("This course has already ended.");
-  if (reason.trim().length < 5) throw new RuleError("Give a short reason for stopping the course.");
+  if (richTextLength(reason) < 5) throw new RuleError("Give a short reason for stopping the course.");
   const cancelled = cancelRemainingDoses({ medicationRequestId: rx.id }, reason.trim(), user.id);
   const updated = updateRecord("medicationRequests", rx.id, { requestStatus: "cancelled" }, user.id);
   logAudit({ action: "status-change", resourceType: "MedicationRequest", resourceId: rx.id, patientId: rx.patientId, facilityId: rx.facilityId, reason: reason.trim(), summary: `Stopped the ${rx.genericName} injection course (${cancelled} dose(s) cancelled)` });

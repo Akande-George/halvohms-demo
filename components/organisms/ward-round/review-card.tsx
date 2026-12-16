@@ -1,6 +1,7 @@
 import { CHECKLIST_ITEMS, type ReviewView } from "@/lib/data";
 import { formatDate, formatTime } from "@/lib/utils/time";
 import { StatusBadge } from "@/components/atoms/status-badge";
+import { RichText } from "@/components/ui/rich-text";
 import { JobList } from "./job-list";
 import { DECISION_LABEL, ESCALATION_LABEL } from "./round-labels";
 
@@ -26,22 +27,30 @@ export function ReviewCard({ review, title, canTick }: { review: ReviewView; tit
         {review.progress && (
           <div>
             <dt className="text-xs font-medium text-muted-foreground">Progress (S)</dt>
-            <dd>{review.progress}</dd>
+            <dd>
+              <RichText value={review.progress} />
+            </dd>
           </div>
         )}
         {review.examination && (
           <div>
             <dt className="text-xs font-medium text-muted-foreground">Examination (O)</dt>
-            <dd>{review.examination}</dd>
+            <dd>
+              <RichText value={review.examination} />
+            </dd>
           </div>
         )}
         <div>
           <dt className="text-xs font-medium text-muted-foreground">Impression (A)</dt>
-          <dd className="font-medium">{review.impression}</dd>
+          <dd>
+            <RichText value={review.impression} className="font-medium" />
+          </dd>
         </div>
         <div>
           <dt className="text-xs font-medium text-muted-foreground">Plan (P)</dt>
-          <dd>{review.plan}</dd>
+          <dd>
+            <RichText value={review.plan} />
+          </dd>
         </div>
         {review.expectedDischarge && (
           <div>

@@ -10,7 +10,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 
 const KINDS: DocumentKind[] = ["scan", "external-result", "referral-letter", "consent-form", "other"];
 
@@ -107,7 +107,7 @@ export function UploadDocumentDialog({ chart, open, onClose, clinical }: { chart
             </FormField>
           </div>
           <FormField id="doc-note" label="Note" optional>
-            <Textarea id="doc-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Where it came from, or what it shows" />
+            <RichTextEditor id="doc-note" rows={2} value={note} onValueChange={(v) => setNote(v)} placeholder="Where it came from, or what it shows" />
           </FormField>
           {error && file && (
             <p role="alert" className="text-sm text-destructive-foreground">

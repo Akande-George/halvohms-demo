@@ -7,6 +7,7 @@
  */
 import type { AllergyIntolerance, Bed, Condition, Encounter, ID, MedicationAdministration, MedicationRequest, NursingNote, Observation, Patient, Ward } from "@/lib/types";
 import { can } from "@/lib/permissions";
+import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDate } from "@/lib/utils/time";
 import { assertCan, resolveScope } from "./access";
 import { getEncounter } from "./encounters";
@@ -62,7 +63,8 @@ export function getWardOverview(scope?: string): WardOverview[] {
       patient: patient ? patientBrief(patient, bed.facilityId) : undefined,
       encounterId: encounter?.id,
       day: encounter?.hospitalisation ? dayOfStay(encounter.hospitalisation.admittedAt) : undefined,
-      reason: encounter?.hospitalisation?.admissionReason,
+      // Shown on a small bed tile, so plain text (no bold or lists)
+      reason: encounter?.hospitalisation ? richTextToPlain(encounter.hospitalisation.admissionReason) : undefined,
       dosesDue: encounter ? due.filter((d) => d.encounterId === encounter.id).length : 0,
     })),
   }));
@@ -135,7 +137,7 @@ export function getInpatientView(encounterId: ID): InpatientView {
   const open = !discharged;
 
   const summaryDraft = [
-    `Admitted on ${formatDate(stay.admittedAt)} to ${ward?.name ?? "the ward"} with ${stay.admissionReason.toLowerCase()}.`,
+    `Admitted on ${formatDate(stay.admittedAt)} to ${ward?.name ?? "the ward"} with ${richTextToPlain(stay.admissionReason).replace(/\s+/g, " ").toLowerCase()}.`,
     diagnoses.length ? `Diagnoses: ${diagnoses.map((d) => `${d.code.display} (${d.code.code})`).join("; ")}.` : "Diagnoses: ",
     requests.length ? `Treatment: ${requests.map((r) => `${r.genericName} ${r.strength} ${r.frequency}`).join("; ")}.` : "Treatment: ",
     "Condition at discharge: ",
