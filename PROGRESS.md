@@ -749,3 +749,7 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - **Messages:** Enter still sends; Shift+Enter starts a new line.
 - **Seed fix:** the ward census now always includes every kind of admission (so diets, the seeded heart-failure handover and the checks no longer depend on the date the demo is opened).
 - **Try it:** pick the nurse "Grace Eze", open Messages, start a chat, press **Bold**, type a message and press Enter. Then pick the doctor "Kehinde Oyelaran", open a patient's consultation and write a SOAP plan as a numbered list.
+
+## SOAP note in one column
+- The consultation note's Subjective, Objective, Assessment and Plan boxes now sit one under another (editing and read-only view), so each has the full width.
+- Fake data fix: seeded payments can no longer be timed in the future. Late in the evening, a "paid 90 minutes after the visit" payment could land after the current time and break the receipt balance check.

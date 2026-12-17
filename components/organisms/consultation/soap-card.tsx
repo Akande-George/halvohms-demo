@@ -53,7 +53,7 @@ export function SoapCard({ consultation }: { consultation: Consultation }) {
   if (!canWrite) {
     return (
       <PanelCard title="Consultation note">
-        <dl className="grid gap-4 px-5 pb-5 sm:grid-cols-2">
+        <dl className="grid gap-4 px-5 pb-5">
           {PARTS.map((p) => (
             <div key={p.key}>
               <dt className="text-xs font-medium text-muted-foreground">{p.label}</dt>
@@ -73,7 +73,7 @@ export function SoapCard({ consultation }: { consultation: Consultation }) {
         </div>
         {form && <FormSuggestions consultation={consultation} form={form} />}
         <ScribePanel onDraft={(draft) => setNote((n) => mergeSoap(n, draft))} />
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4">
           {PARTS.map((p) => (
             <FormField key={p.key} id={`soap-${p.key}`} label={p.label} hint={p.hint}>
               <RichTextEditor id={`soap-${p.key}`} rows={4} value={note[p.key]} onValueChange={(v) => setNote((n) => ({ ...n, [p.key]: v }))} />

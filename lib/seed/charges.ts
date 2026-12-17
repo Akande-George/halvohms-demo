@@ -147,6 +147,9 @@ export function seedPayment(
   at: ISODateTime,
   by: ID,
 ): void {
+  // Money can't arrive in the future: late in the day an encounter's "+90 min" could pass the clock
+  const latest = new Date(ctx.now.getTime() - 60_000).toISOString();
+  if (at > latest) at = latest;
   const index = ctx.db.invoices.findIndex((i) => i.id === invoiceId);
   const invoice = ctx.db.invoices[index];
   const facility = ctx.db.facilities.find((f) => f.id === invoice.facilityId)!;
