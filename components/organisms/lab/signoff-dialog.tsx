@@ -8,7 +8,7 @@ import { rangeLabel, unitLabel } from "@/lib/codes/loinc";
 import { ResultFlag } from "@/components/atoms/result-flag";
 import { FormField } from "@/components/molecules/form-field";
 import { InfoList } from "@/components/molecules/info-list";
-import { resultText } from "@/components/molecules/lab-work-row";
+import { hasCritical, resultText } from "@/components/molecules/lab-work-row";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -33,7 +33,9 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
   }
 
   const flag = item?.observation?.interpretation;
-  const critical = flag === "LL" || flag === "HH";
+  // A panel is critical if any of its results is
+  const critical = !!item && hasCritical(item);
+  const panel = (item?.observations.length ?? 0) > 1;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -54,7 +56,7 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
       description: `${PERMANENT_NOTE} The doctor sees it straight away.`,
       confirmLabel: "Sign off",
       kind: "permanent",
-      details: <SummaryList rows={[["Test", item.test.shortName], ["Result", item.observation ? `${item.observation.valueQuantity?.value ?? item.observation.valueString ?? ""} ${item.observation.valueQuantity?.unit ?? ""}` : ""], ["Critical call", criticalCall ? `To ${criticalCall.calledTo}` : ""]]} />,
+      details: <SummaryList rows={[["Test", item.test.shortName], ["Result", resultText(item)], ["Critical call", criticalCall ? `To ${criticalCall.calledTo}` : ""]]} />,
     });
     if (!ok) return;
     try {
@@ -67,7 +69,7 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
 
   return (
     <Dialog open={item !== null} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-lg">
         <form onSubmit={submit} noValidate className="space-y-4">
           <DialogHeader>
             <DialogTitle>Sign off: {item?.test.shortName}</DialogTitle>
@@ -76,14 +78,38 @@ export function SignOffDialog({ item, onClose }: { item: LabWorkItem | null; onC
 
           {item && (
             <div className="rounded-xl border p-4">
-              <div className="mb-3 flex items-center gap-3">
-                <span className="font-mono text-2xl font-semibold tabular-nums">{resultText(item)}</span>
-                <ResultFlag flag={flag} />
-              </div>
+              {panel ? (
+                <table className="mb-3 w-full text-sm">
+                  <caption className="sr-only">Results of {item.test.shortName}</caption>
+                  <thead>
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th scope="col" className="pb-1 font-medium">Result</th>
+                      <th scope="col" className="pb-1 font-medium">Value</th>
+                      <th scope="col" className="pb-1 font-medium">Normal</th>
+                      <th scope="col" className="pb-1 font-medium"><span className="sr-only">Flag</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {item.observations.map((o) => (
+                      <tr key={o.id}>
+                        <th scope="row" className="py-1 pr-2 text-left font-normal">{o.code.display}</th>
+                        <td className="py-1 pr-2 font-mono tabular-nums">{o.valueQuantity ? `${o.valueQuantity.value} ${unitLabel(o.valueQuantity.unit)}`.trim() : o.valueString}</td>
+                        <td className="py-1 pr-2 text-xs text-muted-foreground">{rangeLabel(o.referenceRange)}</td>
+                        <td className="py-1 text-right"><ResultFlag flag={o.interpretation} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="mb-3 flex items-center gap-3">
+                  <span className="font-mono text-2xl font-semibold tabular-nums">{resultText(item)}</span>
+                  <ResultFlag flag={flag} />
+                </div>
+              )}
               <InfoList
                 items={[
                   { label: "Patient", value: `${item.patient.name}, ${item.patient.age} y` },
-                  { label: "Normal range", value: item.test.resultType === "numeric" ? `${rangeLabel(item.test.referenceRange)} ${unitLabel(item.test.unit)}` : (item.test.normalOption ?? "") },
+                  ...(panel ? [] : [{ label: "Normal range", value: item.test.resultType === "numeric" ? `${rangeLabel(item.test.referenceRange)} ${unitLabel(item.test.unit)}` : (item.test.normalOption ?? "") }]),
                   { label: "Sample", value: item.request.specimen?.barcode ?? "" },
                   { label: "Entered by", value: item.enteredBy ?? "" },
                   // One line in this list, so the comment is shown without formatting

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, TestTube } from "lucide-react";
 import { IMAGING_TESTS, cancelOrder, orderImaging, orderLabTest, searchLabTests, type Consultation } from "@/lib/data";
 import { useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/molecules/empty-state";
 import { FormField } from "@/components/molecules/form-field";
 import { PanelCard } from "@/components/molecules/panel-card";
 import { Button } from "@/components/ui/button";
+import { PointOfCareDialog } from "@/components/organisms/lab/point-of-care-dialog";
 import { ORDER_STAGE } from "../patients/chart/status-labels";
 
 const PRIORITIES = [
@@ -26,7 +27,20 @@ const PRIORITIES = [
 ];
 
 /** The result next to its order, e.g. "6.2 g/dL  Low  (preliminary)". */
-function ResultValue({ observation: o }: { observation: Observation }) {
+/** One result with its flag; a panel shows how many results and how many are abnormal. */
+function ResultValue({ observations }: { observations: Observation[] }) {
+  const o = observations[0];
+  if (observations.length > 1) {
+    const abnormal = observations.filter((x) => x.interpretation && x.interpretation !== "N");
+    const critical = abnormal.some((x) => x.interpretation === "LL" || x.interpretation === "HH");
+    return (
+      <span className="flex items-center gap-2" title={abnormal.map((x) => `${x.code.display}: ${x.valueQuantity?.value ?? x.valueString}`).join("; ")}>
+        <span className="text-sm font-semibold">{observations.length} results</span>
+        {abnormal.length > 0 && <StatusBadge tone={critical ? "danger" : "warn"}>{critical ? "Critical" : `${abnormal.length} abnormal`}</StatusBadge>}
+        {o.observationStatus !== "final" && <span className="text-xs text-muted-foreground">(not yet signed off)</span>}
+      </span>
+    );
+  }
   const value = o.valueQuantity ? `${o.valueQuantity.value} ${unitLabel(o.valueQuantity.unit)}` : o.valueString;
   return (
     <span className="flex items-center gap-2">
@@ -47,11 +61,13 @@ export function OrdersCard({ consultation }: { consultation: Consultation }) {
   const [scanQuery, setScanQuery] = useState("");
   const [priority, setPriority] = useState<RequestPriority>("routine");
   const [error, setError] = useState<string>();
+  const [quickTest, setQuickTest] = useState(false);
   if (!user) return null;
 
   const id = consultation.encounter.id;
   const canLab = consultation.canWrite && can(user, "lab-orders", "create");
   const canScan = consultation.canWrite && can(user, "imaging", "create");
+  const canQuickTest = consultation.canWrite && can(user, "vitals", "create");
   const scanQ = scanQuery.trim().toLowerCase();
 
   const run = (action: () => unknown) => {
@@ -64,7 +80,17 @@ export function OrdersCard({ consultation }: { consultation: Consultation }) {
   };
 
   return (
-    <PanelCard title="Tests and scans" description="Sent to the lab or imaging work list and added to the invoice">
+    <PanelCard
+      title="Tests and scans"
+      description="Sent to the lab or imaging work list and added to the invoice"
+      action={
+        canQuickTest && (
+          <Button size="sm" variant="outline" onClick={() => setQuickTest(true)}>
+            <TestTube aria-hidden className="size-4" /> Quick test
+          </Button>
+        )
+      }
+    >
       {consultation.orders.length === 0 ? (
         <EmptyState icon={FlaskConical} title="Nothing ordered yet" />
       ) : (
@@ -75,10 +101,10 @@ export function OrdersCard({ consultation }: { consultation: Consultation }) {
               <span className="min-w-0 flex-1 text-sm">
                 <span className="font-medium">{o.code.display}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {o.category === "imaging" ? `Imaging${o.imaging ? ` · accession ${o.imaging.accessionNumber}` : ""}` : "Laboratory"}
+                  {o.category === "imaging" ? `Imaging${o.imaging ? ` · accession ${o.imaging.accessionNumber}` : ""}` : o.pointOfCare ? "Point of care, done at the bedside" : "Laboratory"}
                 </span>
               </span>
-              {consultation.results[o.id] && <ResultValue observation={consultation.results[o.id]} />}
+              {consultation.results[o.id] && <ResultValue observations={consultation.results[o.id]} />}
               {o.priority !== "routine" && <StatusBadge tone="danger">{o.priority === "stat" ? "Stat" : "Urgent"}</StatusBadge>}
               <StatusBadge tone={ORDER_STAGE[o.stage].tone}>{ORDER_STAGE[o.stage].label}</StatusBadge>
               {consultation.canWrite && o.stage === "ordered" && (
@@ -126,6 +152,7 @@ export function OrdersCard({ consultation }: { consultation: Consultation }) {
           {error && <p className="text-sm text-destructive-foreground md:col-span-3">{error}</p>}
         </div>
       )}
+      <PointOfCareDialog target={quickTest ? { encounterId: id, patientName: consultation.name } : null} onClose={() => setQuickTest(false)} />
     </PanelCard>
   );
 }

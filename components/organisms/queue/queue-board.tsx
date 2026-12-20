@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { PointOfCareDialog, type PointOfCareTarget } from "@/components/organisms/lab/point-of-care-dialog";
 import { ReferralDialog } from "./referral-dialog";
 import { TriageDialog } from "./triage-dialog";
 import { WalkInDialog } from "./walk-in-dialog";
@@ -39,6 +40,7 @@ export function QueueBoard() {
   const { data: cards, error } = useData(() => getQueueBoard({ scope, practitionerId: mineOnly && user ? user.id : undefined }), [scope, mineOnly, user?.id]);
   const [triage, setTriage] = useState<QueueCard | null>(null);
   const [refer, setRefer] = useState<QueueCard | null>(null);
+  const [quickTest, setQuickTest] = useState<PointOfCareTarget | null>(null);
   const [walkIn, setWalkIn] = useState(false);
   const [actionError, setActionError] = useState<Error | null>(null);
   if (!user) return null;
@@ -47,6 +49,7 @@ export function QueueBoard() {
   const canAdd = oneFacility && can(user, "queue", "create") && can(user, "appointments", "view");
   const canTriage = can(user, "vitals", "create") && can(user, "encounters", "update");
   const canConsult = can(user, "clinical-notes", "update");
+  const canQuickTest = can(user, "vitals", "create");
 
   // Call the patient in, then open the consultation screen
   const callIn = (id: string) => {
@@ -60,10 +63,18 @@ export function QueueBoard() {
 
   function actionsFor(card: QueueCard) {
     const id = card.encounter.id;
+    // A bedside test (malaria RDT, glucose, dipstick) can be done at any stage of the visit
     const chart = (
-      <Button asChild variant="ghost" size="sm">
-        <Link href={`/patients/${card.patient.id}`}>Chart</Link>
-      </Button>
+      <>
+        {canQuickTest && (
+          <Button size="sm" variant="outline" onClick={() => setQuickTest({ encounterId: id, patientName: card.patient.name })}>
+            Quick test
+          </Button>
+        )}
+        <Button asChild variant="ghost" size="sm">
+          <Link href={`/patients/${card.patient.id}`}>Chart</Link>
+        </Button>
+      </>
     );
     if (card.stage === "waiting") {
       return (
@@ -181,6 +192,7 @@ export function QueueBoard() {
       )}
 
       <TriageDialog card={triage} onClose={() => setTriage(null)} />
+      <PointOfCareDialog target={quickTest} onClose={() => setQuickTest(null)} />
       <ReferralDialog
         subject={refer && { encounterId: refer.encounter.id, facilityId: refer.appointment.facilityId, patientName: refer.patient.name, patientAge: refer.patient.age, complaint: refer.encounter.reason }}
         onClose={() => setRefer(null)}

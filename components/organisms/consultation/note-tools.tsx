@@ -6,7 +6,7 @@ import { Check, Mic, Plus, Sparkles, Square } from "lucide-react";
 import { addDiagnosis, orderLabTest, type Consultation } from "@/lib/data";
 import { ENCOUNTER_FORMS, type EncounterForm } from "@/lib/codes/encounter-forms";
 import { ICD10_CODES } from "@/lib/codes/icd10";
-import { findLabTest } from "@/lib/codes/loinc";
+import { findLabTest } from "@/lib/data";
 import { useDictation } from "@/lib/hooks/use-dictation";
 import type { SoapNote } from "@/lib/types";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";

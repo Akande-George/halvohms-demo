@@ -8,13 +8,14 @@ import { can } from "@/lib/permissions";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
-import { LabWorkRow } from "@/components/molecules/lab-work-row";
+import { hasCritical, LabWorkRow } from "@/components/molecules/lab-work-row";
 import { PageHeader } from "@/components/molecules/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LabCataloguePanel } from "./lab-catalogue-panel";
 import { RejectDialog } from "./reject-dialog";
 import { ResultDialog } from "./result-dialog";
 import { SignOffDialog } from "./signoff-dialog";
@@ -84,7 +85,7 @@ export function LabBoard() {
     }
   }
 
-  const criticalWaiting = items?.filter((i) => i.step === "authorise" && (i.observation?.interpretation === "LL" || i.observation?.interpretation === "HH")).length ?? 0;
+  const criticalWaiting = items?.filter((i) => i.step === "authorise" && hasCritical(i)).length ?? 0;
   const overdue = items?.filter((i) => i.overdue).length ?? 0;
 
   return (
@@ -130,6 +131,9 @@ export function LabBoard() {
                   <span className="grid h-5 min-w-5 place-items-center rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums">{items.filter((i) => i.step === s.step).length}</span>
                 </TabsTrigger>
               ))}
+              <TabsTrigger value="catalogue" className="h-9 gap-2 rounded-lg px-3.5 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none">
+                Test catalogue
+              </TabsTrigger>
             </TabsList>
           </div>
           {STEPS.map((s) => {
@@ -150,6 +154,9 @@ export function LabBoard() {
               </TabsContent>
             );
           })}
+          <TabsContent value="catalogue">
+            <LabCataloguePanel />
+          </TabsContent>
         </Tabs>
       )}
 

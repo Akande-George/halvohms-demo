@@ -325,8 +325,8 @@ D.enterLabResult(mp.id, "Seen ++");
 check("malaria parasites seen is flagged abnormal", labItem(mp.id)?.observation?.interpretation === "A");
 D.signInAs(labDoc.id);
 const labConsult = D.getConsultation(labVisit.encounter.id);
-check("the doctor sees the signed-off Hb as final", labConsult.results[hb.id]?.observationStatus === "final");
-check("the doctor sees the malaria result marked not yet signed off", labConsult.results[mp.id]?.observationStatus === "preliminary");
+check("the doctor sees the signed-off Hb as final", labConsult.results[hb.id]?.[0]?.observationStatus === "final");
+check("the doctor sees the malaria result marked not yet signed off", labConsult.results[mp.id]?.[0]?.observationStatus === "preliminary");
 check("the chart shows the Hb result with the call", D.getPatientChart(STORY_ID_TAJUDEEN).results.some((r) => r.report.serviceRequestId === hb.id && !!r.report.criticalCall));
 // Facility lock and licence rule
 signIn("group-super-admin");
@@ -348,6 +348,69 @@ blocked("a scientist with an expired licence cannot sign off", () => D.authorise
 signIn("group-super-admin");
 D.setActiveFacility("fac-ofa");
 blocked("a group admin with no lab licence cannot sign off", () => D.authoriseResult(offaTest.id));
+
+// ─── Lab catalogue: hospital-added tests, panels, point of care ─────────
+D.resetDemoData();
+signIn("lab-scientist");
+const custom = D.createLabTest({
+  shortName: "Sickling test", specimen: "blood", priceNaira: 2500, turnaroundHours: 2, pointOfCare: false,
+  fields: [{ name: "Sickling", resultType: "coded", options: "Negative, Positive", normalOption: "Negative" }],
+});
+check("a hospital-added test without a LOINC code gets a local code", custom.loinc === "LOC-0001" && custom.codeSystem === "LOCAL", custom.loinc);
+check("a hospital-added test can be found by search", D.searchLabTests("sickling").some((t) => t.id === custom.id));
+blocked("a test with the same name cannot be added twice", () => D.createLabTest({ shortName: "sickling TEST", specimen: "blood", priceNaira: 1, turnaroundHours: 1, pointOfCare: false, fields: [{ name: "Result", resultType: "numeric" }] }));
+blocked("a coded result needs at least two answers", () => D.createLabTest({ shortName: "Odd test", specimen: "blood", priceNaira: 1, turnaroundHours: 1, pointOfCare: false, fields: [{ name: "Result", resultType: "coded", options: "Yes" }] }));
+const sperm = D.createLabTest({
+  shortName: "Semen analysis", specimen: "swab", priceNaira: 8000, turnaroundHours: 24, pointOfCare: false,
+  fields: [
+    { name: "Volume", resultType: "numeric", unit: "mL", low: 1.5, high: 6 },
+    { name: "Sperm count", resultType: "numeric", unit: "10*6/mL", low: 15, high: 200 },
+    { name: "Motility", resultType: "coded", options: "Good, Fair, Poor", normalOption: "Good" },
+  ],
+});
+check("a hospital-added test can have several results", sperm.fields?.length === 3 && sperm.fields[0].code === `${sperm.loinc}.1`);
+signIn("doctor");
+blocked("a doctor cannot add tests to the catalogue", () => D.createLabTest({ shortName: "Doctor test", specimen: "blood", priceNaira: 1, turnaroundHours: 1, pointOfCare: false, fields: [{ name: "Result", resultType: "numeric" }] }));
+signIn("front-desk");
+const panelDoc = doctorAt("fac-ilr");
+const panelVisit = D.walkIn({ patientId: STORY_ID_TAJUDEEN, departmentId: panelDoc.departmentId ?? D.getBookingOptions().departments[0].id, reason: "Routine check" });
+D.signInAs(panelDoc.id);
+D.startConsultation(panelVisit.encounter.id);
+const fbc = D.orderLabTest(panelVisit.encounter.id, "58410-2");
+const customOrder = D.orderLabTest(panelVisit.encounter.id, custom.id);
+signIn("lab-scientist");
+D.collectSample(fbc.id);
+D.collectSample(customOrder.id);
+const fbcTest = D.findLabTest("58410-2")!;
+const fbcFields = D.resultFields(fbcTest);
+blocked("a panel cannot be saved with a result missing", () => D.enterLabResults(fbc.id, { [fbcFields[0].code]: 13 }));
+blocked("a panel cannot be entered as a single value", () => D.enterLabResult(fbc.id, 13));
+const fbcValues = Object.fromEntries(fbcFields.map((f) => [f.code, f.referenceRange?.low ?? 1]));
+fbcValues[fbcFields[0].code] = 5.5; // haemoglobin critically low
+D.enterLabResults(fbc.id, fbcValues);
+const fbcItem = D.getLabWorklist().find((i) => i.request.id === fbc.id)!;
+check("a full blood count saves one result per field", fbcItem.observations.length === fbcFields.length && fbcFields.length >= 5, `${fbcItem.observations.length}`);
+check("a critical value inside a panel is flagged", fbcItem.observations.some((o) => o.interpretation === "LL"));
+blocked("a panel with a critical value needs the call recorded", () => D.authoriseResult(fbc.id));
+D.enterLabResult(customOrder.id, "Positive");
+check("a hospital-added test's result is flagged from its normal answer", D.getLabWorklist().find((i) => i.request.id === customOrder.id)?.observation?.interpretation === "A");
+signIn("lab-scientist");
+D.setLabTestArchived(custom.id, true);
+check("an archived test is no longer offered", !D.searchLabTests("sickling").length);
+D.signInAs(panelDoc.id);
+blocked("an archived test cannot be ordered", () => D.orderLabTest(panelVisit.encounter.id, custom.id));
+// Point of care
+signIn("nurse");
+const pocNurseId = D.getSession()!.practitionerId;
+const nurseVisit = panelVisit;
+check("point-of-care tests include the malaria RDT and the urine dipstick", ["70569-9", "24357-6"].every((c) => D.getPointOfCareTests().some((t) => t.loinc === c)));
+blocked("a lab-only test cannot be recorded at the bedside", () => D.recordPointOfCareTest(nurseVisit.encounter.id, "718-7", { "718-7": 12 }));
+const rdt = D.recordPointOfCareTest(nurseVisit.encounter.id, "70569-9", { "70569-9": "Positive" });
+check("a point-of-care result is final and signed by the nurse", rdt.report.reportStatus === "final" && rdt.report.authorisedBy === pocNurseId && rdt.observations[0].interpretation === "A");
+signIn("lab-scientist");
+check("a point-of-care test does not wait in the lab", !D.getLabWorklist().some((i) => i.request.id === rdt.request.id));
+signIn("cashier");
+check("a point-of-care test goes on the bill", D.getInvoices().some((inv) => inv.lines.some((l) => l.sourceId === rdt.request.id)));
 
 // ─── Pharmacy (phase 7) ─────────────────────────────────────────────────
 D.resetDemoData();
@@ -2190,9 +2253,12 @@ let swapMateId = "";
 for (const n of swapNurses) {
   D.signInAs(n.id);
   D.setActiveFacility("fac-ilr");
-  const s = D.getMyRoster().shifts.find((m) => m.canSwap && m.shift.date > addDays(todayIso, 1));
-  const mate = s && D.swapColleagues(s.shift.id).find((c) => !c.conflicts.some((x) => x.severity === "block") && (swapSeed.practitioners.find((p) => p.id === c.id)!.accessLevel ?? "staff") === "staff"); // the Matron decides, so she cannot be the colleague
-  if (s && mate) { swapAsker = n; swapShiftId = s.shift.id; swapMateId = mate.id; break; }
+  // Try each upcoming shift: on some days every colleague is blocked (e.g. resting after a night)
+  for (const s of D.getMyRoster().shifts.filter((m) => m.canSwap && m.shift.date > addDays(todayIso, 1))) {
+    const mate = D.swapColleagues(s.shift.id).find((c) => !c.conflicts.some((x) => x.severity === "block") && (swapSeed.practitioners.find((p) => p.id === c.id)!.accessLevel ?? "staff") === "staff"); // the Matron decides, so she cannot be the colleague
+    if (mate) { swapAsker = n; swapShiftId = s.shift.id; swapMateId = mate.id; break; }
+  }
+  if (swapAsker) break;
 }
 check("swap chat: found a nurse with a swappable shift", !!swapAsker);
 if (swapAsker) {

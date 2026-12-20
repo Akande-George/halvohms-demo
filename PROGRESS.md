@@ -753,3 +753,11 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 ## SOAP note in one column
 - The consultation note's Subjective, Objective, Assessment and Plan boxes now sit one under another (editing and read-only view), so each has the full width.
 - Fake data fix: seeded payments can no longer be timed in the future. Late in the evening, a "paid 90 minutes after the visit" payment could land after the current time and break the receipt balance check.
+
+## Custom lab tests, panels and point-of-care tests
+- **Test catalogue:** the Laboratory page has a new "Test catalogue" tab. Senior lab staff can add tests the built-in LOINC list lacks. A test without a LOINC code gets a local code (LOC-0001). It can be ordered straight away and is priced at every facility. Tests the hospital added can be edited or archived. Archived tests can't be ordered, but old results keep their names.
+- **Tests with several results:** a test can have many result fields, each a number (unit, normal range, critical limits) or a choice of answers (with a normal answer). Built-in panels: full blood count, E/U/Cr, liver function tests, lipid profile and urinalysis. The lab enters one box per field; each is flagged on its own, and any critical value still forces the phone call before sign-off.
+- **Point-of-care tests:** nurses and doctors press "Quick test" on the queue or in the consultation's "Tests and scans" card. Choices: malaria RDT, finger-prick glucose, urine dipstick, pregnancy test, HIV rapid test, or any test the hospital marked as point of care. The result is final at once, goes on the bill, and never waits in the lab.
+- **Safety fix:** lab orders and quick tests check the price first, so a refused one saves nothing.
+- **Check fix:** the shift-swap check no longer fails on Sundays.
+- **Try it:** pick "Segun Akinola" (lab scientist), open Laboratory, then "Test catalogue", then "Add a test". Then pick the nurse "Grace Eze", open the queue and press "Quick test".

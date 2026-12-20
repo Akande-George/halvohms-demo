@@ -7,7 +7,7 @@
  * past its promised turnaround time.
  */
 import type { DiagnosticReport, FacilityScope, LabTest, Observation, ServiceRequest } from "@/lib/types";
-import { findLabTest } from "@/lib/codes/loinc";
+import { findLabTest } from "./lab-catalogue";
 import { lagosDate } from "@/lib/utils/time";
 import { patientBrief, type PatientBrief } from "./front-office";
 import { getLabQueue } from "./orders";
@@ -27,7 +27,10 @@ export interface LabWorkItem {
   ageMinutes: number;
   /** Past the turnaround time promised for its priority */
   overdue: boolean;
+  /** The first result (the only one for a single-result test) */
   observation?: Observation;
+  /** Every result, in the test's field order (several for a panel such as a full blood count) */
+  observations: Observation[];
   report?: DiagnosticReport;
   enteredBy?: string;
   authorisedBy?: string;
@@ -62,13 +65,15 @@ export function getLabWorklist(filter: { scope?: FacilityScope } = {}): LabWorkI
   const items: LabWorkItem[] = [];
 
   for (const request of requests) {
+    // Point-of-care tests are done at the bedside, not by the lab
+    if (request.pointOfCare) continue;
     const test = findLabTest(request.code.code);
     const patient = findRecord("patients", request.patientId);
     if (!test || !patient) continue;
     const report = reports.find((r) => r.serviceRequestId === request.id);
     // Signed-off work only stays on the board for the day it was signed
     if (request.stage === "authorised" && (!report?.authorisedAt || lagosDate(report.authorisedAt) !== today)) continue;
-    const observation = report?.resultObservationIds[0] ? findRecord("observations", report.resultObservationIds[0]) : undefined;
+    const observations = (report?.resultObservationIds ?? []).map((id) => findRecord("observations", id)).filter((o): o is Observation => !!o);
     const ageMinutes = Math.max(0, Math.round((now - Date.parse(request.requestedAt)) / 60_000));
     const step = STEP[request.stage];
     items.push({
@@ -79,7 +84,8 @@ export function getLabWorklist(filter: { scope?: FacilityScope } = {}): LabWorkI
       orderedBy: nameOf(request.requesterId) ?? "",
       ageMinutes,
       overdue: step !== "done" && ageMinutes > turnaroundMinutes(request, test),
-      observation,
+      observation: observations[0],
+      observations,
       report,
       enteredBy: nameOf(report?.performerId),
       authorisedBy: nameOf(report?.authorisedBy),

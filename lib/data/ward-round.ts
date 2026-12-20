@@ -7,7 +7,8 @@
  * Saving a review and ticking jobs are in ward-round-actions.ts.
  */
 import type { Encounter, FacilityScope, ID, Observation, RoundJob, Ward, WardRoundReview } from "@/lib/types";
-import { findLabTest, VITAL_SIGNS } from "@/lib/codes/loinc";
+import { VITAL_SIGNS } from "@/lib/codes/loinc";
+import { findLabTest } from "./lab-catalogue";
 import { can, ROLE_LABELS } from "@/lib/permissions";
 import { news2, type News2Result } from "@/lib/utils/news2";
 import { richTextToPlain } from "@/lib/utils/rich-text";

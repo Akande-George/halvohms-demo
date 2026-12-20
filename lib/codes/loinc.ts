@@ -2,7 +2,7 @@
  * Lab tests and vital signs with LOINC codes, UCUM units and adult reference ranges.
  * Ranges are typical adult values for the demo, not clinical guidance.
  */
-import type { Coding, Interpretation, LabTest, ReferenceRange } from "@/lib/types";
+import type { Coding, Interpretation, LabTest, LabTestField, ReferenceRange, ResultDefinition } from "@/lib/types";
 import { nairaToKobo } from "@/lib/utils/money";
 
 /** Short helper so the table below stays readable. */
@@ -56,7 +56,7 @@ function coded(
 
 const POS_NEG = ["Negative", "Positive"];
 
-export const LAB_TESTS: LabTest[] = [
+const SINGLE_TESTS: LabTest[] = [
   // Haematology
   numeric("718-7", "Hemoglobin [Mass/volume] in Blood", "Haemoglobin", "blood", "g/dL", { low: 12, high: 17.5 }, 2500, { criticalLow: 7, criticalHigh: 20 }),
   numeric("4544-3", "Hematocrit [Volume Fraction] of Blood by Automated count", "PCV / haematocrit", "blood", "%", { low: 36, high: 50 }, 1500, { criticalLow: 21 }),
@@ -116,7 +116,36 @@ export const LAB_TESTS: LabTest[] = [
   numeric("5811-5", "Specific gravity of Urine by Test strip", "Urine specific gravity", "urine", "1", { low: 1.005, high: 1.03 }, 500),
   coded("5804-0", "Protein [Mass/volume] in Urine by Test strip", "Urine protein", "urine", ["Negative", "Trace", "1+", "2+", "3+"], "Negative", 500),
   coded("5792-7", "Glucose [Mass/volume] in Urine by Test strip", "Urine glucose", "urine", ["Negative", "Trace", "1+", "2+", "3+"], "Negative", 500),
+  // Quick tests at the bedside, in clinic or in the community (point of care)
+  { ...coded("70569-9", "Plasmodium falciparum Ag [Presence] in Blood by Rapid immunoassay", "Malaria RDT", "blood", POS_NEG, "Negative", 1000), pointOfCare: true },
+  { ...numeric("41653-7", "Glucose [Mass/volume] in Capillary blood by Glucometer", "Finger-prick blood glucose", "blood", "mg/dL", { low: 70, high: 140 }, 500, { criticalLow: 45, criticalHigh: 400, turnaroundHours: 0 }), pointOfCare: true },
+  { ...coded("68961-2", "HIV 1+2 Ab [Presence] in Serum, Plasma or Blood by Rapid immunoassay", "HIV rapid test", "blood", ["Non-reactive", "Reactive"], "Non-reactive", 1500), pointOfCare: true },
 ];
+
+/** A result field built from a single test in the list above, so panels reuse the same codes and ranges. */
+function fieldOf(loinc: string): LabTestField {
+  const t = SINGLE_TESTS.find((x) => x.loinc === loinc)!;
+  return { code: t.loinc, codeSystem: "LOINC", name: t.shortName, resultType: t.resultType, unit: t.unit, referenceRange: t.referenceRange, criticalLow: t.criticalLow, criticalHigh: t.criticalHigh, options: t.options, normalOption: t.normalOption };
+}
+
+/** A test with several results, each a field. */
+function panel(loinc: string, name: string, shortName: string, specimen: LabTest["specimen"], fieldCodes: string[], naira: number, extra: Partial<LabTest> = {}): LabTest {
+  return { id: `lab-${loinc}`, loinc, name, shortName, specimen, resultType: "numeric", priceKobo: nairaToKobo(naira), turnaroundHours: 4, fields: fieldCodes.map(fieldOf), ...extra };
+}
+
+/** Panels: one order, several results (FHIR: one DiagnosticReport with an Observation per field). */
+const PANELS: LabTest[] = [
+  panel("58410-2", "CBC panel - Blood by Automated count", "Full blood count (FBC)", "blood", ["718-7", "4544-3", "6690-2", "777-3", "789-8", "787-2", "770-8", "736-9"], 6000),
+  panel("24321-2", "Basic metabolic 2000 panel - Serum or Plasma", "Electrolytes, urea and creatinine (E/U/Cr)", "serum", ["2951-2", "2823-3", "2075-0", "1963-8", "3094-0", "2160-0"], 9000),
+  panel("24325-3", "Hepatic function 2000 panel - Serum or Plasma", "Liver function tests (LFT)", "serum", ["1742-6", "1920-8", "6768-6", "1975-2", "1968-7", "1751-7", "2885-2"], 12000),
+  panel("57698-3", "Lipid panel with direct LDL - Serum or Plasma", "Lipid profile", "serum", ["2093-3", "2571-8", "2085-9", "13457-7"], 10000),
+  panel("24357-6", "Urinalysis macro (dipstick) panel - Urine", "Urinalysis (dipstick)", "urine", ["5803-2", "5811-5", "5804-0", "5792-7"], 1500, { pointOfCare: true, turnaroundHours: 0 }),
+];
+
+/** Single tests that also count as point-of-care (the urine pregnancy test is done in clinic) */
+const ALSO_POINT_OF_CARE = new Set(["2106-3"]);
+
+export const LAB_TESTS: LabTest[] = [...SINGLE_TESTS.map((t) => (ALSO_POINT_OF_CARE.has(t.loinc) ? { ...t, pointOfCare: true } : t)), ...PANELS];
 
 /** Vital signs, recorded as Observations with category "vital-signs". */
 export const VITAL_SIGNS = {
@@ -168,14 +197,27 @@ export function findLabTest(idOrLoinc: string): LabTest | undefined {
 }
 
 export function labCoding(test: LabTest): Coding {
-  return { system: "LOINC", code: test.loinc, display: test.name };
+  return { system: test.codeSystem ?? "LOINC", code: test.loinc, display: test.name };
+}
+
+/**
+ * The result boxes of a test: its fields for a panel, or the test itself as
+ * one field. Result entry and sign-off work with fields, so both kinds look the same.
+ */
+export function resultFields(test: LabTest): LabTestField[] {
+  if (test.fields?.length) return test.fields;
+  return [{ code: test.loinc, codeSystem: test.codeSystem ?? "LOINC", name: test.shortName, resultType: test.resultType, unit: test.unit, referenceRange: test.referenceRange, criticalLow: test.criticalLow, criticalHigh: test.criticalHigh, options: test.options, normalOption: test.normalOption }];
+}
+
+export function fieldCoding(field: LabTestField): Coding {
+  return { system: field.codeSystem, code: field.code, display: field.name };
 }
 
 /**
  * Work out the abnormal flag for a result.
  * Numeric: compares with the range and critical limits. Coded: anything other than the normal option is "A".
  */
-export function interpret(test: LabTest, value: number | string): Interpretation | undefined {
+export function interpret(test: ResultDefinition, value: number | string): Interpretation | undefined {
   if (test.resultType === "coded") {
     if (!test.normalOption) return undefined;
     return value === test.normalOption ? "N" : "A";

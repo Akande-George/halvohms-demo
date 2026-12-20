@@ -23,8 +23,17 @@ function ago(minutes: number) {
   return `${Math.floor(minutes / (24 * 60))} d ago`;
 }
 
-/** The result value with its unit, e.g. "6.2 g/dL" or "Positive". */
+/** True if any result is a critical value (LL or HH). */
+export function hasCritical(item: Pick<LabWorkItem, "observations">): boolean {
+  return item.observations.some((o) => o.interpretation === "LL" || o.interpretation === "HH");
+}
+
+/** The result with its unit, e.g. "6.2 g/dL" or "Positive". A panel shows a count: "8 results, 2 abnormal". */
 export function resultText(item: LabWorkItem): string {
+  if (item.observations.length > 1) {
+    const abnormal = item.observations.filter((o) => o.interpretation && o.interpretation !== "N").length;
+    return `${item.observations.length} results${abnormal ? `, ${abnormal} abnormal` : ""}`;
+  }
   const o = item.observation;
   if (!o) return "";
   if (o.valueQuantity) return `${o.valueQuantity.value} ${unitLabel(o.valueQuantity.unit)}`.trim();
@@ -34,7 +43,7 @@ export function resultText(item: LabWorkItem): string {
 /** One test on the lab work list: priority, patient, test, sample, result, and the buttons for the next step. */
 export function LabWorkRow({ item, actions }: { item: LabWorkItem; actions?: ReactNode }) {
   const { request, test, patient } = item;
-  const critical = item.observation?.interpretation === "LL" || item.observation?.interpretation === "HH";
+  const critical = hasCritical(item);
   const rejections = request.sampleRejections ?? [];
   return (
     <li className={cn("flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center", critical && "bg-destructive-tint/60")}>
@@ -82,8 +91,8 @@ export function LabWorkRow({ item, actions }: { item: LabWorkItem; actions?: Rea
 
       {item.observation && (
         <div className="flex items-center gap-2 lg:w-56 lg:justify-end">
-          <span className={cn("font-mono text-sm font-semibold tabular-nums", critical ? "text-destructive-foreground" : "text-foreground")}>{resultText(item)}</span>
-          <ResultFlag flag={item.observation.interpretation} />
+          <span className={cn("text-sm font-semibold tabular-nums", item.observations.length === 1 && "font-mono", critical ? "text-destructive-foreground" : "text-foreground")}>{resultText(item)}</span>
+          {item.observations.length === 1 ? <ResultFlag flag={item.observation.interpretation} /> : critical && <StatusBadge tone="danger">Critical</StatusBadge>}
         </div>
       )}
       {actions && <div className="flex flex-wrap gap-2 lg:w-64 lg:justify-end">{actions}</div>}

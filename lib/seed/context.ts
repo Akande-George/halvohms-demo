@@ -66,6 +66,7 @@ export function emptyDatabase(): Database {
     priceList: [],
     tariffs: [],
     drugs: [],
+    labTests: [],
     supplyItems: [],
     invoices: [],
     payments: [],

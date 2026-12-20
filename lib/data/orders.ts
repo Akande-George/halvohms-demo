@@ -8,7 +8,9 @@
  * Cancelling it adds a reversal line.
  */
 import type { DiagnosticReport, FacilityScope, ID, ImagingStudyRef, Observation, OrderStage, Practitioner, Regulator, RequestPriority, ServiceRequest } from "@/lib/types";
-import { findLabTest, interpret, labCoding } from "@/lib/codes/loinc";
+import { labCoding, resultFields } from "@/lib/codes/loinc";
+import { findLabTest } from "./lab-catalogue";
+import { assertResultValues, flagSummary, saveResultRecords, type ResultValues } from "./lab-results";
 import { findImagingTest, imagingCoding } from "@/lib/codes/procedures";
 import { newStudyInstanceUid } from "./imaging";
 import { pad } from "@/lib/utils/ids";
@@ -16,7 +18,7 @@ import { richTextLength } from "@/lib/utils/rich-text";
 import { lagosDate, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { logAudit } from "./audit";
-import { postCharge, reverseCharge } from "./billing";
+import { postCharge, priceFor, reverseCharge } from "./billing";
 import { loadEncounter } from "./encounters";
 import { NotFoundError, RuleError } from "./errors";
 import { activeOnly, findRecord, insertRecord, listRecords, updateRecord } from "./records";
@@ -32,6 +34,9 @@ export function orderLabTest(encounterId: ID, testIdOrLoinc: string, options: { 
   const encounter = loadEncounter(encounterId);
   const test = findLabTest(testIdOrLoinc);
   if (!test) throw new NotFoundError("Lab test", testIdOrLoinc);
+  if (findRecord("labTests", test.id)?.recordStatus === "archived") throw new RuleError(`${test.shortName} has been archived in the lab catalogue. Choose another test.`);
+  // Check the price before saving the order, so a refused order leaves nothing half-saved
+  if (!priceFor(encounter.facilityId, test.loinc)) throw new RuleError(`No price is set for ${test.shortName} at this facility. Ask the facility admin to add it to the price list.`);
   const duplicate = activeOnly(listRecords("serviceRequests")).find(
     (r) => r.encounterId === encounterId && r.code.code === test.loinc && r.stage !== "cancelled",
   );
@@ -180,63 +185,35 @@ export function rejectSample(id: ID, reason: string): ServiceRequest {
 }
 
 /**
- * Enter a result. It is "preliminary" until someone authorises it, so the
- * doctor sees it is not final. The abnormal flag is worked out from the
- * LOINC test's reference range.
+ * Enter the results of a lab order: one value per result field (a panel
+ * such as a full blood count has several). They are "preliminary" until
+ * someone authorises them, so the doctor sees they are not final. Abnormal
+ * flags are worked out from each field's reference range.
  */
-export function enterLabResult(id: ID, value: number | string, comment?: string): { observation: Observation; report: DiagnosticReport } {
+export function enterLabResults(id: ID, values: ResultValues, comment?: string): { observations: Observation[]; report: DiagnosticReport } {
   const user = assertCan("lab-results", "create");
   const request = loadRequest(id);
   assertFacilityAccess(user, request.facilityId, "This order");
   if (request.category !== "laboratory") throw new RuleError("This is not a lab order.");
   if (request.stage !== "sample-collected" && request.stage !== "in-progress") throw new RuleError("Collect the sample before entering a result.");
-  const test = findLabTest(request.code.code)!;
-  if (test.resultType === "numeric" && (String(value).trim() === "" || Number.isNaN(Number(value)))) throw new RuleError("Enter a number.");
-  if (test.resultType === "numeric" && Number(value) < 0) throw new RuleError("A result cannot be negative.");
-  if (test.resultType === "coded" && !test.options?.includes(String(value))) throw new RuleError(`Choose one of: ${test.options?.join(", ")}`);
-
-  const observation = insertRecord(
-    "observations",
-    {
-      resourceType: "Observation",
-      facilityId: request.facilityId,
-      patientId: request.patientId,
-      encounterId: request.encounterId,
-      category: "laboratory",
-      code: labCoding(test),
-      valueQuantity: test.resultType === "numeric" ? { value: Number(value), unit: test.unit! } : undefined,
-      valueString: test.resultType === "coded" ? String(value) : undefined,
-      referenceRange: test.referenceRange,
-      interpretation: interpret(test, value),
-      observationStatus: "preliminary",
-      effectiveAt: request.specimen?.collectedAt ?? nowIso(),
-      performerId: user.id,
-      serviceRequestId: id,
-    },
-    user.id,
-    "obs",
-  );
-  const report = insertRecord(
-    "diagnosticReports",
-    {
-      resourceType: "DiagnosticReport",
-      facilityId: request.facilityId,
-      patientId: request.patientId,
-      serviceRequestId: id,
-      category: "laboratory",
-      code: labCoding(test),
-      reportStatus: "preliminary",
-      resultObservationIds: [observation.id],
-      conclusion: comment,
-      performerId: user.id,
-    },
-    user.id,
-    "dr",
-  );
+  const test = findLabTest(request.code.code);
+  if (!test) throw new NotFoundError("Lab test", request.code.code);
+  assertResultValues(test, values);
+  const saved = saveResultRecords(request, test, values, { status: "preliminary", performerId: user.id, effectiveAt: request.specimen?.collectedAt ?? nowIso(), comment });
   updateRecord("serviceRequests", id, { stage: "resulted" }, user.id);
-  const flag = observation.interpretation && observation.interpretation !== "N" ? ` (flag ${observation.interpretation})` : "";
-  logAudit({ action: "create", resourceType: "Observation", resourceId: observation.id, patientId: request.patientId, facilityId: request.facilityId, summary: `Entered ${test.shortName} result${flag}` });
-  return { observation, report };
+  logAudit({ action: "create", resourceType: "DiagnosticReport", resourceId: saved.report.id, patientId: request.patientId, facilityId: request.facilityId, summary: `Entered ${test.shortName} result${saved.observations.length > 1 ? "s" : ""}${flagSummary(saved.observations)}` });
+  return saved;
+}
+
+/** Shortcut for a test with one result. */
+export function enterLabResult(id: ID, value: number | string, comment?: string): { observation: Observation; observations: Observation[]; report: DiagnosticReport } {
+  const request = loadRequest(id);
+  const test = findLabTest(request.code.code);
+  if (!test) throw new NotFoundError("Lab test", request.code.code);
+  const fields = resultFields(test);
+  if (fields.length > 1) throw new RuleError(`${test.shortName} has ${fields.length} results. Enter each one.`);
+  const saved = enterLabResults(id, { [fields[0].code]: value }, comment);
+  return { observation: saved.observations[0], ...saved };
 }
 
 // ─── Imaging workflow ───────────────────────────────────────────────────

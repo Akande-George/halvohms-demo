@@ -635,6 +635,8 @@ export interface ServiceRequest extends BaseRecord {
   targetDepartmentId?: ID;
   /** For department referrals: the new visit opened in that department's queue */
   targetEncounterId?: ID;
+  /** A quick test recorded at the bedside, not sent to the lab */
+  pointOfCare?: boolean;
   /** For referrals to a hospital outside the group: where the patient is sent */
   externalTarget?: ExternalReferralTarget;
   /** How the referral letter left the building (outside hospitals only) */
@@ -835,14 +837,43 @@ export interface MedicationAdministration extends BaseRecord {
 
 // ─── Lab, imaging and procedure catalogues ──────────────────────────────
 
+/**
+ * How one result is written down: a number with a unit and normal range,
+ * or a choice from a list. A single test is one of these; a test with
+ * several results (a panel) has one per field.
+ */
+export interface ResultDefinition {
+  /** "numeric" results have a unit and range; "coded" results pick from options */
+  resultType: "numeric" | "coded";
+  /** UCUM unit code */
+  unit?: string;
+  referenceRange?: ReferenceRange;
+  /** Values below/above these are critical (LL / HH) */
+  criticalLow?: number;
+  criticalHigh?: number;
+  options?: string[];
+  /** The coded option that counts as normal */
+  normalOption?: string;
+}
+
+/** One result box in a test with several results, e.g. "Platelets" in a full blood count. */
+export interface LabTestField extends ResultDefinition {
+  /** LOINC code, or a local code for a field the hospital made up */
+  code: string;
+  codeSystem: "LOINC" | "LOCAL";
+  name: string;
+}
+
 export interface LabTest {
   id: ID;
-  /** LOINC code */
+  /** LOINC code, or a local code (codeSystem "LOCAL") for a test the hospital added without one */
   loinc: string;
+  /** Defaults to LOINC */
+  codeSystem?: "LOINC" | "LOCAL";
   name: string;
   shortName: string;
   specimen: "blood" | "serum" | "plasma" | "urine" | "stool" | "sputum" | "swab";
-  /** "numeric" results have a unit and range; "coded" results pick from options */
+  /** "numeric" results have a unit and range; "coded" results pick from options. Ignored when `fields` is set. */
   resultType: "numeric" | "coded";
   /** UCUM unit code */
   unit?: string;
@@ -855,6 +886,16 @@ export interface LabTest {
   normalOption?: string;
   priceKobo: Kobo;
   turnaroundHours: number;
+  /** A test with several results (FHIR: one Observation per field under one DiagnosticReport) */
+  fields?: LabTestField[];
+  /** A quick test done at the bedside, in clinic or in the community, recorded by a nurse or doctor without the lab */
+  pointOfCare?: boolean;
+}
+
+/** A lab test the hospital added to its own catalogue (FHIR ActivityDefinition with ObservationDefinitions). */
+export interface CatalogueLabTest extends BaseRecord, LabTest {
+  id: ID;
+  resourceType: "ActivityDefinition";
 }
 
 export interface ImagingTest {
@@ -1785,6 +1826,8 @@ export interface MortuaryCase extends BaseRecord {
 export interface Database {
   organisations: Organisation[];
   drugs: CatalogueDrug[];
+  /** Lab tests the hospital added; the built-in ones are in lib/codes/loinc.ts */
+  labTests: CatalogueLabTest[];
   supplyItems: CatalogueItem[];
   facilities: Facility[];
   departments: Department[];

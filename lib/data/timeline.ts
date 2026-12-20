@@ -4,7 +4,8 @@
  * so it adds no new access (and no extra audit entry).
  */
 import type { ID, ISODateTime } from "@/lib/types";
-import { findLabTest, VITAL_SHORT_NAMES, unitLabel } from "@/lib/codes/loinc";
+import { VITAL_SHORT_NAMES, unitLabel } from "@/lib/codes/loinc";
+import { findLabTest } from "./lab-catalogue";
 import type { PatientChart } from "./chart";
 
 export type TimelineKind = "visit" | "admission" | "vitals" | "diagnosis" | "result" | "medicine" | "document";
