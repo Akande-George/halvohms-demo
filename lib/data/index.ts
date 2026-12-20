@@ -8,7 +8,7 @@
  * Not exported on purpose: store read/write and records.ts helpers, so pages
  * cannot skip the permission and audit checks.
  */
-export { subscribe, getVersion } from "./store";
+export { subscribe, getVersion, isStorageFull } from "./store";
 export * from "./errors";
 export * from "./schemas";
 export * from "./session";

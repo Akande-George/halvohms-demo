@@ -63,13 +63,25 @@ function readKey<T>(key: string): T | null {
   }
 }
 
-function writeKey(key: string, value: unknown): void {
+/** True when the browser refused to save (its storage is full). The demo then runs from memory only. */
+let storageFull = false;
+
+/** Save one value. Returns false (and remembers it) if the browser refused. */
+function writeKey(key: string, value: unknown): boolean {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch (error) {
     // Most likely the browser's storage quota is full
     console.warn("Could not save demo data", error);
+    storageFull = true;
+    return false;
   }
+}
+
+/** True if this browser could not save the demo data, so changes are lost on reload. */
+export function isStorageFull(): boolean {
+  return storageFull;
 }
 
 // ─── Compact storage ────────────────────────────────────────────────────
@@ -125,20 +137,40 @@ function freshSeed(): Database {
 /** Write a full seed into storage and memory. */
 function writeSeed(seed: Database): void {
   memory = {};
+  storageFull = false;
+  // Clear the old copy first (but keep settings such as the hospital name), so there is room for the new one
+  window.localStorage.removeItem(META_KEY);
+  const oldKeys: string[] = [];
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (key?.startsWith(PREFIX) && !key.startsWith(`${PREFIX}setting:`)) oldKeys.push(key);
+  }
+  oldKeys.forEach((key) => window.localStorage.removeItem(key));
+
+  let allSaved = true;
   for (const name of Object.keys(seed) as CollectionName[]) {
-    writeKey(PREFIX + name, packRows(name, seed[name]));
+    if (!writeKey(PREFIX + name, packRows(name, seed[name]))) allSaved = false;
     (memory as Record<string, unknown>)[name] = seed[name];
   }
-  const meta: StoreMeta = { schemaVersion: SCHEMA_VERSION, seededAt: new Date().toISOString() };
-  writeKey(META_KEY, meta);
+  // Only mark the data as saved when every part was saved. Otherwise the next
+  // page load would trust a half-saved copy and show empty lists.
+  if (allSaved) {
+    const meta: StoreMeta = { schemaVersion: SCHEMA_VERSION, seededAt: new Date().toISOString() };
+    writeKey(META_KEY, meta);
+  }
 }
 
-/** First time in a browser: seed the data if there is none, or if it is from an older version. */
+/** First time in a browser: seed the data if there is none, if it is from an older version, or if it was only half saved. */
 function ensureSeeded(): void {
   if (checkedMeta) return;
   checkedMeta = true;
   const meta = readKey<StoreMeta>(META_KEY);
-  if (!meta || meta.schemaVersion !== SCHEMA_VERSION) writeSeed(freshSeed());
+  const halfSaved = window.localStorage.getItem(`${PREFIX}facilities`) === null || window.localStorage.getItem(`${PREFIX}practitioners`) === null;
+  if (!meta || meta.schemaVersion !== SCHEMA_VERSION || halfSaved) {
+    writeSeed(freshSeed());
+    // This runs while a page is drawing, so tell listeners (the storage-full warning) just after
+    if (storageFull) queueMicrotask(notify);
+  }
 }
 
 // ─── Public API for the rest of lib/data ────────────────────────────────

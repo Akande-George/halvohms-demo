@@ -1,13 +1,15 @@
 "use client";
 
 import { RotateCcw, TriangleAlert } from "lucide-react";
-import { useState } from "react";
-import { resetDemoData } from "@/lib/data";
+import { useState, useSyncExternalStore } from "react";
+import { isStorageFull, resetDemoData, subscribe } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 
 /** The amber "Demo mode, fake data" strip at the top of every page, with the reset button. */
 export function DemoBanner() {
   const [stage, setStage] = useState<"idle" | "confirm" | "done">("idle");
+  // The browser would not save the demo (its storage is full): it still works, but only until a reload
+  const storageFull = useSyncExternalStore(subscribe, isStorageFull, () => false);
 
   function reset() {
     resetDemoData();
@@ -23,6 +25,11 @@ export function DemoBanner() {
           <strong className="font-semibold">Demo mode, fake data.</strong>
           <span className="hidden sm:inline">Every person and record here is made up. Changes stay in this browser.</span>
         </p>
+        {storageFull && (
+          <p role="status" className="font-medium">
+            This browser&apos;s storage is full, so changes will be lost when you reload. Clear this site&apos;s data in your browser settings to fix it.
+          </p>
+        )}
         <div className="ml-auto flex items-center gap-1" aria-live="polite">
           {stage === "idle" && (
             <Button variant="ghost" size="xs" className="text-warning-foreground hover:bg-warning/20 hover:text-warning-foreground" onClick={() => setStage("confirm")}>
