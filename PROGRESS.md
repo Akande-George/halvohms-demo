@@ -767,7 +767,7 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - New "Blood bank" page (under Laboratory) for each facility. FHIR shape: each bag is a `BiologicallyDerivedProduct` with a unit number, blood group, component, volume, collection and expiry dates.
 - Stock table by blood group and component (whole blood, packed red cells, platelets, fresh frozen plasma, cryoprecipitate). Red cells below the minimum show as low stock (O+ keeps a bigger buffer).
 - Each bag moves through: received (quarantine) → screened for HIV, hepatitis B, hepatitis C and syphilis → on the shelf → crossmatched for a patient (72 hours) → issued. Any reactive screen discards the bag with the reason. Expired bags are flagged in red and can only be discarded.
-- Crossmatch only lists patients admitted or in a visit; it saves the blood group if the record has none, refuses a group that differs from the record, and blocks incompatible blood (red cells and plasma follow their own rules).
+- Crossmatch: search the patient by name, MRN or ward (only patients admitted or in a visit are found); it saves the blood group if the record has none, refuses a group that differs from the record, and blocks incompatible blood (red cells and plasma follow their own rules).
 - Issuing asks who collected the bag and puts it on the patient's bill (new price list category "Blood bank": ₦15,000 to ₦30,000 a unit).
 - Permissions: lab scientists do everything; doctors, nurses and the theatre manager can see the stock only.
 - Seed: 28 units at Ilorin (O- red cells out, A+ low, 2 expiring, 1 expired, 3 in quarantine, 1 crossmatched, 2 discarded) and 14 at Lagos. Help topic "Blood bank" added. Data version 19 (old browser data reseeds).

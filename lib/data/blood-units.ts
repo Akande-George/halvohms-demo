@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import type { BloodUnit, ID, ScreenResult } from "@/lib/types";
-import { BLOOD_GROUPS, bloodComponent, isCompatible } from "@/lib/codes/blood";
+import { BLOOD_GROUPS, bloodComponent, isCompatible, withArticle } from "@/lib/codes/blood";
 import { addDaysIso, nowIso } from "@/lib/utils/time";
 import { assertCan, assertFacilityAccess, requireFacility } from "./access";
 import { logAudit } from "./audit";
@@ -144,7 +144,7 @@ export function crossmatchBloodUnit(id: ID, encounterId: ID, patientGroup?: stri
   const group = (patientGroup || patient.bloodGroup) as BloodUnit["bloodGroup"] | undefined;
   if (!group || !BLOOD_GROUPS.includes(group)) throw new RuleError("Enter the patient's blood group first.");
   if (patient.bloodGroup && patientGroup && patient.bloodGroup !== patientGroup) throw new RuleError(`The patient's record says ${patient.bloodGroup}, not ${patientGroup}. Repeat the grouping before you go on.`);
-  if (!isCompatible(group, unit.bloodGroup, unit.component)) throw new RuleError(`${unit.bloodGroup} ${bloodComponent(unit.component).name.toLowerCase()} cannot be given to a ${group} patient. Choose a compatible unit.`);
+  if (!isCompatible(group, unit.bloodGroup, unit.component)) throw new RuleError(`${unit.bloodGroup} ${bloodComponent(unit.component).name.toLowerCase()} cannot be given to ${withArticle(group)} patient. Choose a compatible unit.`);
   const at = nowIso();
   if (!patient.bloodGroup) updateRecord("patients", patient.id, { bloodGroup: group }, user.id);
   const saved = updateRecord("bloodUnits", id, { unitStatus: "reserved", reservation: { patientId: patient.id, encounterId, at, by: user.id, expiresAt: addDaysIso(at, CROSSMATCH_HOURS / 24) } }, user.id);

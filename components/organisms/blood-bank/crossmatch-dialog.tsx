@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { crossmatchBloodUnit, getBloodRecipients, type BloodUnitRow } from "@/lib/data";
-import { BLOOD_GROUPS, isCompatible } from "@/lib/codes/blood";
+import { BLOOD_GROUPS, isCompatible, withArticle } from "@/lib/codes/blood";
 import type { BloodGroup } from "@/lib/types";
 import { useData } from "@/lib/hooks/use-data";
 import { SummaryList, useConfirm } from "@/components/molecules/confirm-provider";
 import { ChoiceSelect } from "@/components/molecules/choice-select";
+import { CodeSearch } from "@/components/molecules/code-search";
 import { FormField } from "@/components/molecules/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,12 +28,19 @@ export function CrossmatchDialog({ row, onClose }: { row: BloodUnitRow | null; o
 function CrossmatchForm({ row, onClose }: { row: BloodUnitRow; onClose: () => void }) {
   const { data: recipients, error: loadError } = useData(() => getBloodRecipients(row.unit.facilityId), [row.unit.facilityId]);
   const [encounterId, setEncounterId] = useState("");
+  const [query, setQuery] = useState("");
   const [group, setGroup] = useState("");
   const [errors, setErrors] = useState<{ patient?: string; group?: string; form?: string }>({});
   const confirm = useConfirm();
   const chosen = recipients?.find((r) => r.encounter.id === encounterId);
   const patientGroup = (chosen?.bloodGroup ?? group) as BloodGroup | "";
   const compatible = patientGroup ? isCompatible(patientGroup, row.unit.bloodGroup, row.unit.component) : undefined;
+  // Match every word typed against the name, MRN and ward, e.g. "grace female"
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (recipients ?? []).filter((r) => {
+    const text = `${r.patient.name} ${r.patient.mrn ?? ""} ${r.where}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  }).slice(0, 20);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -47,7 +55,7 @@ function CrossmatchForm({ row, onClose }: { row: BloodUnitRow; onClose: () => vo
       return;
     }
     if (!compatible) {
-      setErrors({ form: `${row.unit.bloodGroup} ${row.componentName.toLowerCase()} cannot be given to a ${patientGroup} patient. Choose a compatible unit.` });
+      setErrors({ form: `${row.unit.bloodGroup} ${row.componentName.toLowerCase()} cannot be given to ${withArticle(patientGroup)} patient. Choose a compatible unit.` });
       return;
     }
     const ok = await confirm({
@@ -82,20 +90,55 @@ function CrossmatchForm({ row, onClose }: { row: BloodUnitRow; onClose: () => vo
         </DialogDescription>
       </DialogHeader>
 
-      <FormField id="xm-patient" label="Patient" error={errors.patient ?? loadError?.message}>
-        <ChoiceSelect
-          id="xm-patient"
-          value={encounterId}
-          invalid={!!errors.patient}
-          placeholder={recipients?.length === 0 ? "No patients in a visit or on a ward" : "Choose a patient…"}
-          onChange={(v) => {
-            setEncounterId(v);
-            setGroup("");
-            setErrors({});
-          }}
-          options={(recipients ?? []).map((r) => ({ value: r.encounter.id, label: `${r.patient.name} · ${r.where} · ${r.bloodGroup ?? "group not known"}` }))}
-        />
-      </FormField>
+      {chosen ? (
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium">Patient</p>
+          <div className="flex items-center gap-3 rounded-xl border bg-muted/40 px-3 py-2">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{chosen.patient.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {[chosen.patient.mrn, chosen.where, chosen.bloodGroup ?? "group not known"].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setEncounterId("");
+                setGroup("");
+                setErrors({});
+                // Put the cursor back in the search box
+                setTimeout(() => document.getElementById("xm-patient")?.focus(), 0);
+              }}
+            >
+              Change
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <CodeSearch
+            id="xm-patient"
+            label="Patient"
+            placeholder={recipients?.length === 0 ? "No patients in a visit or on a ward" : "Search by name, MRN or ward"}
+            minChars={1}
+            query={query}
+            onQuery={setQuery}
+            onPick={(id) => {
+              setEncounterId(id);
+              setGroup("");
+              setErrors({});
+            }}
+            options={matches.map((r) => ({ key: r.encounter.id, title: r.patient.name, subtitle: [r.patient.mrn, r.where].filter(Boolean).join(" · "), meta: r.bloodGroup ?? "Group not known" }))}
+          />
+          {(errors.patient ?? loadError?.message) && (
+            <p role="alert" className="text-xs font-medium text-destructive-foreground">
+              {errors.patient ?? loadError?.message}
+            </p>
+          )}
+        </div>
+      )}
 
       {chosen && !chosen.bloodGroup && (
         <FormField id="xm-group" label="Patient's blood group" hint="Not on the record yet. Enter the group from today's grouping." error={errors.group}>
@@ -105,7 +148,7 @@ function CrossmatchForm({ row, onClose }: { row: BloodUnitRow; onClose: () => vo
 
       {compatible !== undefined && (
         <p role="status" className={compatible ? "rounded-lg bg-success-tint px-3 py-2 text-sm text-success-foreground" : "rounded-lg bg-destructive-tint px-3 py-2 text-sm font-medium text-destructive-foreground"}>
-          {compatible ? `Compatible: ${row.unit.bloodGroup} ${row.componentName.toLowerCase()} can be given to a ${patientGroup} patient.` : `Not compatible: a ${patientGroup} patient cannot get ${row.unit.bloodGroup} ${row.componentName.toLowerCase()}.`}
+          {compatible ? `Compatible: ${row.unit.bloodGroup} ${row.componentName.toLowerCase()} can be given to ${withArticle(patientGroup)} patient.` : `Not compatible: ${withArticle(patientGroup)} patient cannot get ${row.unit.bloodGroup} ${row.componentName.toLowerCase()}.`}
         </p>
       )}
 

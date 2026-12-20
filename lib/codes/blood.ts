@@ -64,3 +64,8 @@ export function isCompatible(recipient: BloodGroup, donor: BloodGroup, component
   if (component === "whole-blood") return d === r;
   return d === "O" || d === r || r === "AB";
 }
+
+/** "an A+ patient", "a B+ patient": A, AB and O groups are read starting with a vowel sound */
+export function withArticle(group: string): string {
+  return `${group.startsWith("B") ? "a" : "an"} ${group}`;
+}
