@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { HandHelping, Pill } from "lucide-react";
-import { getDispensedToday, getFacility, getMyFacilities, getPharmacyQueue, getPharmacyStock, type PharmacyQueueItem } from "@/lib/data";
+import { getDispensedToday, getFacility, getMyFacilities, getPharmacyQueue, getPharmacyStock, groupQueueByPatient, type PharmacyPatientGroup, type PharmacyQueueItem } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { can } from "@/lib/permissions";
 import { formatTime } from "@/lib/utils/time";
@@ -11,13 +11,13 @@ import { EmptyState } from "@/components/molecules/empty-state";
 import { ErrorState } from "@/components/molecules/error-state";
 import { PageHeader } from "@/components/molecules/page-header";
 import { BOARD_TAB, TabCount } from "@/components/molecules/tab-count";
-import { PrescriptionTicket } from "@/components/molecules/prescription-ticket";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DispenseDialog } from "./dispense-dialog";
+import { PatientDispenseDialog, type DispenseTarget } from "./patient-dispense-dialog";
+import { PatientQueueCard } from "./patient-queue-card";
 import { QueryDialog } from "./query-dialog";
 import { DrugCataloguePanel } from "./drug-catalogue-panel";
 import { FormularyPanel } from "./formulary-panel";
@@ -35,7 +35,7 @@ export function PharmacyBoard() {
     () => ({ queue: getPharmacyQueue(scope), stock: getPharmacyStock({ scope }), today: getDispensedToday(scope) }),
     [scope],
   );
-  const [dispensing, setDispensing] = useState<PharmacyQueueItem | null>(null);
+  const [dispensing, setDispensing] = useState<DispenseTarget | null>(null);
   const [query, setQuery] = useState<{ item: PharmacyQueueItem; mode: "hold" | "resume" } | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
   if (!user) return null;
@@ -46,14 +46,14 @@ export function PharmacyBoard() {
   const where = scope !== "all" ? getFacility(scope).name : "all your facilities";
   const facilityNames = Object.fromEntries(getMyFacilities().map((f) => [f.id, f.name]));
 
-  function actionsFor(item: PharmacyQueueItem) {
+  function actionsFor(group: PharmacyPatientGroup, item: PharmacyQueueItem) {
     if (item.request.requestStatus === "on-hold") {
       return canQuery && <Button size="sm" variant="outline" onClick={() => setQuery({ item, mode: "resume" })}>Query answered</Button>;
     }
     return (
       <>
         {canDispense && (
-          <Button size="sm" disabled={item.inStock === 0} onClick={() => setDispensing(item)}>
+          <Button size="sm" disabled={item.inStock === 0} onClick={() => setDispensing({ group, only: [item.request.id] })}>
             {item.inStock < item.remaining && item.inStock > 0 ? "Part dispense" : "Dispense"}
           </Button>
         )}
@@ -120,9 +120,15 @@ export function PharmacyBoard() {
               {data.queue.length === 0 ? (
                 <EmptyState icon={Pill} title="No prescriptions waiting" />
               ) : (
-                <ul className="divide-y" aria-label="Prescriptions waiting">
-                  {data.queue.map((item) => (
-                    <PrescriptionTicket key={item.request.id} item={item} actions={actionsFor(item)} />
+                // One card per patient, their medicines underneath
+                <ul className="divide-y overflow-hidden rounded-xl" aria-label="Patients waiting for medicines">
+                  {groupQueueByPatient(data.queue).map((group) => (
+                    <PatientQueueCard
+                      key={group.key}
+                      group={group}
+                      onDispenseAll={canDispense ? () => setDispensing({ group }) : undefined}
+                      lineActions={(item) => actionsFor(group, item)}
+                    />
                   ))}
                 </ul>
               )}
@@ -176,7 +182,7 @@ export function PharmacyBoard() {
         </Tabs>
       )}
 
-      <DispenseDialog item={dispensing} onClose={() => setDispensing(null)} />
+      <PatientDispenseDialog target={dispensing} onClose={() => setDispensing(null)} />
       <QueryDialog item={query?.item ?? null} mode={query?.mode ?? "hold"} onClose={() => setQuery(null)} />
     </>
   );

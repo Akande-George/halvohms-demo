@@ -22,13 +22,16 @@ export function stockState(item: Pick<PharmacyQueueItem, "inStock" | "remaining"
   return { label: `${item.inStock} in stock`, tone: "ok" as const };
 }
 
-/** One prescription waiting at the pharmacy: who, what, how to take it, warnings, stock, and the buttons. */
-export function PrescriptionTicket({ item, actions }: { item: PharmacyQueueItem; actions?: ReactNode }) {
+/**
+ * One prescription waiting at the pharmacy: who, what, how to take it, warnings, stock, and the buttons.
+ * `underPatient` hides the patient, payer and allergies when a patient card above already shows them.
+ */
+export function PrescriptionTicket({ item, actions, underPatient = false }: { item: PharmacyQueueItem; actions?: ReactNode; underPatient?: boolean }) {
   const { request: rx, patient } = item;
   const onHold = rx.requestStatus === "on-hold";
   const stock = stockState(item);
   return (
-    <li className={cn("flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-start", onHold && "bg-muted/50")}>
+    <li className={cn("flex flex-col gap-3 py-4 lg:flex-row lg:items-start", underPatient ? "px-4" : "px-5", onHold && "bg-muted/50")}>
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-semibold text-foreground">
@@ -46,20 +49,20 @@ export function PrescriptionTicket({ item, actions }: { item: PharmacyQueueItem;
             Instructions: <RichText value={rx.instructions} />
           </div>
         )}
-        <p className="text-sm text-muted-foreground">
+        {!underPatient && <p className="text-sm text-muted-foreground">
           <Link href={`/patients/${patient.id}`} className="font-medium text-foreground hover:text-primary">
             {patient.name}
           </Link>{" "}
           · {patient.age} y {SEX[patient.gender]}
           {patient.mrn && <> · <span className="font-mono text-xs">{patient.mrn}</span></>}
-        </p>
+        </p>}
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>{item.prescriber}</span>
           <span className="inline-flex items-center gap-1">
             <Clock aria-hidden className="size-3.5" /> waiting {waitLabel(item.waitingMinutes)}
           </span>
         </p>
-        <div className="flex flex-wrap gap-1.5 pt-0.5">
+        {!underPatient && <div className="flex flex-wrap gap-1.5 pt-0.5">
           <StatusBadge tone={item.payerName ? "info" : "neutral"} dot={false}>
             {item.payerName ?? "Cash patient"}
           </StatusBadge>
@@ -68,7 +71,7 @@ export function PrescriptionTicket({ item, actions }: { item: PharmacyQueueItem;
               <ShieldAlert aria-hidden className="size-3.5" /> Allergic to {a.substance}
             </StatusBadge>
           ))}
-        </div>
+        </div>}
         {rx.overriddenWarnings?.map((w) => (
           <p key={w.warning} className="text-xs text-destructive-foreground">
             Prescriber overrode: {w.warning} Reason: {w.reason}

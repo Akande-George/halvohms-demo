@@ -345,6 +345,18 @@ const paraRx = D.prescribe(rxVisit.encounter.id, { drugId: "drug-pcm-500", dose:
 signIn("pharmacist");
 const rxItem = (id: string) => D.getPharmacyQueue().find((q) => q.request.id === id);
 check("the prescription is on the pharmacy queue with stock and payer", !!rxItem(paraRx.id) && rxItem(paraRx.id)!.inStock > 0);
+{
+  // Two medicines for one patient: one card at the counter, not two
+  D.signInAs(rxDoc.id);
+  const amoxRx = D.prescribe(rxVisit.encounter.id, { drugId: "drug-amox-500", dose: "500 mg", frequency: "TDS", durationDays: 5, quantity: 15 });
+  signIn("pharmacist");
+  const groups = D.getPharmacyQueueByPatient();
+  const mine = groups.filter((g) => g.patient.id === STORY_ID_TAJUDEEN && g.facilityId === rxVisit.encounter.facilityId);
+  check("a patient's prescriptions are grouped on one pharmacy card", mine.length === 1 && [paraRx.id, amoxRx.id].every((id) => mine[0].items.some((i) => i.request.id === id)));
+  check("pharmacy cards cover every prescription waiting", groups.reduce((n, g) => n + g.items.length, 0) === D.getPharmacyQueue().length);
+  D.dispense(amoxRx.id, { counselled: true });
+  check("dispensing one medicine leaves the patient's other medicine waiting", !!rxItem(paraRx.id) && !rxItem(amoxRx.id));
+}
 D.holdPrescription(paraRx.id, "Patient says paracetamol upsets him; confirm?");
 blocked("a prescription on hold cannot be dispensed", () => D.dispense(paraRx.id, { counselled: true }));
 D.signInAs(rxDoc.id);

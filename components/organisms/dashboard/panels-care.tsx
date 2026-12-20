@@ -2,13 +2,16 @@
 
 /** Dashboard lists for clinical and diagnostic roles. Each reads only what the role may see. */
 import type { FacilityScope } from "@/lib/types";
-import { getImagingQueue, getInpatients, getLabQueue, getPatientLabel, getPrescriptionQueue, getQueue, getTheatreSchedule, mrnAt, patientName } from "@/lib/data";
+import { getImagingQueue, getInpatients, getLabQueue, getPatientLabel, getPharmacyQueueByPatient, getQueue, getTheatreSchedule, mrnAt, patientName } from "@/lib/data";
 import { findProcedure } from "@/lib/codes/procedures";
-import { useData } from "@/lib/hooks/use-data";
+import { useState } from "react";
+import { can } from "@/lib/permissions";
+import { useData, useSession } from "@/lib/hooks/use-data";
 import { richTextToPlain } from "@/lib/utils/rich-text";
 import { formatDateTime, formatTime, lagosDate } from "@/lib/utils/time";
 import { CodeChip } from "@/components/atoms/code-chip";
 import { StatusBadge, type Tone } from "@/components/atoms/status-badge";
+import { PatientDispenseDialog, type DispenseTarget } from "@/components/organisms/pharmacy/patient-dispense-dialog";
 import { ListPanel } from "./list-panel";
 
 const LIMIT = 6;
@@ -77,21 +80,43 @@ export function OrdersPanel({ scope, category }: { scope: FacilityScope; categor
 }
 
 export function PrescriptionsPanel({ scope }: { scope: FacilityScope }) {
-  const { data, error } = useData(() => getPrescriptionQueue(scope), [scope]);
-  const rows = data?.slice(0, LIMIT).map(({ request, remaining, inStock }) => {
-    const p = getPatientLabel(request.patientId, request.facilityId);
+  const { user } = useSession();
+  const { data, error } = useData(() => getPharmacyQueueByPatient(scope), [scope]);
+  // Clicking a patient opens the dispense window right here, with all their medicines
+  const [dispensing, setDispensing] = useState<DispenseTarget | null>(null);
+  const canDispense = !!user && can(user, "dispensing", "create");
+  const rows = data?.slice(0, LIMIT).map((group) => {
+    const short = group.items.filter((i) => i.inStock < i.remaining).length;
+    const onHold = group.items.every((i) => i.request.requestStatus === "on-hold");
     return {
-      id: request.id,
-      primary: (
-        <span className="font-medium">
-          {request.genericName} {request.strength}
-        </span>
+      id: group.key,
+      primary: <span className="font-medium">{group.patient.name}</span>,
+      secondary: group.items.map((i) => `${i.request.genericName} ${i.request.strength}`).join(", "),
+      aside: onHold ? (
+        <StatusBadge tone="warn">On hold</StatusBadge>
+      ) : short > 0 ? (
+        <StatusBadge tone="danger">{short === 1 ? "1 short of stock" : `${short} short of stock`}</StatusBadge>
+      ) : (
+        <StatusBadge tone="brand">{group.items.length === 1 ? "1 medicine" : `${group.items.length} medicines`}</StatusBadge>
       ),
-      secondary: `${p.name} · ${request.dose} ${request.frequency} for ${request.durationDays} days`,
-      aside: inStock < remaining ? <StatusBadge tone="danger">Short: {inStock} in stock</StatusBadge> : <StatusBadge tone="brand">{remaining} to give</StatusBadge>,
+      onClick: canDispense ? () => setDispensing({ group }) : undefined,
+      actionLabel: canDispense ? `Dispense for ${group.patient.name}` : undefined,
     };
   });
-  return <ListPanel title="Prescriptions waiting" description="Oldest first" rows={rows} error={error} empty="All prescriptions dispensed" more={(data?.length ?? 0) - LIMIT} />;
+  return (
+    <>
+      <ListPanel
+        title="Prescriptions waiting"
+        description="Longest wait first. Select a patient to dispense."
+        rows={rows}
+        error={error}
+        empty="All prescriptions dispensed"
+        more={(data?.length ?? 0) - LIMIT}
+        viewAll={{ href: "/pharmacy", label: "Open pharmacy" }}
+      />
+      <PatientDispenseDialog target={dispensing} onClose={() => setDispensing(null)} />
+    </>
+  );
 }
 
 export function InpatientsPanel({ scope }: { scope: FacilityScope }) {

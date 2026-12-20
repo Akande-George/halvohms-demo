@@ -87,3 +87,38 @@ export function getDispensedToday(scope?: FacilityScope): DispensedToday[] {
       };
     });
 }
+
+/** One patient at the pharmacy counter, with every prescription they are waiting for. */
+export interface PharmacyPatientGroup {
+  /** Patient and facility together: the same person at two facilities is two counters */
+  key: string;
+  patient: PatientBrief;
+  facilityId: ID;
+  allergies: AllergyIntolerance[];
+  payerName?: string;
+  /** How long their oldest prescription has waited */
+  waitingMinutes: number;
+  items: PharmacyQueueItem[];
+}
+
+/** Put the queue together by patient: the patient who has waited longest first, patients with only on-hold items last. */
+export function groupQueueByPatient(items: PharmacyQueueItem[]): PharmacyPatientGroup[] {
+  const groups = new Map<string, PharmacyPatientGroup>();
+  for (const item of items) {
+    const key = `${item.patient.id}:${item.request.facilityId}`;
+    const group = groups.get(key);
+    if (group) {
+      group.items.push(item);
+      group.waitingMinutes = Math.max(group.waitingMinutes, item.waitingMinutes);
+    } else {
+      groups.set(key, { key, patient: item.patient, facilityId: item.request.facilityId, allergies: item.allergies, payerName: item.payerName, waitingMinutes: item.waitingMinutes, items: [item] });
+    }
+  }
+  const allOnHold = (g: PharmacyPatientGroup) => g.items.every((i) => i.request.requestStatus === "on-hold");
+  return [...groups.values()].sort((a, b) => Number(allOnHold(a)) - Number(allOnHold(b)) || b.waitingMinutes - a.waitingMinutes);
+}
+
+/** The pharmacy queue, one entry per patient. */
+export function getPharmacyQueueByPatient(scope?: FacilityScope): PharmacyPatientGroup[] {
+  return groupQueueByPatient(getPharmacyQueue(scope));
+}
