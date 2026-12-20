@@ -16,6 +16,7 @@ import { lagosDate, lagosToIso, mondayOf } from "@/lib/utils/time";
 import { can, personLabel, PERMISSIONS, type Action, type Resource } from "@/lib/permissions";
 import { news2 } from "@/lib/utils/news2";
 import { ENCOUNTER_FORMS } from "@/lib/codes/encounter-forms";
+import { isCompatible } from "@/lib/codes/blood";
 import { draftSoapFromTranscript, SAMPLE_DICTATION } from "@/lib/utils/scribe";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -411,6 +412,47 @@ signIn("lab-scientist");
 check("a point-of-care test does not wait in the lab", !D.getLabWorklist().some((i) => i.request.id === rdt.request.id));
 signIn("cashier");
 check("a point-of-care test goes on the bill", D.getInvoices().some((inv) => inv.lines.some((l) => l.sourceId === rdt.request.id)));
+
+// ─── Blood bank ─────────────────────────────────────────────────────────
+D.resetDemoData();
+signIn("lab-scientist");
+const bank = D.getBloodBank("fac-ilr");
+check("blood bank: Ilorin is low on O-negative red cells", bank.lowStock.some((s) => s.group === "O-" && s.component === "packed-red-cells"));
+check("blood bank: units near expiry and an expired unit are flagged", bank.expiringSoon >= 2 && bank.expired >= 1, `${bank.expiringSoon} soon, ${bank.expired} expired`);
+check("blood bank: donations wait in quarantine and one unit is crossmatched", bank.quarantine.length === 3 && bank.reserved.length === 1 && !!bank.reserved[0].patient);
+blocked("blood bank: a donation needs the donor's phone", () => D.receiveBloodUnit({ bloodGroup: "O+", component: "whole-blood", collectedOn: lagosDate(), volumeMl: 450, source: "donation", donorName: "Musa Bello" }));
+blocked("blood bank: a unit past its shelf life cannot be received", () => D.receiveBloodUnit({ bloodGroup: "O+", component: "platelets", collectedOn: lagosDate(new Date(Date.now() - 10 * 86_400_000)), volumeMl: 50, source: "supplier", supplier: "NBSC" }));
+const newUnit = D.receiveBloodUnit({ bloodGroup: "O-", component: "packed-red-cells", collectedOn: lagosDate(), volumeMl: 280, source: "supplier", supplier: "National Blood Service Commission, Ilorin centre" });
+check("blood bank: a received unit starts in quarantine and expires after 42 days", newUnit.unitStatus === "quarantine" && Math.round((Date.parse(newUnit.expiresAt) - Date.parse(newUnit.collectedAt)) / 86_400_000) === 42);
+const recipients = D.getBloodRecipients("fac-ilr");
+// O-negative red cells suit every patient, so any patient on the list will do
+const target = recipients[0];
+const targetGroup = target?.bloodGroup ?? "O-";
+check("blood bank: patients in a visit or on a ward can be chosen", recipients.length > 3, `${recipients.length}`);
+blocked("blood bank: an unscreened unit cannot be crossmatched", () => D.crossmatchBloodUnit(newUnit.id, target.encounter.id, targetGroup));
+D.recordBloodScreening(newUnit.id, { hiv: "non-reactive", hbsag: "non-reactive", hcv: "non-reactive", syphilis: "non-reactive" });
+check("blood bank: a clear screen puts the unit on the shelf and ends the O-negative shortage", !D.getBloodBank("fac-ilr").lowStock.some((s) => s.group === "O-" && s.component === "packed-red-cells"));
+const reactiveUnit = D.receiveBloodUnit({ bloodGroup: "A+", component: "whole-blood", collectedOn: lagosDate(), volumeMl: 450, source: "donation", donorName: "Musa Bello", donorPhone: "0803 555 0101", donorKind: "family-replacement" });
+check("blood bank: a reactive screen discards the unit with the reason", D.recordBloodScreening(reactiveUnit.id, { hiv: "non-reactive", hbsag: "non-reactive", hcv: "reactive", syphilis: "non-reactive" }).discard?.reason.includes("Hepatitis C") === true);
+const wrongUnit = D.getBloodBank("fac-ilr").available.find((r) => !r.expired && !isCompatible(targetGroup, r.unit.bloodGroup, r.unit.component))!;
+blocked(`blood bank: ${wrongUnit.unit.bloodGroup} ${wrongUnit.componentName.toLowerCase()} is refused for a ${targetGroup} patient`, () => D.crossmatchBloodUnit(wrongUnit.unit.id, target.encounter.id, targetGroup));
+const xm = D.crossmatchBloodUnit(newUnit.id, target.encounter.id, targetGroup);
+check("blood bank: O- red cells are crossmatched for the patient", xm.unitStatus === "reserved" && xm.reservation?.patientId === target.patient.id && D.getPatientChart(target.patient.id).patient.bloodGroup === targetGroup);
+blocked("blood bank: a group different from the one on record is refused", () => D.crossmatchBloodUnit(wrongUnit.unit.id, target.encounter.id, targetGroup === "AB+" ? "O+" : "AB+"));
+blocked("blood bank: issue needs who collected it", () => D.issueBloodUnit(newUnit.id, ""));
+const expiredRow = D.getBloodBank("fac-ilr").available.find((r) => r.expired)!;
+blocked("blood bank: an expired unit cannot be crossmatched", () => D.crossmatchBloodUnit(expiredRow.unit.id, target.encounter.id));
+signIn("doctor");
+blocked("blood bank: a doctor can see stock but not issue blood", () => D.issueBloodUnit(newUnit.id, "Nurse Eze, female medical ward"));
+check("blood bank: a doctor can see the stock", D.getBloodBank("fac-ilr").stock.length === 40);
+signIn("lab-scientist");
+D.issueBloodUnit(newUnit.id, "Nurse Eze, female medical ward");
+signIn("cashier");
+check("blood bank: an issued unit goes on the patient's bill", D.getInvoices().some((inv) => inv.lines.some((l) => l.sourceId === newUnit.id && l.category === "blood")));
+signIn("lab-scientist");
+D.discardBloodUnit(expiredRow.unit.id, "Expired on the shelf");
+check("blood bank: discarding the expired unit clears the expired alert", D.getBloodBank("fac-ilr").expired === 0);
+blocked("blood bank: an issued unit cannot be discarded", () => D.discardBloodUnit(newUnit.id, "Wrong unit"));
 
 // ─── Pharmacy (phase 7) ─────────────────────────────────────────────────
 D.resetDemoData();

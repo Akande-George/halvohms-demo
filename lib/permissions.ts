@@ -66,6 +66,8 @@ export const RESOURCES = [
   "mortuary",
   // Quality dashboard and the incident and feedback log. create = log a case; update = assign, add notes, close
   "quality",
+  // Blood bank. create = receive a unit; update = screen, crossmatch, discard; approve = issue to a patient
+  "blood-bank",
   // Staff chat and notices. Posting a notice is decided by announceTargets(), not by this map
   "messages",
   "announcements",
@@ -116,6 +118,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   doctor: {
+    "blood-bank": V,
     messages: VC,
     announcements: V,
     dashboard: V,
@@ -151,6 +154,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   specialist: {
+    "blood-bank": V,
     messages: VC,
     announcements: V,
     dashboard: V,
@@ -185,6 +189,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   nurse: {
+    "blood-bank": V,
     messages: VC,
     announcements: V,
     dashboard: V,
@@ -232,6 +237,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   "lab-scientist": {
+    "blood-bank": VCUA,
     messages: VC,
     announcements: V,
     dashboard: V,
@@ -336,6 +342,7 @@ export const PERMISSIONS: Record<RoleId, PermissionMap> = {
   },
 
   "theatre-coordinator": {
+    "blood-bank": V,
     messages: VC,
     announcements: V,
     dashboard: V,

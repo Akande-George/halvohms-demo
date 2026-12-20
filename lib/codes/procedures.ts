@@ -45,6 +45,12 @@ export const SERVICE_FEES = [
   { code: "MORT-DAY", name: "Mortuary storage, per day", category: "mortuary" as const, naira: 5000 },
   { code: "MORT-EMB", name: "Embalming", category: "mortuary" as const, naira: 40000 },
   { code: "NURS-INJ", name: "Injection given at the clinic", category: "procedure" as const, naira: 1000 },
+  // Blood bank: one charge per unit issued, which includes grouping, screening and the crossmatch
+  { code: "BLOOD-WB", name: "Whole blood, per unit (screened and crossmatched)", category: "blood" as const, naira: 25000 },
+  { code: "BLOOD-PRC", name: "Packed red cells, per unit (screened and crossmatched)", category: "blood" as const, naira: 30000 },
+  { code: "BLOOD-PLT", name: "Platelets, per unit", category: "blood" as const, naira: 20000 },
+  { code: "BLOOD-FFP", name: "Fresh frozen plasma, per unit", category: "blood" as const, naira: 18000 },
+  { code: "BLOOD-CRYO", name: "Cryoprecipitate, per unit", category: "blood" as const, naira: 15000 },
 ];
 
 export function findProcedure(id: string): ProcedureDef | undefined {

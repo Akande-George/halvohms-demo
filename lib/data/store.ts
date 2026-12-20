@@ -15,7 +15,7 @@ import { buildSeed, DEFAULT_HOSPITAL } from "@/lib/seed";
 const PREFIX = "hms-demo:v1:";
 const META_KEY = `${PREFIX}meta`;
 /** Bump this when the shape of stored data changes; old data is then re-seeded. */
-const SCHEMA_VERSION = 18;
+const SCHEMA_VERSION = 19;
 
 interface StoreMeta {
   schemaVersion: number;

@@ -325,7 +325,7 @@ export interface Patient extends BaseRecord {
   address: Address;
   maritalStatus: "single" | "married" | "divorced" | "widowed" | "unknown";
   occupation?: string;
-  bloodGroup?: "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
+  bloodGroup?: BloodGroup;
   genotype?: "AA" | "AS" | "AC" | "SS" | "SC";
   allergies: AllergyIntolerance[];
   nextOfKin?: NextOfKin;
@@ -1105,6 +1105,7 @@ export type ChargeCategory =
   | "meals"
   | "ambulance"
   | "mortuary"
+  | "blood"
   | "other";
 
 /** One price in a facility's price list. FHIR ChargeItemDefinition. */
@@ -1128,7 +1129,7 @@ export interface InvoiceLine {
   /** Who pays this line */
   payer: "self" | "insurance";
   /** What created the line, so modules stay linked */
-  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery" | "LabourRecord" | "CafeteriaSale" | "AmbulanceTrip" | "MortuaryCase" | "InjectionDose";
+  sourceType?: "ServiceRequest" | "MedicationDispense" | "Encounter" | "Bed" | "TheatreBooking" | "SupplyDelivery" | "LabourRecord" | "CafeteriaSale" | "AmbulanceTrip" | "MortuaryCase" | "InjectionDose" | "BiologicallyDerivedProduct";
   sourceId?: ID;
   addedAt: ISODateTime;
   /** Where the price came from: the facility price list, or the HMO's agreed tariff */
@@ -1817,6 +1818,54 @@ export interface MortuaryCase extends BaseRecord {
   };
 }
 
+// ─── Blood bank ─────────────────────────────────────────────────────────
+
+export type BloodGroup = "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
+export type BloodComponent = "whole-blood" | "packed-red-cells" | "platelets" | "fresh-frozen-plasma" | "cryoprecipitate";
+/**
+ * quarantine: received, waiting for infection screening.
+ * available: screened clear, on the shelf.
+ * reserved: crossmatched for one patient.
+ * issued: sent to the ward or theatre for that patient.
+ * discarded: reactive screen, expired, damaged or returned too late (never deleted).
+ */
+export type BloodUnitStatus = "quarantine" | "available" | "reserved" | "issued" | "discarded";
+export type ScreenResult = "non-reactive" | "reactive";
+
+/** Transfusion-transmissible infection screen done on every unit before use. */
+export interface BloodScreening {
+  hiv: ScreenResult;
+  hbsag: ScreenResult;
+  hcv: ScreenResult;
+  syphilis: ScreenResult;
+  at: ISODateTime;
+  by: ID;
+}
+
+/** One bag of blood or blood component. FHIR BiologicallyDerivedProduct. */
+export interface BloodUnit extends BaseRecord {
+  resourceType: "BiologicallyDerivedProduct";
+  facilityId: ID;
+  /** Bag label, e.g. "BB-ILR-0012" */
+  unitNumber: string;
+  bloodGroup: BloodGroup;
+  component: BloodComponent;
+  volumeMl: number;
+  collectedAt: ISODateTime;
+  expiresAt: ISODateTime;
+  source: "donation" | "supplier";
+  /** A family or voluntary donor (donations) */
+  donor?: { name: string; phone: string; kind: "voluntary" | "family-replacement" };
+  /** Where it came from (supplier), e.g. the National Blood Service Commission centre */
+  supplier?: string;
+  screening?: BloodScreening;
+  unitStatus: BloodUnitStatus;
+  /** Crossmatched for this patient; the reservation lapses after 72 hours */
+  reservation?: { patientId: ID; encounterId: ID; at: ISODateTime; by: ID; expiresAt: ISODateTime };
+  issue?: { at: ISODateTime; by: ID; patientId: ID; encounterId: ID; collectedBy: string; invoiceId?: ID };
+  discard?: { at: ISODateTime; by: ID; reason: string };
+}
+
 // ─── The whole demo database ────────────────────────────────────────────
 
 /**
@@ -1862,6 +1911,7 @@ export interface Database {
   addedDiagnosisCodes: AddedDiagnosisCode[];
   deathRecords: DeathRecord[];
   mortuaryCases: MortuaryCase[];
+  bloodUnits: BloodUnit[];
   immunizations: Immunization[];
   pregnancies: Pregnancy[];
   antenatalVisits: AntenatalVisit[];

@@ -761,3 +761,14 @@ Every module in CLAUDE.md is built. Ideas for later: a real database behind `lib
 - **Safety fix:** lab orders and quick tests check the price first, so a refused one saves nothing.
 - **Check fix:** the shift-swap check no longer fails on Sundays.
 - **Try it:** pick "Segun Akinola" (lab scientist), open Laboratory, then "Test catalogue", then "Add a test". Then pick the nurse "Grace Eze", open the queue and press "Quick test".
+
+## Blood bank inventory
+
+- New "Blood bank" page (under Laboratory) for each facility. FHIR shape: each bag is a `BiologicallyDerivedProduct` with a unit number, blood group, component, volume, collection and expiry dates.
+- Stock table by blood group and component (whole blood, packed red cells, platelets, fresh frozen plasma, cryoprecipitate). Red cells below the minimum show as low stock (O+ keeps a bigger buffer).
+- Each bag moves through: received (quarantine) → screened for HIV, hepatitis B, hepatitis C and syphilis → on the shelf → crossmatched for a patient (72 hours) → issued. Any reactive screen discards the bag with the reason. Expired bags are flagged in red and can only be discarded.
+- Crossmatch only lists patients admitted or in a visit; it saves the blood group if the record has none, refuses a group that differs from the record, and blocks incompatible blood (red cells and plasma follow their own rules).
+- Issuing asks who collected the bag and puts it on the patient's bill (new price list category "Blood bank": ₦15,000 to ₦30,000 a unit).
+- Permissions: lab scientists do everything; doctors, nurses and the theatre manager can see the stock only.
+- Seed: 28 units at Ilorin (O- red cells out, A+ low, 2 expiring, 1 expired, 3 in quarantine, 1 crossmatched, 2 discarded) and 14 at Lagos. Help topic "Blood bank" added. Data version 19 (old browser data reseeds).
+- Checks: 20 new blood bank checks in `scripts/check-data.ts`.

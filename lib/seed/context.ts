@@ -55,6 +55,7 @@ export function emptyDatabase(): Database {
     qualityCases: [],
     ambulances: [],
     ambulanceTrips: [],
+    bloodUnits: [],
     injectionDoses: [],
     addedDiagnosisCodes: [],
     deathRecords: [],

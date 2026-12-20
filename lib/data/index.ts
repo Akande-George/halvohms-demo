@@ -83,6 +83,8 @@ export * from "./external-referrals";
 export * from "./lab-catalogue";
 export * from "./lab-results";
 export * from "./point-of-care";
+export * from "./blood-bank";
+export * from "./blood-units";
 export * from "./tariffs";
 export * from "./supplies";
 export * from "./catalogue-admin";

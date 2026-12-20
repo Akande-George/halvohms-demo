@@ -30,6 +30,7 @@ import { seedAmbulanceService } from "./ambulance";
 import { seedMortuary } from "./mortuary";
 import { seedInjectionCourses } from "./injections";
 import { seedMessaging } from "./messaging";
+import { seedBloodBank } from "./blood-bank";
 
 export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEFAULT_HOSPITAL): Database {
   const ctx = createContext(now, profile);
@@ -55,6 +56,8 @@ export function buildSeed(now: Date = new Date(), profile: HospitalProfile = DEF
   seedInjectionCourses(ctx);
   seedMortuary(ctx);
   seedMessaging(ctx);
+  // Last, so its fixed stock never shifts any other part of the seed
+  seedBloodBank(ctx);
   return ctx.db;
 }
 
