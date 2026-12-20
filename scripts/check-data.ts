@@ -201,7 +201,22 @@ blocked("a nurse cannot start a consultation", () => D.startConsultation(walk.en
 D.signInAs(doc.id);
 D.startConsultation(walk.encounter.id);
 check("the doctor calls the patient in", card()?.stage === "with-doctor");
-D.referPatient(walk.encounter.id, "fac-lag", "Needs cardiology review", "Dear colleague, please review.", "urgent");
+const groupReferral = D.referPatient(walk.encounter.id, "fac-lag", "Needs cardiology review", "Dear colleague, please review.", "urgent");
+{
+  // Every referral letter can be printed, addressed to where the patient is going
+  const letterId = D.getReferralLetterId(groupReferral.id);
+  const printed = letterId ? D.getPrintableDocument(letterId) : undefined;
+  check("a group referral's letter prints with who it is to and how soon", printed?.referral?.to === D.getFacility("fac-lag").name && printed.referral.priority === "urgent");
+  // Referral to a hospital outside the group
+  blocked("an outside referral by email needs the hospital's email", () => D.referExternally(walk.encounter.id, { directoryId: "ext-uith", name: "University of Ilorin Teaching Hospital", city: "Ilorin", method: "email" }, "Needs echocardiography", "Letter"));
+  blocked("an outside referral needs the hospital's name", () => D.referExternally(walk.encounter.id, { name: "", city: "Ilorin", method: "print" }, "Needs echocardiography", "Letter"));
+  const inboxBefore = D.getReferralInbox("all").length;
+  const outside = D.referExternally(walk.encounter.id, { directoryId: "ext-uith", name: "University of Ilorin Teaching Hospital", city: "Ilorin", address: "Cardiology clinic", method: "print" }, "Needs echocardiography and cardiology review", "Dear colleague, please review.");
+  const outsidePrint = D.getPrintableDocument(outside.letterId).referral;
+  check("an outside referral saves a printable letter addressed to that hospital", outsidePrint?.outsideGroup === true && outsidePrint.to === "University of Ilorin Teaching Hospital" && outsidePrint.toLines.includes("Cardiology clinic") && outsidePrint.toLines.includes("Ilorin, Kwara"));
+  check("an outside referral records how the letter was sent", outside.referral.referralDelivery?.method === "print" && outside.referral.externalTarget?.state === "Kwara");
+  check("an outside referral does not land in any of our referral inboxes", D.getReferralInbox("all").length === inboxBefore);
+}
 // Referral to another department in the same facility
 const deptTargets = D.getDepartmentReferralTargets(walk.encounter.id);
 check("department referral lists the other clinical departments here, not this one", deptTargets.length > 0 && !deptTargets.some((d) => d.id === walk.encounter.departmentId));

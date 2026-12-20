@@ -571,6 +571,8 @@ export interface DocumentReference extends BaseRecord {
   attachment?: DocumentAttachment;
   /** Written by a resident: waits for the supervising attending to co-sign before it can be printed */
   cosign?: CoSignature;
+  /** The order this letter belongs to, e.g. the referral a referral letter goes with (FHIR basedOn) */
+  serviceRequestId?: ID;
 }
 
 export type DocumentKind = "referral-letter" | "consent-form" | "discharge-summary" | "ambulance-handover" | "death-certificate" | "medical-report" | "sick-note" | "external-result" | "scan" | "other";
@@ -633,8 +635,35 @@ export interface ServiceRequest extends BaseRecord {
   targetDepartmentId?: ID;
   /** For department referrals: the new visit opened in that department's queue */
   targetEncounterId?: ID;
+  /** For referrals to a hospital outside the group: where the patient is sent */
+  externalTarget?: ExternalReferralTarget;
+  /** How the referral letter left the building (outside hospitals only) */
+  referralDelivery?: ReferralDelivery;
   /** Invoice the charge for this order went on */
   invoiceId?: ID;
+}
+
+/** A hospital outside the group. Kept on the referral itself, since it has no record in our system. */
+export interface ExternalReferralTarget {
+  name: string;
+  city: string;
+  state?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  /** Nigeria Health Facility Registry ID, when known */
+  nhfrId?: string;
+  /** Set when picked from the list of known hospitals (lib/codes/external-hospitals.ts) */
+  directoryId?: string;
+}
+
+export interface ReferralDelivery {
+  /** "print": the letter is printed and handed to the patient. "email": sent to the hospital's email address. */
+  method: "print" | "email";
+  /** The email address, for "email" */
+  sentTo?: string;
+  at: ISODateTime;
+  by: ID;
 }
 
 /** FHIR DiagnosticReport: the signed-off result of a ServiceRequest. */

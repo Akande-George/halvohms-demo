@@ -79,6 +79,7 @@ export * from "./theatre-desk";
 export * from "./journey";
 export * from "./timeline";
 export * from "./documents";
+export * from "./external-referrals";
 export * from "./tariffs";
 export * from "./supplies";
 export * from "./catalogue-admin";

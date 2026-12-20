@@ -226,7 +226,7 @@ export function referToDepartment(
   );
   insertRecord(
     "documents",
-    { resourceType: "DocumentReference", facilityId: from.facilityId, patientId: patient.id, encounterId, title: `Referral letter to ${toName}`, kind: "referral-letter", body: letter },
+    { resourceType: "DocumentReference", facilityId: from.facilityId, patientId: patient.id, encounterId, title: `Referral letter to ${toName}`, kind: "referral-letter", body: letter, serviceRequestId: request.id },
     user.id,
     "doc",
   );

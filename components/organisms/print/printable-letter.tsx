@@ -6,6 +6,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { DOCUMENT_KIND_LABEL, getPrintableDocument } from "@/lib/data";
 import { useData, useSession } from "@/lib/hooks/use-data";
 import { formatDate } from "@/lib/utils/time";
+import type { ReferralPrintInfo } from "@/lib/data";
 import { ErrorState } from "@/components/molecules/error-state";
 import { Brand } from "@/components/molecules/brand";
 import { Button } from "@/components/ui/button";
@@ -89,6 +90,7 @@ export function PrintableLetter({ id }: { id: string }) {
             </p>
           )}
         </div>
+        {data.referral && <ReferralBlock info={data.referral} />}
         <h2 className="mt-6 text-base font-semibold">{doc.title}</h2>
         {doc.title !== DOCUMENT_KIND_LABEL[doc.kind] && <p className="text-xs text-muted-foreground">{DOCUMENT_KIND_LABEL[doc.kind]}</p>}
         <RichText value={doc.body} className="mt-4 text-sm leading-relaxed" />
@@ -102,5 +104,35 @@ export function PrintableLetter({ id }: { id: string }) {
         )}
       </article>
     </main>
+  );
+}
+
+const PRIORITY_LABEL = { routine: "Routine", urgent: "Urgent", stat: "Immediately (stat)" } as const;
+
+/** The "To" box of a referral letter: the receiving hospital, how soon, and why. */
+function ReferralBlock({ info }: { info: ReferralPrintInfo }) {
+  return (
+    <section aria-label="Referral" className="mt-5 grid gap-4 rounded-xl border p-4 text-sm sm:grid-cols-[1fr_auto] print:break-inside-avoid">
+      <div>
+        <p className="text-xs font-medium text-muted-foreground uppercase">To</p>
+        <p className="font-semibold">{info.to}</p>
+        {info.toLines.map((line) => (
+          <p key={line} className="text-muted-foreground">
+            {line}
+          </p>
+        ))}
+        {info.outsideGroup && <p className="mt-1 text-xs text-muted-foreground">Outside our group: please bring this letter with you.</p>}
+      </div>
+      <div className="sm:text-right">
+        <p className="text-xs font-medium text-muted-foreground uppercase">How soon</p>
+        <p className={info.priority === "routine" ? "font-medium" : "font-bold text-destructive-foreground"}>{PRIORITY_LABEL[info.priority]}</p>
+      </div>
+      {info.reason && (
+        <div className="sm:col-span-2">
+          <p className="text-xs font-medium text-muted-foreground uppercase">Reason for referral</p>
+          <RichText value={info.reason} />
+        </div>
+      )}
+    </section>
   );
 }

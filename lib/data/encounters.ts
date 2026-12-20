@@ -213,7 +213,7 @@ export function referPatient(encounterId: ID, targetFacilityId: ID, reason: stri
   );
   insertRecord(
     "documents",
-    { resourceType: "DocumentReference", facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, title: `Referral letter to ${target.name}`, kind: "referral-letter", body: letter },
+    { resourceType: "DocumentReference", facilityId: encounter.facilityId, patientId: encounter.patientId, encounterId, title: `Referral letter to ${target.name}`, kind: "referral-letter", body: letter, serviceRequestId: request.id },
     user.id,
     "doc",
   );

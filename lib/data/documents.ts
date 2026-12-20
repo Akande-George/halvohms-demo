@@ -10,6 +10,7 @@ import { assertCan, assertPatientAccess, requireFacility } from "./access";
 import { logAudit } from "./audit";
 import { PAPERWORK_KINDS, type PatientChart } from "./chart";
 import { NotFoundError, PermissionError, RuleError } from "./errors";
+import { referralPrintInfo, type ReferralPrintInfo } from "./external-referrals";
 import { mrnAt, patientName } from "./patients";
 import { findRecord, insertRecord, setRecordStatus } from "./records";
 import { requireUser } from "./session";
@@ -165,6 +166,8 @@ export interface PrintableDocument {
   mrn?: string;
   facility: Facility;
   author?: { name: string; title: string; licence?: string };
+  /** For a referral letter: who it is addressed to, how urgent, and why */
+  referral?: ReferralPrintInfo;
 }
 
 /** Everything a printed letter needs. Opening it counts as reading the record. */
@@ -188,6 +191,7 @@ export function getPrintableDocument(id: ID): PrintableDocument {
     patientName: patientName(patient),
     mrn: mrnAt(patient, doc.facilityId),
     facility,
+    referral: doc.kind === "referral-letter" && doc.serviceRequestId ? referralPrintInfo(doc.serviceRequestId) : undefined,
     author: author ? { name: staffName(author), title: author.title, licence: author.licence ? (author.licence.number.startsWith(author.licence.regulator) ? `Licence ${author.licence.number}` : `${author.licence.regulator} licence ${author.licence.number}`) : undefined } : undefined,
   };
 }
