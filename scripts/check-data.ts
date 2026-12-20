@@ -429,6 +429,13 @@ const recipients = D.getBloodRecipients("fac-ilr");
 const target = recipients[0];
 const targetGroup = target?.bloodGroup ?? "O-";
 check("blood bank: patients in a visit or on a ward can be chosen", recipients.length > 3, `${recipients.length}`);
+{
+  // A facility this lab scientist is not assigned to: its patient list must be refused
+  const allowed = D.allowedFacilityIds(D.getPractitioner(D.getSession()!.practitionerId));
+  const other = ["fac-ilr", "fac-lag", "fac-ofa"].find((id) => !allowed.includes(id));
+  if (other) blocked("blood bank: patients at a facility you do not work at are not listed", () => D.getBloodRecipients(other));
+  else check("blood bank: the lab scientist is assigned to every facility (no cross-facility test)", true);
+}
 blocked("blood bank: an unscreened unit cannot be crossmatched", () => D.crossmatchBloodUnit(newUnit.id, target.encounter.id, targetGroup));
 D.recordBloodScreening(newUnit.id, { hiv: "non-reactive", hbsag: "non-reactive", hcv: "non-reactive", syphilis: "non-reactive" });
 check("blood bank: a clear screen puts the unit on the shelf and ends the O-negative shortage", !D.getBloodBank("fac-ilr").lowStock.some((s) => s.group === "O-" && s.component === "packed-red-cells"));

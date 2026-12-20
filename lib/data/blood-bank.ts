@@ -5,7 +5,7 @@
  */
 import type { BloodComponent, BloodGroup, BloodUnit, Encounter, FacilityScope, ID } from "@/lib/types";
 import { BLOOD_COMPONENTS, BLOOD_GROUPS, bloodComponent, minUnitsFor } from "@/lib/codes/blood";
-import { assertCan, inFacilities, resolveScope } from "./access";
+import { assertCan, assertFacilityAccess, inFacilities, resolveScope } from "./access";
 import { patientBrief, type PatientBrief } from "./front-office";
 import { activeOnly, findRecord, listRecords } from "./records";
 import { staffName } from "./staff";
@@ -125,7 +125,9 @@ export interface BloodRecipient {
  * clinic, theatre) at this facility. The charge goes on that visit's bill.
  */
 export function getBloodRecipients(facilityId: ID): BloodRecipient[] {
-  assertCan("blood-bank", "update");
+  const user = assertCan("blood-bank", "update");
+  // Patient lists are private: only for facilities this person works at
+  assertFacilityAccess(user, facilityId, "This facility");
   return activeOnly(listRecords("encounters"))
     .filter((e) => e.facilityId === facilityId && (e.hospitalisation ? !e.hospitalisation.dischargedAt : ["arrived", "triaged", "in-progress"].includes(e.encounterStatus)))
     .flatMap((encounter) => {
